@@ -445,7 +445,9 @@ and downloads follow current source order; historical pages keep their old order
 
 Hosts provide the external embedding-cache path. Model preparation occurs outside
 DB connections. Progress/cancellation callbacks occur between documents, batches
-and stages; PaCMAP/HDBSCAN cannot be interrupted inside a stage. Both curated
+and stages. Embedding progress advances after each completed inference batch over
+the uncached segments requiring encoding; a fully cached run reaches 100% after
+cache lookup. PaCMAP/HDBSCAN cannot be interrupted inside a stage. Both curated
 models use local ONNX inference with model-resolved identity; on-demand model
 assets are cached outside project databases. Clustering retains the full fit in
 memory; bounded embedding batches do not impose a corpus limit or hidden sample.

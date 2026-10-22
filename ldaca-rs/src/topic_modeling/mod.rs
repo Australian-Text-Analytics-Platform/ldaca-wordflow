@@ -110,8 +110,10 @@ pub struct TopicModelingResult {
 fn encode_topic_embedding_batches(
     texts: &[String],
     mut encode_batch: impl FnMut(&[String]) -> Result<Vec<Vec<f32>>>,
+    mut progress: impl FnMut(usize, usize) -> Result<()>,
 ) -> Result<Vec<Vec<f32>>> {
     let mut vectors = Vec::with_capacity(texts.len());
+    progress(0, texts.len())?;
     for batch in texts.chunks(TOPIC_EMBEDDING_BATCH_SIZE) {
         let encoded = encode_batch(batch)?;
         if encoded.len() != batch.len() {
@@ -122,6 +124,7 @@ fn encode_topic_embedding_batches(
             );
         }
         vectors.extend(encoded);
+        progress(vectors.len(), texts.len())?;
     }
     Ok(vectors)
 }
@@ -204,10 +207,18 @@ pub fn run_with_progress_in(
                 .map(str::to_owned)
         })
         .collect::<Result<Vec<_>>>()?;
-    progress("Embedding segments", None)?;
-    let mut encode = |batch: &[String]| {
-        progress("Embedding segments", None)?;
-        embedder.encode(batch)
+    progress("Embedding segments", Some(0.0))?;
+    let mut encode = |texts: &[String]| {
+        encode_topic_embedding_batches(
+            texts,
+            |batch| embedder.encode(batch),
+            |done, total| {
+                progress(
+                    "Embedding segments",
+                    Some(done as f64 / total.max(1) as f64),
+                )
+            },
+        )
     };
     #[cfg(feature = "cache")]
     let embeddings = if let Some(path) = cfg.embedding_cache_path.as_deref() {
@@ -220,19 +231,20 @@ pub fn run_with_progress_in(
             },
             &texts,
             assets.map(|assets| assets.temporary.as_path()),
-            |misses| encode_topic_embedding_batches(misses, &mut encode),
+            &mut encode,
         )?
     } else {
-        encode_topic_embedding_batches(&texts, &mut encode)?
+        encode(&texts)?
             .into_iter()
             .map(std::sync::Arc::new)
             .collect()
     };
     #[cfg(not(feature = "cache"))]
-    let embeddings: Vec<_> = encode_topic_embedding_batches(&texts, &mut encode)?
+    let embeddings: Vec<_> = encode(&texts)?
         .into_iter()
         .map(std::sync::Arc::new)
         .collect();
+    progress("Embedding segments", Some(1.0))?;
 
     let embedding_width = embeddings
         .first()
@@ -320,28 +332,81 @@ mod tests {
             .map(|index| format!("text-{index}"))
             .collect::<Vec<_>>();
         let mut batch_lengths = Vec::new();
+        let mut completed = Vec::new();
 
-        let vectors = encode_topic_embedding_batches(&texts, |batch| {
-            batch_lengths.push(batch.len());
-            batch
-                .iter()
-                .map(|text| {
-                    let value = text
-                        .strip_prefix("text-")
-                        .context("test text prefix")?
-                        .parse::<f32>()
-                        .context("test text index parse")?;
-                    Ok(vec![value])
-                })
-                .collect()
-        })?;
+        let vectors = encode_topic_embedding_batches(
+            &texts,
+            |batch| {
+                batch_lengths.push(batch.len());
+                batch
+                    .iter()
+                    .map(|text| {
+                        let value = text
+                            .strip_prefix("text-")
+                            .context("test text prefix")?
+                            .parse::<f32>()
+                            .context("test text index parse")?;
+                        Ok(vec![value])
+                    })
+                    .collect()
+            },
+            |done, total| {
+                completed.push((done, total));
+                Ok(())
+            },
+        )?;
 
         assert_eq!(batch_lengths, vec![32, 32, 6]);
+        assert_eq!(completed, vec![(0, 70), (32, 70), (64, 70), (70, 70)]);
         assert_eq!(
             vectors,
             (0..70).map(|index| vec![index as f32]).collect::<Vec<_>>()
         );
         Ok(())
+    }
+
+    #[test]
+    fn embedding_progress_cancellation_stops_before_the_next_batch() {
+        let texts = vec!["text".to_owned(); 70];
+        let mut batches = 0;
+        let error = encode_topic_embedding_batches(
+            &texts,
+            |batch| {
+                batches += 1;
+                Ok(vec![vec![1.0]; batch.len()])
+            },
+            |done, _| {
+                anyhow::ensure!(done < 32, "cancelled by host");
+                Ok(())
+            },
+        )
+        .unwrap_err();
+        assert_eq!(error.to_string(), "cancelled by host");
+        assert_eq!(batches, 1);
+    }
+
+    #[test]
+    fn failed_embedding_batches_do_not_advance_progress() {
+        let texts = vec!["text".to_owned(); 70];
+        for wrong_count in [false, true] {
+            let mut completed = Vec::new();
+            let result = encode_topic_embedding_batches(
+                &texts,
+                |batch| {
+                    if wrong_count {
+                        Ok(vec![vec![1.0]; batch.len() - 1])
+                    } else {
+                        anyhow::bail!("inference failed")
+                    }
+                },
+                |done, total| {
+                    completed.push((done, total));
+                    Ok(())
+                },
+            );
+            assert!(result.is_err());
+            assert_eq!(completed, vec![(0, 70)]);
+        }
     }
 
     #[test]

@@ -1367,14 +1367,21 @@ mod tests {
                 projection: None,
             }];
             let mut stages = Vec::new();
+            let mut embedding_progress = Vec::new();
+            let cache = tempfile::tempdir().unwrap();
             let fitted = fit(
                 &request,
                 sources.clone(),
                 &texts,
-                Some(root.join("embeddings.duckdb")),
+                Some(cache.path().join("embeddings.duckdb")),
                 Some(&assets),
                 &CancellationToken::new(),
-                &mut |stage, _| stages.push(stage.to_owned()),
+                &mut |stage, fraction| {
+                    stages.push(stage.to_owned());
+                    if stage == "Embedding segments" {
+                        embedding_progress.push(fraction.unwrap());
+                    }
+                },
             )
             .unwrap();
             assert!(!fitted.natural.topics.is_empty());
@@ -1384,17 +1391,32 @@ mod tests {
                     >= texts.iter().filter(|text| !text.trim().is_empty()).count()
             );
             let mut repeated = Vec::new();
+            let mut cached_progress = Vec::new();
             let second = fit(
                 &request,
                 sources,
                 &texts,
-                Some(root.join("embeddings.duckdb")),
+                Some(cache.path().join("embeddings.duckdb")),
                 Some(&assets),
                 &CancellationToken::new(),
-                &mut |stage, _| repeated.push(stage.to_owned()),
+                &mut |stage, fraction| {
+                    repeated.push(stage.to_owned());
+                    if stage == "Embedding segments" {
+                        cached_progress.push(fraction.unwrap());
+                    }
+                },
             )
             .unwrap();
             assert_eq!(second.natural.documents.len(), texts.len());
+            assert_eq!(embedding_progress.first(), Some(&0.0));
+            assert_eq!(embedding_progress.last(), Some(&1.0));
+            assert!(
+                embedding_progress
+                    .iter()
+                    .any(|value| *value > 0.0 && *value < 1.0)
+            );
+            assert!(embedding_progress.windows(2).all(|pair| pair[0] <= pair[1]));
+            assert_eq!(cached_progress, vec![0.0, 1.0]);
             for observed in [&stages, &repeated] {
                 for stage in [
                     "Segmenting documents",
