@@ -187,6 +187,7 @@ function BuildSubTabContent(props: Props) {
         </CardFooter>
       </Card>
       <PreviewTable
+        base={props.projectBase ?? undefined}
         title="Preview"
         description={
           preview.outdated

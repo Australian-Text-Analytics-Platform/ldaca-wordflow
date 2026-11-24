@@ -155,7 +155,5 @@ it('Editor UI preserves typing and failed drafts, closes after Apply, and has a 
     await browser.execute(value => { document.documentElement.dataset.theme = `${value}-2026`; document.documentElement.style.colorScheme = value; }, theme);
     await browser.setViewport({ width: 1000, height: 760 }); await expect(pane).toBeDisplayed(); await screenshot(`/tmp/editor-${theme}.png`);
   }
-  await role('button', { name: 'Data View', exact: true }).click(); await expect(testId('project-data-overlay')).not.toBeDisplayed();
-  await role('button', { name: 'Data View', exact: true }).click(); await expect(testId('project-data-overlay')).toBeDisplayed();
   await role('button', { name: 'Cancel', exact: true }, pane).click(); expect((await api.graph(base)).nodes).toHaveLength(1);
 });

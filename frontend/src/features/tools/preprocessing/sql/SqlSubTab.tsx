@@ -186,7 +186,8 @@ export function SqlSubTab({
           key={seed.id}
           className="min-w-0 space-y-2"
           onDragOver={(event) => {
-            event.preventDefault();
+            if (!structuralBlocked && event.dataTransfer.types.includes('application/wordflow-sql-cell'))
+              event.preventDefault();
           }}
           onDrop={(event) => {
             const id = event.dataTransfer.getData('application/wordflow-sql-cell');
@@ -577,8 +578,8 @@ function SqlCell({
             )}
             {result.truncated && (
               <p className="text-body-secondary text-description">
-                Showing the first 50,000 rows. All statements completed; use SQL COPY to export the
-                full result.
+                Only part of the result was returned. All statements completed; use SQL COPY to
+                export the full result.
               </p>
             )}
             <PreviewTable

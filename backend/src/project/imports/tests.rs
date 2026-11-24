@@ -15,6 +15,7 @@ fn request(paths: Vec<PathBuf>) -> FileImportRequest {
         paths,
         root: None,
         selected: None,
+        cloud_upload_acknowledged: false,
     }
 }
 fn import(project: &mut Project, input: &FileImportRequest) -> Result<FileImportResult> {
@@ -23,6 +24,7 @@ fn import(project: &mut Project, input: &FileImportRequest) -> Result<FileImport
     Ok(FileImportResult {
         table_names: project.database.import_sources(sources)?,
         skipped: plan.inspection.skipped,
+        report: Default::default(),
     })
 }
 fn zip(path: &Path, entries: &[(&str, &[u8])]) {
@@ -70,7 +72,7 @@ fn mixed_folders_are_deduplicated_ordered_and_report_skipped_files() {
         ("bad.log", &[0xff]),
         (".hidden/secret.txt", b"hidden"),
         ("table.csv", b"id,text\n1,one\n2,two"),
-        ("readme.pdf", b"unsupported"),
+        ("readme.bin", b"unsupported"),
         ("nested.zip", b"not opened"),
     ] {
         std::fs::write(root.join(name), bytes).unwrap();
@@ -437,11 +439,14 @@ fn unsupported_and_invalid_utf8_only_selections_fail_and_cancel_leaves_no_output
     );
 }
 #[test]
-fn zip_traversal_is_bounded_without_a_byte_cap() {
+fn zip_traversal_accepts_more_than_one_hundred_thousand_files() {
     let (_temp, root) = directory();
     let path = root.join("many.zip");
     let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
-    for i in 0..=MAX_FILES {
+    zip.start_file("valid.txt", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"valid text").unwrap();
+    for i in 0..100_001 {
         zip.start_file(
             format!("{i}.unsupported"),
             zip::write::SimpleFileOptions::default(),
@@ -449,10 +454,8 @@ fn zip_traversal_is_bounded_without_a_byte_cap() {
         .unwrap();
     }
     zip.finish().unwrap();
-    let error = Plan::collect(&request(vec![path]), &root, &CancellationToken::new())
-        .err()
-        .unwrap();
-    assert!(error.message.contains("100,000"));
+    let plan = Plan::collect(&request(vec![path]), &root, &CancellationToken::new()).unwrap();
+    assert_eq!(plan.inspection.skipped.len(), 100_001);
 }
 
 #[test]

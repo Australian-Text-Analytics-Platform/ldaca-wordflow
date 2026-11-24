@@ -266,9 +266,9 @@ impl Editor {
     ) -> Result<tempfile::NamedTempFile> {
         self.reconcile_references(id)?;
         let session = self.editing(id)?;
-        if page.page == 0 || !(1..=1000).contains(&page.page_size) {
+        if page.page == 0 || page.page_size == 0 {
             return Err(Error::invalid(
-                "Page must be positive and page size must be between 1 and 1000",
+                "Page must be positive and page size must be positive",
             ));
         }
         let offset = (page.page - 1)
@@ -342,7 +342,7 @@ impl Editor {
             order.join(",")
         ))?;
         let schema = stmt
-            .query_arrow(params![page.page_size + 1, offset])?
+            .query_arrow(params![page.page_size.saturating_add(1), offset])?
             .get_schema();
         let schema = arrow_metadata::Annotations::load(&session.conn, &relation)?
             .enrich(&schema, columns.len())?;

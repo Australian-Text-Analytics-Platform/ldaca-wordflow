@@ -506,7 +506,7 @@ mod tests {
             embedding_model: MODELS[0].id.into(),
             tokenizer: "native:plain_words_en".into(),
             segmentation: SegmentationMethod::Automatic,
-            max_segment_tokens: 256,
+            max_segment_tokens: Some(256),
             minimum_topic_size: 10,
             maximum_topic_size: None,
             seed: 7,

@@ -3,10 +3,10 @@ mod queries;
 use super::analyses::*;
 use super::document_matches::*;
 use super::*;
-use ldaca_rs::text::{
+pub(crate) use queries::*;
+use wordflow_rs::text::{
     Concordance, ConcordanceMatch, ConcordanceOptions, TokenConcordance, TokenizeOptions, Tokenizer,
 };
-pub(crate) use queries::*;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -93,12 +93,10 @@ impl DocumentMatcher {
     pub(crate) fn prepare_in(
         search: &ConcordanceSearch,
         input: &ConcordanceInput,
-        assets: Option<&ldaca_rs::model_assets::ModelAssets>,
+        assets: Option<&wordflow_rs::model_assets::ModelAssets>,
     ) -> Result<Self> {
-        if search.query.trim().is_empty() || search.left_context > 50 || search.right_context > 50 {
-            return Err(Error::invalid(
-                "Enter a query and context lengths between 0 and 50",
-            ));
+        if search.query.trim().is_empty() {
+            return Err(Error::invalid("Enter a query"));
         }
         let options = ConcordanceOptions {
             left_tokens: search.left_context,

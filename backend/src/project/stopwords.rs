@@ -2,7 +2,6 @@
 use super::*;
 use std::collections::HashSet;
 
-const LIMIT: usize = 100_000;
 #[derive(Clone, Debug, Deserialize, Serialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StopwordSource {
@@ -32,17 +31,8 @@ fn word_expression(expression: &str) -> String {
 fn normalized_sql(relation: &str, column: &str) -> String {
     let word = word_expression(column);
     format!(
-        "SELECT word, first(value ORDER BY position) AS value FROM (SELECT {word} AS word, regexp_replace(CAST({column} AS VARCHAR), '^\\s+|\\s+$', '', 'g') AS value, row_number() OVER () AS position FROM {relation}) WHERE word IS NOT NULL AND word<>'' GROUP BY word ORDER BY min(position) LIMIT {}",
-        LIMIT + 1
+        "SELECT word, first(value ORDER BY position) AS value FROM (SELECT {word} AS word, regexp_replace(CAST({column} AS VARCHAR), '^\\s+|\\s+$', '', 'g') AS value, row_number() OVER () AS position FROM {relation}) WHERE word IS NOT NULL AND word<>'' GROUP BY word ORDER BY min(position)"
     )
-}
-fn check_limit(count: usize) -> Result<()> {
-    if count > LIMIT {
-        return Err(Error::invalid(
-            "This column contains more than 100,000 stopwords. Choose a smaller list.",
-        ));
-    }
-    Ok(())
 }
 /// Resolve once per read transaction, including Views with volatile/external expressions.
 pub(super) fn prepare_stopwords(conn: &Connection, selected: &StopwordSource) -> Result<()> {
@@ -52,10 +42,7 @@ pub(super) fn prepare_stopwords(conn: &Connection, selected: &StopwordSource) ->
         "CREATE OR REPLACE TEMP TABLE __wordflow_stopwords AS SELECT word FROM ({})",
         normalized_sql(&object.sql(), &query::quote(&column))
     ))?;
-    let count: usize = conn.query_row("SELECT count(*) FROM __wordflow_stopwords", [], |r| {
-        r.get(0)
-    })?;
-    check_limit(count)
+    Ok(())
 }
 fn normalize_draft(conn: &Connection, words: &[String]) -> Result<Vec<(String, String)>> {
     let sql = normalized_sql(
@@ -68,7 +55,6 @@ fn normalize_draft(conn: &Connection, words: &[String]) -> Result<Vec<(String, S
             Ok((r.get(0)?, r.get(1)?))
         })?
         .collect::<duckdb::Result<Vec<_>>>()?;
-    check_limit(words.len())?;
     Ok(words)
 }
 impl Database {
@@ -214,8 +200,6 @@ impl Database {
                 object.sql(), object.sql(), object.sql()
             ))?;
         }
-        // Enforce the limit against current membership, including changes since the editor was opened.
-        prepare_stopwords(&tx, &request.selected)?;
         pending.commit(tx, &self.changes, &self.cancellation)
     }
 }

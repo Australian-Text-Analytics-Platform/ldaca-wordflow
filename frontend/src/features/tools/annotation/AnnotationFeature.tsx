@@ -1,3 +1,7 @@
+import {
+  AdvancedParameters,
+  useAdvancedParameters,
+} from '@/features/tools/common/components/AdvancedParameters';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -8,7 +12,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { SearchableSelect } from '@/components/ui/searchable-select';
 import { Tabs as ModeTabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import * as projectApi from '@/features/project/api';
 import { suggestDataBlockName } from '@/features/project/automaticNames';
@@ -114,6 +117,10 @@ function AnnotationTab({
   };
   const { settings, change } = useTabSettings(base, tab);
   const mode = settings.mode === 'ai' ? 'ai' : 'manual';
+  const advanced = useAdvancedParameters({
+    configured: Boolean(setup.correction),
+    identity: tab.id,
+  });
   const [aiEditing, setAiEditing] = useState(false);
   const [session, setSession] = useState<editingApi.CellEditSession | null>(null);
   const [codebookSession, setCodebookSession] = useState<editingApi.CellEditSession | null>(null);
@@ -137,6 +144,13 @@ function AnnotationTab({
     .map((c) => c.name);
   const node = nodes.find((n) => n.table_name === setup.source.name);
   const bookNode = nodes.find((n) => n.table_name === setup.codebook?.source.name);
+  const inputNodes = nodes.map((n) => ({
+    id: n.table_name,
+    name: n.table_name,
+    color: n.color,
+    document: n.document_column,
+    tokenizerModel: null,
+  }));
   const picker = useNodeInputs({
     value: setup.source.name ? [{ node_id: setup.source.name, column: setup.document }] : [],
     onChange: (next) => {
@@ -151,14 +165,32 @@ function AnnotationTab({
           : { source: { schema: '', name: '' }, document: '', annotation: '', correction: null },
       );
     },
-    allNodes: nodes.map((n) => ({
-      id: n.table_name,
-      name: n.table_name,
-      color: n.color,
-      document: n.document_column,
-      tokenizerModel: null,
-    })),
+    allNodes: inputNodes,
     getColumnInfos: () => mapArrowColumnsToInfo(schema.data ?? []),
+    constraints: { maxNodes: 1, fieldPredicate: isArrowStringField, preserveColumnSelection: true },
+  });
+  const codebookPicker = useNodeInputs({
+    value: setup.codebook
+      ? [{ node_id: setup.codebook.source.name, column: setup.codebook.code }]
+      : [],
+    onChange: (next) => {
+      const selected = next[0];
+      update({
+        codebook: selected
+          ? {
+              source: { schema: 'data', name: selected.node_id },
+              code: selected.column ?? '',
+              description:
+                setup.codebook?.source.name === selected.node_id ? setup.codebook.description : '',
+            }
+          : null,
+      });
+    },
+    allNodes: inputNodes,
+    getColumnInfos: () =>
+      mapArrowColumnsToInfo(
+        (bookSchema.data ?? []).filter((column) => column.name !== setup.codebook?.description),
+      ),
     constraints: { maxNodes: 1, fieldPredicate: isArrowStringField, preserveColumnSelection: true },
   });
   const captured = { ...setup, document: picker.nodeColumnSelections[0]?.column ?? setup.document };
@@ -265,28 +297,32 @@ function AnnotationTab({
             >
               New annotation column
             </Button>
-            <NodeColumnSelector
-              columns={columns.filter((c) => c !== setup.document && c !== setup.annotation)}
-              value={setup.correction ?? ''}
-              preserveValue={setup.correction ?? ''}
-              label="Correction column"
-              clearOptionValue=""
-              clearOptionLabel="None"
-              onChange={(correction) => {
-                update({ correction: correction || null });
-              }}
-            />
-            <Button
-              variant="outline"
-              disabled={node?.kind !== 'table'}
-              onClick={() => {
-                setName('correction');
-                setCreate({ kind: 'correction', source: objectsApi.objectRef(setup.source) });
-              }}
-            >
-              New correction column
-            </Button>
           </div>
+          <AdvancedParameters {...advanced}>
+            <div className="flex flex-wrap items-end gap-2">
+              <NodeColumnSelector
+                columns={columns.filter((c) => c !== setup.document && c !== setup.annotation)}
+                value={setup.correction ?? ''}
+                preserveValue={setup.correction ?? ''}
+                label="Correction column"
+                clearOptionValue=""
+                clearOptionLabel="None"
+                onChange={(correction) => {
+                  update({ correction: correction || null });
+                }}
+              />
+              <Button
+                variant="outline"
+                disabled={node?.kind !== 'table'}
+                onClick={() => {
+                  setName('correction');
+                  setCreate({ kind: 'correction', source: objectsApi.objectRef(setup.source) });
+                }}
+              >
+                New correction column
+              </Button>
+            </div>
+          </AdvancedParameters>
           {node?.kind === 'view' && (
             <div className="flex flex-wrap items-center gap-2">
               <p>Annotation writes require a Table.</p>
@@ -301,34 +337,51 @@ function AnnotationTab({
               </Button>
             </div>
           )}
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="flex min-w-40 flex-col gap-1">
-              Codebook
-              <SearchableSelect
-                ariaLabel="Codebook"
-                value={setup.codebook?.source.name ?? ''}
-                options={nodes.map((n) => ({ value: n.table_name }))}
-                pinnedOptions={[{ value: '', label: 'None' }]}
-                onChange={(value) => {
-                  update({
-                    codebook: value
-                      ? { source: { schema: 'data', name: value }, code: '', description: '' }
-                      : null,
-                  });
+          <NodeInputsPanel
+            {...codebookPicker}
+            disabled={Boolean(session) || aiEditing || start.isPending}
+            title="Codebook"
+            columnLabel="Code column"
+            maxNodes={1}
+            inputOrder={setup.codebook ? [setup.codebook.source.name] : []}
+            onAddNodes={codebookPicker.addNodes}
+            onRemoveNode={codebookPicker.removeNode}
+            onClear={codebookPicker.clear}
+            onColumnChange={codebookPicker.setColumn}
+            emptyMessage="Add or drop a Codebook Data Block, or create a new one."
+            headerActions={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 px-2 text-label-secondary"
+                onClick={() => {
+                  setName(
+                    suggestDataBlockName(
+                      [setup.source.name],
+                      'cb',
+                      nodes.map((node) => node.table_name),
+                    ),
+                  );
+                  setCreate({ kind: 'codebook' });
                 }}
-              />
-            </label>
-            {setup.codebook && (
-              <>
-                <NodeColumnSelector
-                  label="Code column"
-                  columns={bookColumns.filter((c) => c !== setup.codebook?.description)}
-                  value={setup.codebook.code}
-                  preserveValue={setup.codebook.code}
-                  onChange={(code) => {
-                    update({ codebook: setup.codebook ? { ...setup.codebook, code } : null });
-                  }}
-                />
+              >
+                Create Codebook
+              </Button>
+            }
+            unavailableNodes={
+              setup.codebook && !bookNode
+                ? [
+                    {
+                      id: setup.codebook.source.name,
+                      name: setup.codebook.source.name,
+                      column: setup.codebook.code,
+                    },
+                  ]
+                : []
+            }
+            renderColumnAddon={() =>
+              setup.codebook && (
                 <NodeColumnSelector
                   label="Description column"
                   columns={bookColumns.filter((c) => c !== setup.codebook?.code)}
@@ -340,24 +393,9 @@ function AnnotationTab({
                     });
                   }}
                 />
-              </>
-            )}
-            <Button
-              variant="outline"
-              onClick={() => {
-                setName(
-                  suggestDataBlockName(
-                    [setup.source.name],
-                    'cb',
-                    nodes.map((node) => node.table_name),
-                  ),
-                );
-                setCreate({ kind: 'codebook' });
-              }}
-            >
-              Create Codebook
-            </Button>
-          </div>
+              )
+            }
+          />
         </fieldset>
         {setup.codebook && (
           <div className="flex flex-wrap gap-2">

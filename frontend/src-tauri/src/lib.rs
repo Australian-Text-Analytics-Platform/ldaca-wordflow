@@ -9,6 +9,7 @@ mod feedback;
 #[cfg(target_os = "macos")]
 mod macos_quit;
 mod native_help;
+mod import_picker;
 mod recent_projects;
 mod supervisor;
 
@@ -167,6 +168,7 @@ pub fn run() {
         .manage(desktop_updater::DesktopUpdaterState::default())
         .invoke_handler(tauri::generate_handler![
             get_backend_status,
+            import_picker::pick_import_sources,
             native_help::take_pending_help,
             feedback::open_feedback,
             feedback::open_external_link,

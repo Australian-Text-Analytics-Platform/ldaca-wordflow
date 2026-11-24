@@ -1,5 +1,9 @@
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
+import { runAnnotation } from '../annotation/api';
+import { runConcordance } from '../concordance/api';
+import { runPlot } from '../plots/api';
+import { runTopicModel } from '../topic-modeling/api';
 import {
   decodeAnalysisRequest,
   defaultAnalysisRequest,
@@ -77,4 +81,35 @@ it('ignores retained tokenizer choices for Text Concordance but compares them in
       { ...request, search: { ...request.search, mode: 'tokens' } },
     ),
   ).toBe(false);
+});
+
+it('leaves backend defaults out of the four analysis transport payloads', async () => {
+  const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => {
+    throw new Error('Fixture stops after capturing the request');
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    await Promise.allSettled([
+      runConcordance('', 'tab', defaultAnalysisRequest('concordance')),
+      runAnnotation('', 'tab', defaultAnalysisRequest('annotation'), true),
+      runTopicModel('', 'tab', defaultAnalysisRequest('topic-modeling')),
+      runPlot('', 'tab', 'trends', defaultAnalysisRequest('trends')),
+    ]);
+    const requests = fetchMock.mock.calls.map(([, options]) => {
+      if (typeof options.body !== 'string') throw new Error('Expected a JSON request body');
+      return JSON.parse(options.body);
+    });
+    expect(requests[0].search).not.toHaveProperty('left_context');
+    expect(requests[0].search).not.toHaveProperty('ignore_punctuation');
+    expect(requests[1].inference).not.toHaveProperty('concurrency');
+    expect(requests[1].inference).not.toHaveProperty('batch_size');
+    expect(requests[1]).not.toHaveProperty('examples');
+    expect(requests[2]).not.toHaveProperty('max_segment_tokens');
+    expect(requests[2]).not.toHaveProperty('seed');
+    expect(requests[3]).not.toHaveProperty('timezone');
+    expect(requests[3].interval).not.toHaveProperty('step');
+    expect(requests[3]).not.toHaveProperty('reference');
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

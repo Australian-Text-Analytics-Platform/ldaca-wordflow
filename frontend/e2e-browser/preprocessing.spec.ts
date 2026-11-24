@@ -211,7 +211,7 @@ it('DuckDB preprocessing: native Sample, Join, Stack and Build', async () => {
   expect(joined.columns).toContain('text_1');
   await applyTransformation(base, { select: join, mappings: [] }, 'joined');
   expect((await projectApi.rowPage(base, 'joined', 1, 3, [])).columns).toEqual(joined.columns);
-  for (const kind of ['left', 'right', 'full', 'semi', 'anti', 'cross'] as const)
+  for (const kind of ['left', 'right', 'full', 'cross'] as const)
     expect(
       (await previewSql(base, joinSelect("source's table", 'live', kind, 'id', 'n'), 1, 2)).columns
         .length,
@@ -574,14 +574,14 @@ it('Join graph additions choose separate roles for the same Data Block', async (
   await role('tab', { name: 'Join', exact: true }).click();
   const pane = role('tabpanel', { name: 'Join', exact: true });
   const source = browser.$('[data-id=' + JSON.stringify("source's table") + ']');
-  const destination = () => role('dialog', { name: 'Add to input' });
+  const destination = () => browser.$('[data-input-choice]');
   await source.doubleClick();
   await expect(destination()).toBeDisplayed();
-  await role('button', { name: 'Left input', exact: true }, destination()).click();
+  await role('button', { name: 'Add data block here: Left input', exact: true }).click();
   await expect(destination()).not.toExist();
   await source.doubleClick();
   await expect(destination()).toBeDisplayed();
-  await role('button', { name: 'Right input', exact: true }, destination()).click();
+  await role('button', { name: 'Add data block here: Right input', exact: true }).click();
   await expect(destination()).not.toExist();
   await expect(text('Left input (1/1)', { exact: true }, pane)).toBeDisplayed();
   await expect(text('Right input (1/1)', { exact: true }, pane)).toBeDisplayed();
@@ -642,4 +642,28 @@ it('precise temporal Filter text survives shadcn calendar interaction in both th
     await press('Escape');
     await expect(value).toHaveValue('2026-09-16T13:14:15.123456789+10:30');
   }
+});
+
+it('Join defaults distinct inputs to their shared key and preserves manual changes', async () => {
+  await projectApi.executeSql(base, [
+    { sql: "CREATE TABLE data.join_tweets AS SELECT 't1' AS tweet_id, 'alice' AS username" },
+    { sql: "CREATE TABLE data.join_candidates AS SELECT 'Example' AS party, 'alice' AS username" },
+    { sql: "INSERT INTO wordflow.nodes(table_name) VALUES ('join_tweets'), ('join_candidates')" },
+  ], { all: true });
+  await browser.url('/');
+  await role('button', { name: 'Data Builder', exact: true }).click();
+  await role('tab', { name: 'Join', exact: true }).click();
+  await browser.$('[data-id="join_tweets"]').doubleClick();
+  await role('button', { name: 'Add data block here: Left input', exact: true }).click();
+  await browser.$('[data-id="join_candidates"]').doubleClick();
+  await role('button', { name: 'Add data block here: Right input', exact: true }).click();
+  const pane = role('tabpanel', { name: 'Join', exact: true });
+  await expect(role('combobox', { name: 'Left column:' }, pane)).toHaveText(expect.stringContaining('username'));
+  await expect(role('combobox', { name: 'Right column:' }, pane)).toHaveText(expect.stringContaining('username'));
+  await role('combobox', { name: 'Left column:' }, pane).click();
+  await role('option', { name: 'tweet_id', exact: true }).click();
+  await role('tab', { name: 'Filter', exact: true }).click();
+  await role('tab', { name: 'Join', exact: true }).click();
+  await expect(role('combobox', { name: 'Left column:' }, pane)).toHaveText(expect.stringContaining('tweet_id'));
+  await expect(role('combobox', { name: 'Right column:' }, pane)).toHaveText(expect.stringContaining('username'));
 });

@@ -87,8 +87,8 @@ it('covers all nine tools and only selects eligible, unacknowledged versions', (
   expect(nextHint('export', stages, { 'export.setup': 0 }, false, true)?.id).toBe('export.setup');
   expect(nextHint('export', stages, {}, true, true)).toBeUndefined();
   expect(nextHint('export', stages, {}, false, false)).toBeUndefined();
-  expect(hintsFor('data-loader', 'manual', false)[1]?.body).toContain('imports them immediately');
-  expect(hintsFor('data-loader', 'manual', true)[1]?.body).toContain('Click Import beside a file');
+  expect(hintsFor('data-loader', 'manual')[1]?.body).toContain('imports them immediately');
+  expect(hintsFor('data-loader', 'manual')[1]?.body).toContain('choose their contents first');
 });
 it('keeps focus and workspace shortcuts untouched when Driver.js dismisses on Escape', async () => {
   const user = userEvent.setup();

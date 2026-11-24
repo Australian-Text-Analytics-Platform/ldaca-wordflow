@@ -28,6 +28,7 @@ import { type PreviewPagination, type PreviewRow, PREVIEW_PAGE_SIZE_OPTIONS } fr
 import { formatPreviewValue } from '../utils/typeUtils';
 
 interface PreviewTableProps {
+  base?: string;
   title: React.ReactNode;
   description: string;
   columns: string[];
@@ -84,6 +85,7 @@ function buildColumnDefs(
  * render loading/error/empty states, and show the table body when preview data arrives.
  */
 export function PreviewTable({
+  base,
   title,
   description,
   columns,
@@ -273,6 +275,14 @@ export function PreviewTable({
         open={detailOpen}
         onOpenChange={setDetailOpen}
         payload={detailPayload}
+        pdfContext={
+          base !== undefined
+            ? {
+                base,
+                fields: Object.fromEntries(schema.map((column) => [column.name, column.field])),
+              }
+            : undefined
+        }
         navigation={navigation}
       />
     </Card>

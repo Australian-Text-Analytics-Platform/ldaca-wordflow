@@ -2,7 +2,10 @@
 
 Version 0.8 requires Python Polars 1.44.1. Importing `polars_text` registers the
 sole expression façade, the `.text` namespace. The namespace registers native
-plugins against the exact imported `_internal` extension; all custom computation delegates to the native `ldaca-rs` library.
+plugins against the exact imported `_internal` extension; all custom computation
+delegates to the native core described as `wordflow-rs` in this repository. The
+adapter's existing locked Git revision retains that core's earlier `ldaca-rs`
+package name.
 
 ## Expression Namespace
 

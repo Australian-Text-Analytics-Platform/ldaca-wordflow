@@ -4,6 +4,23 @@ import { Navigation, type Guard } from './useEditingNavigation';
 export function EditingNavigation({ children }: { children: ReactNode }) {
   const guards = useRef(new Map<string, Guard>());
   const pending = useRef(false);
+  const perform = (action: () => void, only?: string) => {
+    if (pending.current) return;
+    if (!guards.current.size) {
+      action();
+      return;
+    }
+    pending.current = true;
+    return (async () => {
+      try {
+        for (const [id, guard] of Array.from(guards.current))
+          if ((!only || id === only) && !(await guard())) return;
+        action();
+      } finally {
+        pending.current = false;
+      }
+    })();
+  };
   const value = {
     register: (id: string, guard: Guard) => {
       guards.current.set(id, guard);
@@ -12,21 +29,10 @@ export function EditingNavigation({ children }: { children: ReactNode }) {
       };
     },
     navigate: (action: () => void, only?: string) => {
-      if (pending.current) return;
-      if (!guards.current.size) {
-        action();
-        return;
-      }
-      pending.current = true;
-      void (async () => {
-        try {
-          for (const [id, guard] of Array.from(guards.current))
-            if ((!only || id === only) && !(await guard())) return;
-          action();
-        } finally {
-          pending.current = false;
-        }
-      })();
+      void perform(action, only);
+    },
+    navigateAsync: async (action: () => void, only?: string) => {
+      await perform(action, only);
     },
   };
   return <Navigation value={value}>{children}</Navigation>;

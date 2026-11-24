@@ -144,7 +144,7 @@ Write this case file outside the checkout, adjusting the absolute paths:
 
 ```sh
 WORDFLOW_EMBEDDING_CASE=/absolute/private/case.json LDACA_EMBEDDING_THREADS=14 \
-  cargo test -p ldaca-rs --features embedding --release --locked --lib \
+  cargo test -p wordflow-rs --features embedding --release --locked --lib \
   embedding::performance_tests::embedding_device_experiment \
   -- --exact --ignored --nocapture --test-threads=1
 ```

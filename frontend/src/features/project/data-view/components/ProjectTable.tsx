@@ -800,6 +800,7 @@ export function ProjectTable({
         open={detailOpen}
         onOpenChange={setDetailOpen}
         payload={detailPayload}
+        pdfContext={{ base, fields: columnFields }}
         navigation={navigation}
       />
     </>

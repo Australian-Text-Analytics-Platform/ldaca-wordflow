@@ -321,10 +321,8 @@ pub(super) fn claim_tab(conn: &Connection, id: Uuid, kind: &str) -> Result<()> {
 }
 fn tab_name(name: String) -> Result<String> {
     let name = name.trim();
-    if name.is_empty() || name.chars().count() > 200 {
-        return Err(Error::invalid(
-            "Analysis name must contain between 1 and 200 characters",
-        ));
+    if name.is_empty() {
+        return Err(Error::invalid("Analysis name must be nonblank"));
     }
     Ok(name.into())
 }

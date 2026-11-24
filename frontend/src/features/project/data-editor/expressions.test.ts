@@ -44,7 +44,7 @@ it('rejects case collisions but allows replacing the exact existing source name'
     'Enter a column name',
   );
 });
-it('allocates all split outputs together and enforces 2–50 columns', () => {
+it('allocates all split outputs together without an application column ceiling', () => {
   const draft = { ...initialEditorDraft('Body'), delimiters: [':', '::'], parts: 3, right: true };
   const result = compileEditor('split', draft, ['Body', 'BODY_1', 'body_2']);
   expect(result.outputs).toEqual(['Body_1 2', 'Body_2 2', 'Body_3']);
@@ -56,7 +56,7 @@ it('allocates all split outputs together and enforces 2–50 columns', () => {
       replace: false,
     })),
   });
-  expect(() => compileEditor('split', { ...draft, parts: 51 }, ['Body'])).toThrow('2 and 50');
+  expect(compileEditor('split', { ...draft, parts: 51 }, ['Body']).outputs).toHaveLength(51);
 });
 it('previews in-place Table assignments with the original physical type', () => {
   const draft = { ...initialEditorDraft('exact'), pattern: '1', replacement: '2' };

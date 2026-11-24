@@ -61,7 +61,7 @@ impl Cache {
         {
             return Ok(bytes);
         }
-        let mut response = client.get(url).timeout(std::time::Duration::from_secs(120)).send().await
+        let mut response = client.get(url).send().await
             .and_then(reqwest::Response::error_for_status).map_err(|e| Error::new("asset_unavailable", format!("Could not download language support: {e}. Connect to the internet and retry.")))?;
         let mut bytes = Vec::new();
         while let Some(chunk) = response
@@ -69,12 +69,6 @@ impl Cache {
             .await
             .map_err(|e| Error::new("asset_unavailable", e.to_string()))?
         {
-            if bytes.len() + chunk.len() > 32 * 1024 * 1024 {
-                return Err(Error::new(
-                    "asset_unavailable",
-                    "Language asset exceeds 32 MiB",
-                ));
-            }
             bytes.extend_from_slice(&chunk);
         }
         if hex::encode(Sha256::digest(&bytes)) != hash {

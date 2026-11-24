@@ -107,7 +107,8 @@ mod tests {
                 }
             }
         }
-        assert_eq!(operations.len(), 118);
+        assert_eq!(operations.len(), 126);
+        assert!(first["paths"]["/api/project/ldaca/credential"]["put"].is_object());
         assert!(first["paths"]["/api/project/views/batch"]["post"].is_object());
         assert_eq!(
             first["components"]["schemas"]["FrequencyCorpus"]["properties"]["total_tokens"]["type"],

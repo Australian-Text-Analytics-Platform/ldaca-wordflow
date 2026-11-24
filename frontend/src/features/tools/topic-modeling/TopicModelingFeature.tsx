@@ -1,3 +1,7 @@
+import {
+  AdvancedParameters,
+  useAdvancedParameters,
+} from '@/features/tools/common/components/AdvancedParameters';
 import { RunError } from '../common/components/RunError';
 import HelpIcon from '@/components/help/HelpIcon';
 import { Button } from '@/components/ui/button';
@@ -209,6 +213,28 @@ function TopicTab({
   const modelLimit =
     models.data?.find((model) => model.id === draft.embedding_model)?.token_limit ??
     draft.max_segment_tokens;
+  const segmentDefault =
+    models.data?.find((model) => model.id === draft.embedding_model)?.token_limit ??
+    topicApi.topicSegmentLimit(draft.embedding_model);
+  const advanced = useAdvancedParameters({
+    configured:
+      draft.max_segment_tokens !== segmentDefault ||
+      draft.maximum_topic_size != null ||
+      draft.seed !== 0,
+    ready: !models.isPending,
+    identity: tab.id,
+    modeSwitch: true,
+    error:
+      draft.max_segment_tokens < 4 || draft.max_segment_tokens > modelLimit
+        ? 'Check the maximum segment tokens in Advanced.'
+        : draft.maximum_topic_size != null && draft.maximum_topic_size <= draft.minimum_topic_size
+          ? 'Maximum topic size must exceed minimum topic size.'
+          : undefined,
+  });
+  const effective = advanced.open
+    ? captured
+    : { ...captured, max_segment_tokens: segmentDefault, maximum_topic_size: null, seed: 0 };
+
   const knownCounts = new Map(
     (result.data?.result.payload.sources ?? []).map((source) => [
       objectsApi.targetKey(source.input.source),
@@ -345,40 +371,44 @@ function TopicTab({
               </SelectContent>
             </Select>
           </label>
-          <label className="space-y-1">
-            <span>Maximum segment tokens</span>
-            <AnalysisNumberInput
-              aria-label="Maximum segment tokens"
-              min={4}
-              max={modelLimit}
-              value={draft.max_segment_tokens}
-              onCommit={(max_segment_tokens) => {
-                update({ ...captured, max_segment_tokens });
-              }}
-            />
-          </label>
-          <MaximumTopicSize
-            value={draft.maximum_topic_size}
-            minimum={draft.minimum_topic_size}
-            onChange={(maximum_topic_size) => update({ ...captured, maximum_topic_size })}
-          />
           <RequestedTopicCount
             value={draft.requested_topic_count}
             onChange={(requested_topic_count) => update({ ...captured, requested_topic_count })}
           />
-          <label className="space-y-1">
-            <span>Random seed</span>
-            <AnalysisNumberInput
-              aria-label="Random seed"
-              min={0}
-              max={Number.MAX_SAFE_INTEGER}
-              value={draft.seed}
-              onCommit={(seed) => {
-                update({ ...captured, seed });
-              }}
-            />
-          </label>
         </div>
+        <AdvancedParameters {...advanced}>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
+            <label className="space-y-1">
+              <span>Maximum segment tokens</span>
+              <AnalysisNumberInput
+                aria-label="Maximum segment tokens"
+                min={4}
+                max={modelLimit}
+                value={draft.max_segment_tokens}
+                onCommit={(max_segment_tokens) => {
+                  update({ ...captured, max_segment_tokens });
+                }}
+              />
+            </label>
+            <MaximumTopicSize
+              value={draft.maximum_topic_size}
+              minimum={draft.minimum_topic_size}
+              onChange={(maximum_topic_size) => update({ ...captured, maximum_topic_size })}
+            />
+            <label className="space-y-1">
+              <span>Random seed</span>
+              <AnalysisNumberInput
+                aria-label="Random seed"
+                min={0}
+                max={Number.MAX_SAFE_INTEGER}
+                value={draft.seed}
+                onCommit={(seed) => {
+                  update({ ...captured, seed });
+                }}
+              />
+            </label>
+          </div>
+        </AdvancedParameters>
         {adjustment && (
           <p role="status" className="text-description">
             {adjustment}
@@ -408,7 +438,7 @@ function TopicTab({
             onClick={() => {
               update(captured);
               preview.clear();
-              run.mutate(captured);
+              run.mutate(effective);
             }}
           >
             {recovery.failed || (analysisId && restored.issues.length > 0) ? 'Rerun' : 'Run'}
@@ -430,7 +460,7 @@ function TopicTab({
               reason ?? (live && !temporary && !live.error ? 'Preview is calculating.' : undefined)
             }
             onClick={() => {
-              setSampling(structuredClone(captured));
+              setSampling(structuredClone(effective));
             }}
           >
             Preview
@@ -534,7 +564,7 @@ function TopicTab({
               Boolean(live?.error) ||
               (temporary &&
                 live &&
-                !matchesAnalysisRequest('topic-modeling', captured, live.request)),
+                !matchesAnalysisRequest('topic-modeling', effective, live.request)),
             )}
           />
         </AnalysisResultBoundary>

@@ -93,12 +93,15 @@ it('defaults to CSV, selects only visible search matches, and retains choices af
 it('uses graph selection, explicitly includes hidden blocks and captures one multi-file request', async () => {
   const user = setup();
   await user.click(screen.getByRole('button', { name: 'Use graph selection' }));
+  await user.click(screen.getByRole('button', { name: 'Advanced', exact: true }));
   await user.click(
     screen.getByRole('checkbox', { name: 'Include hidden and other schema objects' }),
   );
   await waitFor(() => expect(projectApi.dependencyGraph).toHaveBeenCalled());
   await user.click(screen.getByRole('button', { name: 'Add data block' }));
   await user.click(screen.getByRole('button', { name: 'hidden', exact: true }));
+  await user.click(screen.getByRole('button', { name: 'Advanced', exact: true }));
+  expect(screen.queryByRole('checkbox', { name: 'Include hidden and other schema objects' })).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Export', exact: true }));
   await waitFor(() =>
     expect(filesApi.exportProject).toHaveBeenCalledWith('http://test', {

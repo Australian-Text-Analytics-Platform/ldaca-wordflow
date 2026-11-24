@@ -145,11 +145,6 @@ impl Files {
             if is_link(&meta) {
                 continue;
             }
-            if files.len() >= 100_000 {
-                return Err(Error::invalid(
-                    "File traversal is limited to 100,000 entries",
-                ));
-            }
             let file = self.metadata(library, name.clone())?;
             let directory = file.is_directory;
             files.push(file);
@@ -163,7 +158,16 @@ impl Files {
         if name.is_empty() {
             return Err(Error::invalid("Enter a folder name"));
         }
-        std::fs::create_dir(self.path(Library::Data, name)?)?;
+        std::fs::create_dir(self.path(Library::Data, name)?).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                Error::new(
+                    "file_exists",
+                    "A file or folder with this name already exists",
+                )
+            } else {
+                error.into()
+            }
+        })?;
         self.metadata(Library::Data, name.into())
     }
     pub fn selections(&self, library: Library, names: &[String]) -> Result<Vec<(String, PathBuf)>> {
@@ -285,6 +289,15 @@ impl Files {
         name: &str,
         staged: tempfile::NamedTempFile,
     ) -> Result<LibraryFile> {
+        self.publish_upload(library, name, staged, false)
+    }
+    pub fn publish_upload(
+        &self,
+        library: Library,
+        name: &str,
+        staged: tempfile::NamedTempFile,
+        reject_conflicts: bool,
+    ) -> Result<LibraryFile> {
         self.path(library, name)?;
         let original = Path::new(name);
         let stem = original
@@ -323,7 +336,15 @@ impl Files {
                             .map(|t| t.as_secs()),
                     });
                 }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => number += 1,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    if reject_conflicts {
+                        return Err(Error::new(
+                            "file_exists",
+                            "A file or folder with this name already exists",
+                        ));
+                    }
+                    number += 1;
+                }
                 Err(e) => return Err(e.into()),
             }
         }

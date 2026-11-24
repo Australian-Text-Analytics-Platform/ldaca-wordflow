@@ -1,6 +1,6 @@
 import type { TrendsRequest } from '@/features/tools/plots/api';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { setPlatformAPI } from 'echarts/core';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { getInstanceByDom, setPlatformAPI } from 'echarts/core';
 import { afterEach, expect, it, vi } from 'vite-plus/test';
 import { captureChart } from '../common/captureChart';
 import { PlotChart } from './PlotChart';
@@ -11,80 +11,123 @@ vi.mock('@/features/theme/themeRuntime', () => ({ useActiveTheme: () => 'light' 
 setPlatformAPI({ measureText: (text) => ({ width: text.length * 7 }) });
 afterEach(() => vi.restoreAllMocks());
 
-it('keeps real SVG connecting paths after the first and subsequent legend redraws', () => {
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(700);
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(460);
-  const request: TrendsRequest = {
-    source: { schema: 'data', name: 'survey' },
-    axis: 'day',
-    groups: ['topic'],
-    measure: 'count',
-    value: null,
-    interval: { type: 'time', unit: 'day', step: 1 },
-    timezone: 'UTC',
-  };
-  const display: PlotDisplay = {
-    style: 'line',
-    smooth: true,
-    normalize: false,
-    uncased: false,
-    minimum_rows: 0,
-    order: 'total',
-    year: 2026,
-    nonnegative: true,
-  };
-  const rows = ['A', 'B', 'C'].flatMap((group, g) =>
-    Array.from({ length: 8 }, (_, i) => ({
-      group_key: JSON.stringify([group]),
-      interval_key: `2026-10-${String(i + 10)} 00:00:00`,
-      axis_value: `2026-10-${String(i + 10)} 00:00:00`,
-      value: (i + 1) * (g + 1),
-      row_count: i + 1,
-    })),
-  );
-  const chart = (hidden: string[]) => {
-    const model = buildPlot('trends', request, rows, display, {
-      hidden,
-      intervals: [],
-      cells: [],
-      rows: [],
-      transitions: [],
-    });
-    return (
-      <PlotChart
-        option={model.option}
-        points={model.points}
-        height={460}
-        rectangular={false}
-        intervals
-        cartesian
-        onSelect={vi.fn()}
-      />
+it.each([
+  { style: 'line' as const, smooth: true },
+  { style: 'line' as const, smooth: false },
+  { style: 'area' as const, smooth: true },
+  { style: 'area' as const, smooth: false },
+])(
+  'keeps $style paths visible through hover, keyboard inspection, selection, zoom and legend redraws (smooth: $smooth)',
+  async ({ style, smooth }) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(700);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(460);
+    const request: TrendsRequest = {
+      source: { schema: 'data', name: 'survey' },
+      axis: 'day',
+      groups: ['topic'],
+      measure: 'count',
+      value: null,
+      interval: { type: 'time', unit: 'day', step: 1 },
+      timezone: 'UTC',
+    };
+    const display: PlotDisplay = {
+      style,
+      smooth,
+      normalize: false,
+      uncased: false,
+      minimum_rows: 0,
+      order: 'total',
+      year: 2026,
+      nonnegative: true,
+    };
+    const rows = ['A', 'B', 'C'].flatMap((group, g) =>
+      Array.from({ length: 8 }, (_, i) => ({
+        group_key: JSON.stringify([group]),
+        interval_key: `2026-10-${String(i + 10)} 00:00:00`,
+        axis_value: `2026-10-${String(i + 10)} 00:00:00`,
+        value: (i + 1) * (g + 1),
+        row_count: i + 1,
+      })),
     );
-  };
-  const { container, rerender } = render(chart([]));
-  const lines = () =>
-    [...container.querySelectorAll('svg path')].filter(
-      (p) =>
-        p.getAttribute('stroke-width') === '2' &&
-        p.getAttribute('fill') === 'none' &&
-        /C/.test(p.getAttribute('d') ?? '') &&
-        !/NaN/.test(p.getAttribute('d') ?? '') &&
-        !['transparent', 'none'].includes(p.getAttribute('stroke') ?? 'none'),
-    );
-  expect(lines()).toHaveLength(3);
-  const svg = container.querySelector('svg');
-  rerender(chart(['["B"]']));
-  expect(container.querySelector('svg')).toBe(svg);
-  expect(lines()).toHaveLength(2);
-  fireEvent.click(screen.getByRole('button', { name: 'Zoom in', exact: true }));
-  rerender(chart([]));
-  expect(lines()).toHaveLength(3);
-  rerender(chart(['["A"]', '["B"]', '["C"]']));
-  expect(lines()).toHaveLength(0);
-  rerender(chart([]));
-  expect(lines()).toHaveLength(3);
-});
+    const select = vi.fn();
+    const chart = (hidden: string[], intervals: string[] = []) => {
+      const model = buildPlot('trends', request, rows, display, {
+        hidden,
+        intervals,
+        cells: [],
+        rows: [],
+        transitions: [],
+      });
+      return (
+        <PlotChart
+          option={model.option}
+          points={model.points}
+          height={460}
+          rectangular={false}
+          intervals
+          cartesian
+          onSelect={select}
+        />
+      );
+    };
+    const { container, rerender } = render(chart([]));
+    const lines = () =>
+      [...container.querySelectorAll('svg path')].filter(
+        (p) =>
+          Number(p.getAttribute('stroke-width')) >= 2 &&
+          p.getAttribute('stroke-opacity') !== '0' &&
+          !p.hasAttribute('transform') &&
+          p.getAttribute('fill') === 'none' &&
+          (p.getAttribute('d')?.length ?? 0) > 40 &&
+          !/NaN/.test(p.getAttribute('d') ?? '') &&
+          !['transparent', 'none'].includes(p.getAttribute('stroke') ?? 'none'),
+      );
+    expect(lines()).toHaveLength(3);
+    const host = screen.getByRole('application');
+    const instance = getInstanceByDom(host)!;
+    const hover = async (count: number) => {
+      for (let repeat = 0; repeat < 2; repeat++) {
+        await act(async () => {
+          instance.dispatchAction({ type: 'highlight', seriesIndex: 0, dataIndex: 2 });
+          instance.getZr().flush();
+        });
+        expect(lines()).toHaveLength(count);
+        await act(async () => {
+          instance.dispatchAction({ type: 'downplay', seriesIndex: 0, dataIndex: 2 });
+          instance.getZr().flush();
+        });
+        expect(lines()).toHaveLength(count);
+      }
+    };
+    await hover(3);
+    fireEvent.keyDown(host, { key: 'ArrowRight' });
+    expect(lines()).toHaveLength(3);
+    fireEvent.keyDown(host, { key: 'Enter' });
+    expect(select).toHaveBeenCalledWith(['2026-10-11 00:00:00'], false, false);
+    rerender(chart([], ['2026-10-11 00:00:00']));
+    const filledDots = () =>
+      [...container.querySelectorAll('svg path[transform]')].filter(
+        (path) =>
+          path.getAttribute('d')?.startsWith('M1 0A1') &&
+          !['none', '#fff', '#ffffff', 'white'].includes(path.getAttribute('fill') ?? 'none'),
+      );
+    expect(filledDots()).toHaveLength(3);
+    await hover(3);
+    const svg = container.querySelector('svg');
+    rerender(chart(['["B"]']));
+    expect(container.querySelector('svg')).toBe(svg);
+    expect(lines()).toHaveLength(2);
+    await hover(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in', exact: true }));
+    rerender(chart([]));
+    expect(filledDots()).toHaveLength(0);
+    await hover(3);
+    rerender(chart(['["A"]', '["B"]', '["C"]']));
+    expect(lines()).toHaveLength(0);
+    rerender(chart([]));
+    expect(lines()).toHaveLength(3);
+  },
+);
 
 it('zooms the mounted Heatmap, preserves zoom on selection redraw, and resets', async () => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(850);
@@ -240,4 +283,95 @@ it('lays calendars out in columns and inspects the same date without selecting',
   expect(figure.textContent).toContain('2');
   expect(figure.textContent).toContain('0');
   expect(figure.textContent).not.toContain('Outside the observed date range');
+});
+
+it('draws an x-axis selection band and selects intervals independently of their y values', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(700);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(460);
+  const model = buildPlot(
+    'trends',
+    {
+      source: { schema: 'data', name: 'range' },
+      axis: 'x',
+      groups: [],
+      measure: 'mean',
+      value: 'y',
+      interval: { type: 'numeric', width: '1', origin: null },
+      timezone: 'UTC',
+    },
+    Array.from({ length: 6 }, (_, x) => ({
+      interval_key: String(x),
+      axis_value: String(x),
+      group_key: '[]',
+      value: x + 1,
+      row_count: 1,
+    })),
+    {
+      style: 'line',
+      smooth: false,
+      normalize: false,
+      uncased: false,
+      minimum_rows: 0,
+      order: 'total',
+      year: 2026,
+      nonnegative: true,
+    },
+    { hidden: [], intervals: [], cells: [], rows: [], transitions: [] },
+  );
+  const select = vi.fn();
+  const { container } = render(
+    <PlotChart
+      option={model.option}
+      points={model.points}
+      height={460}
+      rectangular={false}
+      intervals
+      cartesian
+      onSelect={select}
+    />,
+  );
+  const instance = getInstanceByDom(screen.getByRole('application'))!;
+  fireEvent.click(screen.getByRole('button', { name: 'Select range' }));
+  expect(
+    (instance.getOption().dataZoom as { moveOnMouseMove?: boolean }[])[0]?.moveOnMouseMove,
+  ).toBe(false);
+  const nativeEvent = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
+  const from = instance.convertToPixel({ gridIndex: 0 }, [0.5, 5.5]);
+  const to = instance.convertToPixel({ gridIndex: 0 }, [2.5, 5.4]);
+  await act(async () => {
+    instance
+      .getZr()
+      .trigger('mousedown', { offsetX: from[0], offsetY: from[1], event: nativeEvent });
+    instance.getZr().trigger('mousemove', { offsetX: to[0], offsetY: to[1], event: nativeEvent });
+  });
+  const overlay = container.querySelector('.pointer-events-none.absolute.z-10') as HTMLElement;
+  expect(overlay).toBeTruthy();
+  expect(parseFloat(overlay.style.height)).toBeGreaterThan(200);
+  expect(parseFloat(overlay.style.top)).toBeLessThan(from[1]);
+  await act(async () => {
+    instance
+      .getZr()
+      .trigger('mouseup', { offsetX: to[0], offsetY: to[1], event: { shiftKey: false } });
+  });
+  expect(select).toHaveBeenCalledWith(['1', '2'], false, true);
+  const point = instance.convertToPixel({ gridIndex: 0 }, [4, 5]);
+  await act(async () => {
+    const event = { offsetX: point[0], offsetY: point[1], event: nativeEvent };
+    instance.getZr().trigger('mousedown', event);
+    instance.getZr().trigger('mouseup', event);
+    instance.getZr().trigger('click', event);
+  });
+  expect(select).toHaveBeenLastCalledWith(['4'], false, false);
+  await act(async () => {
+    instance
+      .getZr()
+      .trigger('mousedown', { offsetX: from[0], offsetY: from[1], event: nativeEvent });
+    instance.getZr().trigger('mousemove', { offsetX: to[0], offsetY: to[1], event: nativeEvent });
+    instance.getZr().trigger('mouseup', {
+      offsetX: to[0],
+      offsetY: to[1],
+      event: { ...nativeEvent, shiftKey: true },
+    });
+  });
+  expect(select).toHaveBeenLastCalledWith(['1', '2'], true, true);
 });

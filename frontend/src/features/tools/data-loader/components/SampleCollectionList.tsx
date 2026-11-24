@@ -1,116 +1,152 @@
-import type { ReactNode } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, FileArchive, FileSpreadsheet, FileText, Folder, Quote } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { cn } from '@/lib/utils';
-import { Badge } from '@/components/ui/badge';
+import type { SampleCatalogue } from '@/features/project/filesApi';
 
-export interface SampleCollection {
-  id: string;
+type SampleFile = SampleCatalogue['collections'][number]['files'][number];
+type FolderEntry = {
   name: string;
-  description?: string;
-  total_size_bytes: number;
-  installed?: boolean;
-  recommended_for?: string[];
-}
-
-const TOOL_LABELS: Record<string, string> = {
-  concordance: 'Concordance',
-  'token-frequency': 'Frequency',
-  preprocessing: 'Data Builder',
-  'data-loader': 'Data Loader',
-  'topic-modeling': 'Topic Modelling',
-  'sequential-analysis': 'Sequential Analysis',
+  path: string;
+  folders: Map<string, FolderEntry>;
+  files: SampleFile[];
 };
-
-/**
- * Formats sample-data collection sizes in the import dialog.
- */
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${String(bytes)} B`;
+function buildTree(files: SampleFile[]) {
+  const root: FolderEntry = { name: '', path: '', folders: new Map(), files: [] };
+  for (const file of files) {
+    const parts = file.path.split('/');
+    let folder = root;
+    for (const part of parts.slice(0, -1)) {
+      const path = folder.path ? `${folder.path}/${part}` : part;
+      let child = folder.folders.get(part);
+      if (!child) {
+        child = { name: part, path, folders: new Map(), files: [] };
+        folder.folders.set(part, child);
+      }
+      folder = child;
+    }
+    folder.files.push(file);
+  }
+  return root;
+}
+function descendants(folder: FolderEntry): SampleFile[] {
+  return [...folder.files, ...[...folder.folders.values()].flatMap(descendants)];
+}
+function size(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** Shared sample catalogue rows; each host owns its import and file access. */
-export function SampleCollectionList<T extends SampleCollection>({
-  collections,
-  checked,
+/** Repository-relative sample folders, with recursive selection and separate README actions. */
+export function SampleCollectionList({
+  files,
+  readmes,
+  selected,
   onToggle,
-  renderReadme,
-  renderFiles,
-  disabled = false,
+  onReadme,
+  disabled,
 }: {
-  collections: T[];
-  checked: (collection: T) => boolean | 'indeterminate';
-  onToggle: (id: string) => void;
-  renderReadme?: (collection: T) => ReactNode;
-  renderFiles?: (collection: T) => ReactNode;
-  disabled?: boolean;
+  files: SampleFile[];
+  readmes: string[];
+  selected: string[];
+  onToggle: (paths: string[]) => void;
+  onReadme: (path: string) => void;
+  disabled: boolean;
 }) {
-  return (
-    <div className="divide-y">
-      {collections.map((col) => (
-        <Collapsible key={col.id} className="flex flex-col gap-1.5 py-3">
-          <div className="grid grid-cols-[2rem_1rem_minmax(0,1fr)_auto] items-start gap-2">
-            {renderFiles && (
-              <CollapsibleTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="group shrink-0"
-                  aria-label={`Show files in ${col.name}`}
-                >
-                  <ChevronRight className="group-data-[state=open]:rotate-90" />
-                </Button>
-              </CollapsibleTrigger>
-            )}
-            <Checkbox
-              id={`sdc-${col.id}`}
-              className="mt-1"
-              checked={checked(col)}
-              disabled={disabled || col.installed}
-              onCheckedChange={() => {
-                onToggle(col.id);
-              }}
-            />
-            <label
-              htmlFor={`sdc-${col.id}`}
-              className="min-w-0 flex-1 text-body font-medium leading-snug cursor-pointer select-none"
-            >
-              {col.name}
-            </label>
-            {renderReadme?.(col)}
-            <span className="text-label-secondary text-description whitespace-nowrap">
-              {formatBytes(col.total_size_bytes)}
-            </span>
-            {col.installed && <Badge variant="secondary">Imported</Badge>}
-          </div>
-          {col.description && (
-            <p
-              className={cn(
-                'text-label-secondary text-description',
-                renderFiles ? 'pl-16' : 'pl-6',
-              )}
-            >
-              {col.description}
-            </p>
-          )}
-          {(col.recommended_for?.length ?? 0) > 0 && (
-            <div className="flex flex-wrap gap-1 pl-6">
-              {col.recommended_for?.map((tool) => (
-                <Badge key={tool} variant="secondary" className="text-label-secondary">
-                  {TOOL_LABELS[tool] ?? tool}
-                </Badge>
-              ))}
-            </div>
-          )}
-          {renderFiles && (
-            <CollapsibleContent className="pl-16 pt-2">{renderFiles(col)}</CollapsibleContent>
-          )}
-        </Collapsible>
-      ))}
-    </div>
-  );
+  function contents(folder: FolderEntry) {
+    return (
+      <ul className="space-y-1">
+        {[...folder.folders.values()]
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((child) => {
+            const files = descendants(child);
+            const count = files.filter((file) => selected.includes(file.path)).length;
+            const readme = readmes.find(
+              (path) => path.slice(0, path.lastIndexOf('/')) === child.path,
+            );
+            return (
+              <li key={child.path}>
+                <Collapsible>
+                  <div className="flex min-w-0 items-center gap-2 py-1">
+                    <CollapsibleTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="group size-7 shrink-0"
+                        aria-label={`Show files in ${child.path}`}
+                      >
+                        <ChevronRight className="size-4 group-data-[state=open]:rotate-90" />
+                      </Button>
+                    </CollapsibleTrigger>
+                    <Checkbox
+                      aria-label={child.path}
+                      checked={
+                        count === 0 ? false : count === files.length ? true : 'indeterminate'
+                      }
+                      disabled={disabled}
+                      onCheckedChange={() => onToggle(files.map((file) => file.path))}
+                    />
+                    <Folder className="size-4 shrink-0 text-label-secondary" aria-hidden />
+                    <span className="min-w-0 flex-1 break-words text-body font-medium">
+                      {child.name}
+                    </span>
+                    {readme && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 shrink-0"
+                        aria-label={`Read README for ${child.path}`}
+                        title="Read README"
+                        onClick={() => onReadme(readme)}
+                      >
+                        <Quote className="size-4" />
+                      </Button>
+                    )}
+                    <span className="shrink-0 text-description text-label-secondary">
+                      {size(files.reduce((sum, file) => sum + (file.size_bytes ?? 0), 0))}
+                    </span>
+                  </div>
+                  <CollapsibleContent className="border-l pl-3 ml-3">
+                    {contents(child)}
+                  </CollapsibleContent>
+                </Collapsible>
+              </li>
+            );
+          })}
+        {[...folder.files]
+          .sort((a, b) => a.path.localeCompare(b.path))
+          .map((file) => {
+            const extension = file.path.split('.').at(-1);
+            const Icon =
+              extension === 'zip'
+                ? FileArchive
+                : ['txt', 'text', 'md', 'rst', 'log', 'pdf'].includes(extension ?? '')
+                  ? FileText
+                  : FileSpreadsheet;
+            return (
+              <li key={file.path}>
+                <label className="flex min-w-0 cursor-pointer items-start gap-2 py-2 pl-2 text-body">
+                  <Checkbox
+                    aria-label={file.path.split('/').at(-1)}
+                    className="mt-0.5"
+                    checked={selected.includes(file.path)}
+                    disabled={disabled}
+                    onCheckedChange={() => onToggle([file.path])}
+                  />
+                  <Icon className="mt-0.5 size-4 shrink-0 text-label-secondary" aria-hidden />
+                  <span className="min-w-0 flex-1 break-all" title={file.path}>
+                    {file.path.split('/').at(-1)}
+                  </span>
+                  <span className="shrink-0 text-description text-label-secondary">
+                    {size(file.size_bytes ?? 0)}
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+      </ul>
+    );
+  }
+  return contents(buildTree(files));
 }

@@ -110,11 +110,11 @@ from an empty or blank output. Category order creates a native ENUM with the
 reviewed exact labels and validates the complete current value set atomically.
 Search and paging do not impose an application category-count limit. Native SQL
 ordering remains authoritative. Corpus overview and bounded Delete-column examples
-are explicit read-only SQL scans, never background graph/View row-count scans.
+run explicit read-only SQL scans independently of cached graph dimensions.
 
 Group and Deduplicate create multiple live Views in one native transaction. Group
-counts, previews and created Views use the same grouping expression, with at most
-50 outputs and one merged empty category. Deduplicate retains first occurrences
+counts, previews and created Views use the same grouping expression, without an
+application output-count cap and with one merged empty category. Deduplicate retains first occurrences
 and separately exposes every duplicate-group member with a kept flag; normalization
 changes only comparison keys. Source values and metadata remain unchanged. Aggregate
 counts rows per group and applies selected summaries; ordering-sensitive summaries
@@ -257,7 +257,7 @@ references follow application-driven renames. Known column mappings preserve
 applicable annotations. Arbitrary SQL performs no rename inference or general
 metadata propagation and retains broad refresh behavior.
 
-Local-file and LDaCA imports create a hidden `<name>_raw` Table, a visible
+Local-file imports create a hidden `<name>_raw` Table, a visible
 `<name>` View selecting from it in one transaction. Their dependency is calculated
 from SQL; imports do not insert an edge row.
 Both names are allocated uniquely. Original files are not required afterward.
@@ -265,15 +265,29 @@ Hidden is a presentation property, not a SQL write restriction. Materializing
 the visible View preserves the raw import and creates independently editable
 Table values; other clones may still depend on that raw import.
 
-Sample imports offer individual Parquet files grouped by sample project. By default,
-**Import as views** creates registered remote Views. Disabling it materializes
-selected files directly as Tables in the project, with no hidden raw copy. Each import
-resolves the latest `main` once, reads the catalogue at that commit, and stores
-full commit-SHA URLs in the view definitions. Existing views never follow later
-branch changes. Selected sample files add Data Blocks to the current document;
-repeated imports create independent registrations. Remote views need internet
-access after saving or relocating the `.wfpj`. Materialization embeds their current
-data for offline use. Credentials, installed models, and
+LDaCA imports preserve retrieved RO-Crate JSON, entity records and ordered
+relationships in hidden Tables. Plain text is stored with document identity;
+transcript CSVs retain their original columns in separate hidden Tables. A
+visible View joins these sources and aggregates contextual relationships before
+joining, preserving document/utterance cardinality. Type-specific hidden Views
+expose metadata with portal property names. Friendly aliases apply only to the
+final View. All sources and the visible View publish in one transaction, remain
+available through Show Dependencies, and are independent across repeated imports.
+See [collection imports](../reference/ldaca-collection-imports.md) for details.
+
+Sample imports browse the published catalogue as a folder tree. Every new sample
+is downloaded from the displayed immutable revision and stored directly as an
+embedded Table, with no hidden raw copy. Ordinary files, workbook worksheets and
+combined text inside each archive retain the ordinary importer's atomic output
+rules. A failed independent transfer or output does not remove completed Tables.
+Repeated imports create independent registrations. Temporary download preparations
+are runtime-owned and do not become project content. Folder READMEs describe the
+same revision without becoming imported rows.
+
+Existing remote sample Views keep their full commit-SHA URLs and never follow
+later branch changes. They still need internet access after saving or relocating
+the `.wfpj`; materialization embeds their current data for offline use.
+Credentials, installed models, and
 disposable caches do not belong in a project. Table editing uses session-only
 row references; no row identity is persisted in the project.
 

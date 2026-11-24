@@ -1,5 +1,5 @@
 import { DataBlockName } from '@/components/DataBlockName';
-import { DATA_BLOCK_TRANSFER } from '@/features/tools/common/inputDestinations';
+import { DATA_BLOCK_TRANSFER, useInputDestinations } from '@/features/tools/common/inputDestinations';
 import { objectRef, type ObjectRef } from '@/features/project/objects';
 
 import { DataBlockExportDialog } from '@/features/project/common/components/DataBlockExportDialog';
@@ -18,7 +18,7 @@ import {
 } from '@xyflow/react';
 import { Check, Copy, Eye, Plus } from 'lucide-react';
 import { useEffect, useReducer, useRef } from 'react';
-import type { ProjectGraphNodeCard } from '../graphNodeModel';
+import { COMPACT_NODE_ZOOM_THRESHOLD, type ProjectGraphNodeCard } from '../graphNodeModel';
 import { CUSTOM_NODE_TOOLBAR_BUTTON_CLASS, CustomNodeActionMenu } from './CustomNodeActionMenu';
 import {
   releaseToolbarOwner,
@@ -50,8 +50,6 @@ export interface CustomNodeData extends Record<string, unknown> {
   /** Requests that this node is added to the active view's node inputs. */
   onAddToSelection?: (nodeId: string) => void;
 }
-
-const COMPACT_NODE_ZOOM_THRESHOLD = 0.6;
 
 interface CustomNodeUiState {
   showMenu: boolean;
@@ -171,20 +169,23 @@ export function CustomNodeView({
 
   const zoom = useStore((s) => s.transform[2]);
   const moving = useStore((s) => s.nodesDraggable);
-  const transferring = !moving && !data.onConnectionPick;
+  const transferring = !moving && !data.onConnectionPick && data.base !== undefined;
   const transferProps = {
     draggable: transferring,
     onDragStart: (event: React.DragEvent) => {
-      if (!transferring) {
+      if (!transferring || data.base === undefined) {
         event.preventDefault();
         return;
       }
       event.dataTransfer.effectAllowed = 'copy';
+      const transfer = { base: data.base, target: data.target ?? objectRef(id) };
+      useInputDestinations.setState({ dragged: transfer, hovered: null, dropHandled: false });
       event.dataTransfer.setData(
         DATA_BLOCK_TRANSFER,
-        JSON.stringify({ base: data.base, target: data.target ?? objectRef(id) }),
+        JSON.stringify(transfer),
       );
     },
+    onDragEnd: () => useInputDestinations.setState({ dragged: null, hovered: null }),
   };
   const isZoomedOut = zoom < COMPACT_NODE_ZOOM_THRESHOLD;
 
@@ -295,10 +296,6 @@ export function CustomNodeView({
     isSelected && 'outline outline-2 outline-offset-2 outline-data-block-selection',
     data.connectionCandidate && 'ring-2 ring-focus cursor-crosshair',
   );
-
-  /**
-   * Formats row/column counts for the node shape label.
-   */
 
   /** Stops React Flow from treating side-control pointer events as node clicks/drags. */
   const stopGraphControlEvent = (e: React.SyntheticEvent) => {
@@ -652,7 +649,13 @@ export function CustomNodeView({
           </p>
         )}
         <div className="font-mono text-label-secondary text-foreground">
-          Columns: {node.columnCount === null ? 'Unavailable' : node.columnCount.toLocaleString()}
+          Rows &amp; Columns:{' '}
+          {node.rowCount === undefined
+            ? '…'
+            : node.rowCount === null
+              ? 'Unavailable'
+              : BigInt(node.rowCount).toLocaleString()}{' '}
+          × {node.columnCount === null ? 'Unavailable' : node.columnCount.toLocaleString()}
         </div>
       </div>
 

@@ -16,23 +16,22 @@ fn category_trends_follow_native_enum_order_and_include_empty_categories() {
 }
 
 #[test]
-fn group_rendering_guard_keeps_complete_saved_rows() {
+fn projections_accept_more_than_one_thousand_groups() {
     let (p, id) = setup(
         PlotMode::Trends,
         json!({"source":{"name":"corpus"},"axis":"axis","groups":["grouping"],"measure":"count","value":null,"interval":{"type":"numeric","width":"1","origin":null},"timezone":"UTC"}),
         "CREATE TABLE data.corpus AS SELECT 1 AS axis,i::VARCHAR AS grouping FROM range(1001) t(i)",
     );
     let (request, result, relation) = saved(&p.database.conn, id, PlotMode::Trends).unwrap();
-    let error = chart_projection(
+    chart_projection(
         &p.database.conn,
         &request,
         &result.columns,
         &relation.sql(),
         &PlotQuery::default(),
+        None,
     )
-    .unwrap_err();
-    assert_eq!(error.code, "display_capacity_exceeded");
-    assert!(error.message.contains("1000 groups"));
+    .unwrap();
     let count: u64 = p
         .database
         .conn
@@ -44,6 +43,55 @@ fn group_rendering_guard_keeps_complete_saved_rows() {
         .unwrap();
     assert_eq!(count, 1001);
 }
+#[test]
+fn trends_reference_snapshot_keeps_exact_totals_and_reference_only_intervals() {
+    let (p, id) = setup(
+        PlotMode::Trends,
+        json!({"source":{"name":"corpus"},"axis":"axis","groups":["speaker","match"],"measure":"count",
+            "interval":{"type":"numeric","width":"1"},"reference":{"source":{"name":"reference"},
+            "words":{"column":"text","tokenizer":"native:plain_words_en"}}}),
+        "CREATE TABLE data.corpus(axis INTEGER,speaker VARCHAR,match VARCHAR);
+        INSERT INTO data.corpus VALUES (1,'A','x'),(1,'A','y'),(3,'A','x');
+        CREATE TABLE data.reference(axis INTEGER,speaker VARCHAR,text VARCHAR);
+        INSERT INTO data.reference VALUES (1,'A','one two'),(1,'A','three five'),(2,'A','six');
+        INSERT INTO wordflow.nodes(table_name) VALUES ('reference');",
+    );
+    p.database
+        .conn
+        .execute_batch("DELETE FROM data.reference")
+        .unwrap();
+    let (request, result, source) = saved(&p.database.conn, id, PlotMode::Trends).unwrap();
+    let snapshot = result.reference.unwrap();
+    assert_eq!(snapshot.shared_groups, [0]);
+    let reference = artifact_relation(&p.database.conn, id, snapshot.rows).unwrap();
+    let sql = chart_projection(
+        &p.database.conn,
+        &request,
+        &result.columns,
+        &source.sql(),
+        &PlotQuery::default(),
+        Some(ReferenceProjection {
+            table: &reference.sql(),
+            shared_groups: &snapshot.shared_groups,
+        }),
+    )
+    .unwrap();
+    let values = p.database.conn.prepare(&format!("SELECT axis_value,row_count,reference_rows,reference_words FROM ({sql}) ORDER BY axis_value,group_key"))
+        .unwrap().query_map([], |row| Ok((row.get::<_, String>(0)?,row.get::<_,u64>(1)?,row.get::<_,Option<u64>>(2)?,row.get::<_,Option<u64>>(3)?)))
+        .unwrap().collect::<duckdb::Result<Vec<_>>>().unwrap();
+    assert_eq!(
+        values,
+        [
+            ("1".into(), 1, Some(2), Some(4)),
+            ("1".into(), 1, Some(2), Some(4)),
+            ("2".into(), 0, Some(1), Some(1)),
+            ("2".into(), 0, Some(1), Some(1)),
+            ("3".into(), 1, None, None),
+            ("3".into(), 0, None, None),
+        ]
+    );
+}
+
 fn setup(mode: PlotMode, request: Value, sql: &str) -> (Project, Uuid) {
     let mut p = Project::untitled().unwrap();
     p.database.conn.execute_batch(sql).unwrap();
@@ -77,12 +125,24 @@ fn setup(mode: PlotMode, request: Value, sql: &str) -> (Project, Uuid) {
 }
 fn rows(p: &Project, id: Uuid, mode: PlotMode, q: PlotQuery) -> Vec<Vec<String>> {
     let (request, result, relation) = saved(&p.database.conn, id, mode).unwrap();
+    let reference = result.reference.as_ref().map(|snapshot| {
+        artifact_relation(&p.database.conn, id, snapshot.rows)
+            .unwrap()
+            .sql()
+    });
     let sql = chart_projection(
         &p.database.conn,
         &request,
         &result.columns,
         &relation.sql(),
         &q,
+        reference
+            .as_deref()
+            .zip(result.reference.as_ref())
+            .map(|(table, snapshot)| ReferenceProjection {
+                table,
+                shared_groups: &snapshot.shared_groups,
+            }),
     )
     .unwrap();
     let mut stmt = p.database.conn.prepare(&sql).unwrap();
@@ -343,18 +403,18 @@ fn compare_orders_large_exact_totals_and_preserves_numeric_category_identity() {
 }
 
 #[test]
-fn capacity_rejects_display_without_truncating_saved_rows_or_publication() {
+fn projections_and_publication_retain_more_than_one_hundred_thousand_points() {
     let (mut p, id) = setup(
         PlotMode::Scatter,
         json!({"source":{"name":"corpus"},"x":"x","y":"y","color":null,"size":null,"label":null}),
         "CREATE TABLE data.corpus AS SELECT i AS x,i AS y FROM range(100001) t(i)",
     );
-    let error = p
+    let file = p
         .database
         .plot_page(id, PlotMode::Scatter, PlotQuery::default())
-        .unwrap_err();
-    assert!(error.to_string().contains("100000"));
-    p.database.conn.execute_batch("ROLLBACK").unwrap();
+        .unwrap();
+    let reader = arrow_ipc::reader::StreamReader::try_new(file.reopen().unwrap(), None).unwrap();
+    assert_eq!(reader.map(|b| b.unwrap().num_rows()).sum::<usize>(), 100001);
     let (_, result, _) = saved(&p.database.conn, id, PlotMode::Scatter).unwrap();
     assert_eq!(result.row_count, 100001);
     p.database
@@ -427,22 +487,30 @@ fn million_row_snapshot_projection_and_publication() {
 }
 
 #[test]
-fn distant_observations_reject_an_excessive_empty_interval_grid() {
+fn numeric_trends_accept_more_than_one_hundred_thousand_intervals() {
     let (p, id) = setup(
         PlotMode::Trends,
         json!({"source":{"name":"corpus"},"axis":"x","groups":[],"measure":"count","value":null,"interval":{"type":"numeric","width":"1","origin":null},"timezone":"UTC"}),
-        "CREATE TABLE data.corpus(x BIGINT); INSERT INTO data.corpus VALUES (0),(1000000000000)",
+        "CREATE TABLE data.corpus(x BIGINT); INSERT INTO data.corpus VALUES (0),(100001)",
     );
     let (request, result, relation) = saved(&p.database.conn, id, PlotMode::Trends).unwrap();
-    let error = chart_projection(
+    let sql = chart_projection(
         &p.database.conn,
         &request,
         &result.columns,
         &relation.sql(),
         &PlotQuery::default(),
+        None,
     )
-    .unwrap_err();
-    assert_eq!(error.code, "display_capacity_exceeded");
+    .unwrap();
+    assert_eq!(
+        p.database
+            .conn
+            .query_row(&format!("SELECT count(*) FROM ({sql})"), [], |r| r
+                .get::<_, u64>(0))
+            .unwrap(),
+        100002
+    );
 }
 
 #[test]

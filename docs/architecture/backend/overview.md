@@ -11,7 +11,7 @@ The host owns logging, its Tokio runtime, listeners and shutdown signals.
 workers. The HTTP layer uses concrete request types and structured errors;
 project operations own transactions and metadata changes. DuckDB owns its
 catalogue, file locking and WAL recovery. Text and data-access algorithms live
-in `ldaca-rs` rather than in HTTP handlers.
+in `wordflow-rs` rather than in HTTP handlers.
 
 - [Project runtime](native-projects.md): execution ownership, transactions and imports.
 - [Lifecycle and settings](../../reference/native-backend.md): listeners, host

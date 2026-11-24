@@ -51,7 +51,7 @@ it outdated.
 <h3 id="help-quotation-context-length">Adjust display context</h3>
 
 **Context (words per side)** changes how much original text appears around the
-quote, speaker and verb spans. The default is 5, with a range of 0–2000. It is a
+quote, speaker and verb spans. The default is 5; any nonnegative context length is accepted. It is a
 display preference: changing it does not rerun extraction.
 
 <h2 id="help-quotation-results">Results panel</h2>

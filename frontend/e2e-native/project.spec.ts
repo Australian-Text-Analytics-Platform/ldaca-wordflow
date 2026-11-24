@@ -85,7 +85,7 @@ describe('Tauri project window', () => {
         await expect(recent).toHaveText(expect.stringContaining('24 B'));
         await browser.saveScreenshot(`.tmp/wdio/data-loader-native-${dark ? 'dark' : 'light'}.png`);
         await $('button[role="tab"]=LDaCA').click();
-        await $('button[role="tab"]=Local files').click();
+        await $('button[role="tab"]=Files').click();
         await expect(recent).toBeDisplayed();
       }
       await recent.click();

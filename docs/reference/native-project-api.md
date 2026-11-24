@@ -16,7 +16,7 @@ and persistence behavior.
 | `POST /api/project/close` | `{}` | 204, including concurrent/repeated closes |
 
 A descriptor contains `path` (null for Untitled), `title`, and
-`schema_version` (1), optional `size` (database plus WAL bytes on disk), and
+`schema_version` (1, 2 or 3), optional `size` (database plus WAL bytes on disk), and
 optional `modified` (latest database or WAL modification time in Unix seconds).
 Reading this metadata does not checkpoint the database. Unsaved projects expose
 working file metadata while keeping their temporary path private. The title comes
@@ -114,7 +114,8 @@ filesystem sandbox. Invalid or incomplete Preview syntax returns `not_previewabl
 execution errors keep the regular structured SQL error. Every transaction is
 released after failure or interruption.
 
-Optional `max_rows` (1–50,000) caps returned Arrow rows. For `mode: preview`,
+Optional positive `max_rows` caps returned Arrow rows only when explicitly requested.
+There is no application upper ceiling; the SQL console does not supply a default cap. For `mode: preview`,
 the validated query is wrapped with DuckDB LIMIT `max_rows + 1` to detect truncation.
 Parameters and Arrow types are preserved. Live preview may skip errors in unvisited
 rows; aggregates and sorting can still require substantial work.
@@ -171,7 +172,7 @@ and return 204:
 | `rename` | `column`, `name` |
 | `delete` | `column` |
 | `transform` | `column`, one SQL `expression` |
-| `transform_many` | 1–50 `columns`, each with `column`, `expression` and `replace` |
+| `transform_many` | a nonempty `columns` list, each with `column`, `expression` and `replace` |
 | `delete_many` | nonempty `columns` list, retaining at least one column |
 
 A cast target is a shortcut (`string`, `categorical`, `integer`, `float`,
@@ -212,8 +213,7 @@ commit-driven refresh; they do not create task summaries.
 
 ## Atomic View batches
 
-`POST /api/project/views/batch` accepts `{"views":[<CreateView>, ...]}` with 1–50
-outputs. It reuses the single-View owner for SQL validation, exact names, registration
+`POST /api/project/views/batch` accepts `{"views":[<CreateView>, ...]}` with a nonempty output list. It reuses the single-View owner for SQL validation, exact names, registration
 and column mappings. One transaction creates all outputs or none and publishes one
 committed change. The response is the ordered array of confirmed names. This is used
 by Group and Deduplicate; there is no partially committed frontend creation loop.
@@ -227,7 +227,7 @@ They return NULL for missing source text and expose ordinary DuckDB scalar signa
 | --- | --- |
 | `wordflow_replace(text, pattern, replacement, regex, whole_word, case_sensitive, first)` | Text with literal or regex replacement |
 | `wordflow_matches(text, pattern, regex, whole_word, case_sensitive)` | List of matched text |
-| `wordflow_split(text, delimiters_json, parts, from_right)` | 2–50 text parts with NULL padding |
+| `wordflow_split(text, delimiters_json, parts, from_right)` | at least two text parts with NULL padding |
 | `wordflow_clean_xml(text)` | Parsed XML text, or unchanged malformed input |
 | `wordflow_xml_valid(text)` | Whether XML parsing succeeded |
 | `wordflow_title_case(text)` | Apostrophe-aware title case |
@@ -248,16 +248,15 @@ A stopword reference is `{"source":{"schema":"data","name":"words"},"column":"wo
 | `POST /api/project/stopwords/prepare` | `selected` reference or null, `inputs` reference array | 200 writable reference |
 | `POST /api/project/stopwords/save` | `selected` reference, `before` and `after` string arrays, optional `sort` boolean | 204 |
 
-Read shares normalization and the 100,000-word limit with Frequency projections
-and exports. It accepts Tables and Views and runs read-only. Prepare returns an
+Read shares normalization with Frequency projections and exports, without an
+application word-count cap. It accepts Tables and Views and runs read-only. Prepare returns an
 existing Table, copies the selected View column, or creates an empty `word VARCHAR`
 Table. New tables, names, registration and captured logical parents commit together.
-Save requires a Table. Its JSON body is exempt from Axum's default 2 MiB cap
-because complete memberships can exceed it; the backend enforces the normalized
-100,000-word limit. Rust computes membership changes, preserves unchanged cell
+Save requires a Table. Project JSON endpoints disable Axum's configurable body-size
+cap. Rust computes membership changes, preserves unchanged cell
 values and unrelated columns, and supplies only the selected column for inserts.
 Removal deletes single-column rows or sets matching multi-column cells to NULL.
-Types/defaults/constraints and the final membership limit are enforced atomically;
+Types/defaults/constraints are enforced atomically;
 failure leaves data unchanged and the caller retains unsubmitted input. Live additions send an empty `before` and just the new words in `after`; removals send just the removed words in `before`. `sort: true` reorders complete rows by normalized word, retaining the existing Table and its constraints/defaults. Sorting shares the membership transaction and rolls back on any failure. There is no stopword
 snapshot or second persistent store.
 
@@ -334,10 +333,20 @@ exporting never register objects. The single-object Delete route is non-cascadin
 `schema` alongside `table_name`, retaining that target through Save/Cancel. Native
 `save_node_export` accepts optional `schema` to address the same object directly.
 
-Graph cards display column counts only. There is no row-count endpoint or hover
-count request. Data View uses lookahead pagination; the editor owns its snapshot count.
+The graph endpoint returns catalogue column counts without scanning rows. Expanded
+cards separately request exact `count(*)` through read-mode SQL, displaying
+`Rows & Columns: N × M`. Counts share a window QueryClient cache keyed by backend,
+schema and relation, so logical and dependency projections reuse a result.
+Counts have no time expiry, background polling, focus/reconnect refetch, automatic
+failure retry or garbage-collection timeout. Object-scoped changes (including
+upstream-dependent objects) and broad project invalidation refresh counts;
+graph-only metadata changes do not. Compact cards do not initiate counts. Loading
+and failed/missing counts remain explicit, never fabricated as zero. Remote data
+changes outside project notifications require a project reload to refresh the
+cache. No row-count endpoint or hover count request is introduced.
+Data View uses lookahead pagination; the editor owns its snapshot count.
 Schema and page reads resolve the node, query data and attach column metadata
-in one read-only transaction. Pages are 1-indexed, with sizes 1–1000. Sorting
+in one read-only transaction. Pages are 1-indexed, with positive sizes. Sorting
 entries contain `column` and `descending`; identifiers are quoted by the backend.
 The page contains at most `page_size + 1` rows. These reads remain available
 during table editing. Their Arrow output is committed before transport begins.
@@ -347,9 +356,10 @@ SQL statement and positional-parameter shape as SQL batches. All accompanying
 statements and the view edit share one transaction. Standard frontend column
 actions use the typed column-change operation instead.
 
-Local and LDaCA imports register a hidden raw Table and a visible View over it,
-with SQL-derived source dependencies, without writing virtual edge rows. Returned
-table names identify the visible Views.
+Local imports register a hidden raw Table and a visible View over it. LDaCA
+imports preserve hidden transcript and metadata sources with a joined visible
+View. Both use SQL-derived dependencies without writing virtual edge rows;
+returned table names identify the visible Views.
 Sample imports offer remote Views or embedded Tables. Registered Clone copies incoming virtual links; its SQL dependencies are inspected.
 
 ### Export utility
@@ -426,7 +436,7 @@ runtime-local `mutation_stamp`. Each session owns a frozen reader; independent
 Tables may have separate sessions in the same runtime. `row_count` is counted once in that snapshot and enables exact page
 bounds, including the last page. Draft additions and deletions do not change it.
 Session identifiers and row references expire when it finishes.
-Pages are 1-indexed; sizes are 1–1000. Sorting entries contain `column` and
+Pages are 1-indexed; sizes are positive. Sorting entries contain `column` and
 `descending`; `rowid ASC` breaks ties. Results include at most one lookahead row.
 
 The Arrow schema retains original physical types and registered semantic
@@ -477,7 +487,7 @@ DuckDB failures retain their diagnostic in `sql_error` (400). Invalid batches
 and unsupported formats return 400; closed/busy projects and unavailable
 undo return 409; missing registrations return 404; shutdown returns 503.
 Malformed JSON, content-type and body-size rejections use the same error envelope.
-SQL failures may include a zero-based `statement_index`. The default JSON body limit is 2 MiB.
+SQL failures may include a zero-based `statement_index`. Project JSON endpoints have no application body-size cap.
 
 Each operation gets an independent connection to the same embedded database.
 Reads and writes may overlap; DuckDB conflicts use the normal structured error
@@ -493,50 +503,76 @@ references for reusable pipelines.
 
 ## Desktop Imports
 
+`GET /api/project/ldaca/credential` returns whether a Portal token is saved.
+`PUT /api/project/ldaca/credential` stores or removes it (`{token: null}` removes).
+Both return only `{saved}`. Portal operations use an explicit window token
+when supplied and otherwise resolve the saved token inside the host.
+
 `POST /api/project/ldaca/search` accepts `method` (`keyword` or `identifier`),
 `query`, and optional session `token`. It returns up to 25 normalized Oni `items`.
-`POST /api/project/ldaca/browse` accepts optional `token` and returns top-level
-collections, sorted by title, with access information. The catalogue is bounded
-to 500 entries; filtering loaded names/descriptions is local.
-`POST /api/project/ldaca/import` accepts `identifier`, optional `token` and
-`metadata_only` (default false). It returns `table_names` and `replaced_paths`
-after embedding the selected corpus. Metadata-only imports never download text.
-Collection members are discovered by the portal's root membership index, bounded
-by the native client's document limit (10,000 by default). Metadata requests do
+`POST /api/project/ldaca/browse` accepts optional `token` and `offset` (default 0).
+It fetches one ONI page of five top-level collections and returns `{items, total}`,
+with access information and title sorting within the page. The catalogue has no application total-entry cap. Previous and Next fetch pages on demand; a later-page
+failure does not discard cached earlier pages. The frontend searches both
+keyword and identifier routes for the same query and deduplicates records by ID.
+Collection cards open a confirmation dialog. Confirming imports accessible text
+with its source metadata; cancelling or dismissing the dialog makes no import
+request. Restricted cards require an access token. Source links and Details remain separate actions.
+`POST /api/project/ldaca/import` accepts `identifier` and optional `token`. It
+returns `table_names` and `replaced_paths` after embedding the selected corpus.
+Items without accessible text fail explicitly; imports never publish metadata
+as a substitute for text.
+Collection members are discovered by the portal's root membership index. The
+client deduplicates containing `_crateId` values rather than treating embedded
+entity IDs as separate crates, without an application document/member-count cap. Metadata requests do
 not recursively resolve additional crates. Each item prefers `ldac:mainText`, then
-`ldac:indexableText`, then plain-text fallback. Designated transcript CSVs retain
-one row per utterance with original fields as text and `item_*` speaker/item
+`ldac:indexableText`, then plain-text fallback. Alternate files belonging to an
+item with designated text are excluded from fallback selection. Designated transcript CSVs retain
+one row per utterance with original fields as text and joined speaker/item
 metadata. Original CSV names win collisions; generated metadata names receive
-unique suffixes. Duplicate headers/malformed records fail atomically, and explicit
+unique suffixes. Radio Talkback's explicit profile permits omitted trailing CSV
+cells as NULL; extra cells still fail. Other profiles use strict field counts.
+Duplicate headers/malformed records fail atomically, and explicit
 access-denied files are not fetched. Each member is staged and the combined
 output commits once; any member failure leaves no partial Data Blocks.
-The collection title proposes its name, with ` (metadata)` for metadata-only
-imports. Source metadata and referenced Person/Speaker fields accompany documents;
-metadata-only output uses the existing profile and falls back to public root
-metadata when there are no configured member entities. Invalid text encoding
-uses replacement characters and reports affected paths, retaining those rows.
-The existing native network/document/download bounds remain in force. The
-existing `ldaca-rs` adapter owns ONI requests and RO-Crate conversion.
-Search, browse and import use the explicit body token held in window memory.
-Public requests also work without a token. There is no host Portal credential API.
-Conversion and temporary Parquet writing finish in task-owned blocking preparation
-before database permission is acquired. The write stage rechecks permission; staging
-is deleted on success, cancellation or failure.
-Imports belong to their runtime throughout and cancel network work on interruption.
-Tokens stay in window memory and request bodies, never project metadata, settings
-or persistent browser storage. Refresh collections reapplies a changed token.
+LDaCA publication preserves retrieved RO-Crate JSON, crate-scoped entity records,
+ordered relationships and selected source transcripts as hidden Tables, with
+metadata/context Views and a visible joined collection View. Friendly metadata
+aliases apply only to the final View. Referenced Person/Speaker fields and
+profile-selected relationships are aggregated before joining, without multiplying
+utterances. The first available string transcript column named `text`, `Speech`,
+`utterance` or `transcript` (case-insensitive, in that order) becomes the visible
+Data Block's document column. With multiple candidate headers, a combined
+`document` column coalesces their values in that order without dropping the
+original columns. The collection title proposes the output name.
+See [collection structures and profiles](ldaca-collection-imports.md).
 
 Local file selection uses `POST /api/project/import/inspect` and then
 `POST /api/project/import/files`. Both accept `paths`, optional `root` and optional
-`selected` entries (`path` and nullable `sheet`). Inspection returns `files`
+`selected` entries (`path` and nullable `sheet`). Execution additionally accepts
+`cloud_upload_acknowledged`, default false, required before any selected PDF uploads.
+Inspection never uploads. Inspection returns `files`
 with relative paths, formats and workbook sheets, `text_name`, `collection` and
 `skipped` path/reason entries. Execution revalidates selections and returns
 `table_names` and `skipped`. Inspection owns a cancellable `Prepare data import`
 task, registered before reading files or unpacking archives. Execution owns a
-separate import task and one atomic database transaction for the complete selection.
+separate import task. Global request, path and selection validation precede writes.
+Each file, worksheet, selected sample dataset or supplied SQL source commits independently.
+Combined text outputs and LDaCA collections remain atomic units. Discovery failures
+belong to their input item and do not discard unrelated valid selections.
 Both responses carry `x-wordflow-task-id`, including accepted task failures.
 
-Supported table formats are CSV/TSV, JSON/JSONL/NDJSON, Parquet, Avro,
+The browser host exposes `POST /api/server/import/inspect` and
+`POST /api/server/import` with `project_id`, server-relative `names`, optional
+`selected` and `cloud_upload_acknowledged`. Both delegate to this planner.
+`PUT /api/server/files/{library}/{name}?reject_conflicts=true` returns HTTP 409
+with error code `file_exists` if publication encounters an existing destination.
+Omitting the query retains numeric suffix allocation. Folder creation through
+`POST /api/server/files/folder` also returns `file_exists` on collision. Data
+Loader uses rejection to request another name, including after a publication
+race; the Project & Data manager retains its existing upload defaults.
+
+Supported table formats are PDF, CSV/TSV, JSON/JSONL/NDJSON, Parquet, Avro,
 Arrow/IPC/Feather, XLSX/XLS/XLSM/XLSB/ODS. Workbook outputs use `file_sheet` names;
 all sheets are selected by default. Text extensions are `txt`, `text`, `md`,
 `rst` and `log`. Text files combine into one Data Block with `file_path`,
@@ -544,8 +580,8 @@ all sheets are selected by default. Text extensions are `txt`, `text`, `md`,
 forms one row. Mixed folders and ZIPs also import each table separately.
 Hidden paths, `__MACOSX` and links are ignored. Nested ZIPs and unsupported files
 are reported as skipped; invalid UTF-8 text is skipped and reported. Traversal
-is bounded to 100,000 files, with no application byte/storage cap. Empty supported
-selections and malformed table files fail without committing any outputs.
+has no application file-count or byte/storage cap. Empty supported
+selections fail; malformed outputs roll back only their own unit.
 Overlapping paths are deduplicated. Native one-folder/ZIP text outputs use its
 name; server folders use `folder_selection` and file selections `selected_files`.
 Temporary preparation is removed after success, failure or cancellation. Arrow
@@ -553,10 +589,71 @@ extension annotations are mapped to DuckDB's resulting nested field names.
 
 The existing `POST /api/project/import` SQL interface remains available with
 `sources`: objects containing `table_name`, a SELECT `sql`, and optional
-`parameters`. It also allocates unique names and publishes atomically.
+`parameters`. It allocates unique names and publishes each supplied source independently.
 `POST /api/project/nodes/{table_name}/delete` removes the registered
 object and its associated edges/column metadata/tokenizer preferences atomically; the desktop
 exposes this operation through node menus and batch deletion.
+
+Import responses additionally contain `report.items`: source identity, nullable
+worksheet, outcome (`imported`, `failed`, `skipped`, `not_started`), created
+`table_names` and nullable structured `error`. Existing `table_names`, `skipped`
+and server `replaced_paths` fields remain. A batch with any successful output
+returns success; all-failed and cancelled tasks keep their existing states and
+retain their report in the runtime task summary. Cancellation retains committed
+outputs. There is no automatic retry, durable ledger or restart recovery.
+
+### PDF imports and originals
+
+Each selected PDF uploads sequentially to the PaddleOCR asynchronous jobs API
+using `PaddleOCR-VL-1.6`. Task-owned snapshots supply both uploaded and embedded
+bytes. Downloads and normalization finish outside database write leases. No
+local size/page limit or automatic splitting prevents submission. Every successful
+layout block becomes a row, including empty content and all block types.
+Incomplete page coverage or invalid block geometry fails the whole PDF.
+
+PDF rows expose unchanged `document` content, provider `block_id`, `block_label`,
+nullable `block_order`, nullable `group_id`, and one-based physical `page` as
+regular columns. `location` is a STRUCT containing `file_id`, an opaque `page_id`, provider
+`width`/`height`, `bbox` and nullable `polygon`. File path/name/extension columns
+are omitted. The preferred document column is `document`; rows retain provider
+response order independently of nullable reading-order values.
+
+The location STRUCT carries `org.ldaca.wordflow.pdf_location.v1`; the page integer
+carries `org.ldaca.wordflow.pdf_page.v1`. A stable opaque page ID is generated for
+each physical page during import. Page annotation payloads carry a `pdf_pages`
+map from these IDs to one-based physical numbers; location payloads carry
+`source_files` for ownership. Mapped stacks union sources and page maps, rejecting
+conflicting numbers for the same ID. Viewing requires valid location geometry
+and a positive annotated page whose value matches the location's page reference.
+This prevents mismatched rows from a self-join or a changed page value from
+highlighting another page. Conflicting page annotations disable the pair.
+Renames, clones, nesting and materialization preserve references without relying
+on names. Removing or
+replacing either semantic field removes that pair's viewing capability. Location
+ownership retains the embedded PDF even if its page field is removed.
+Existing `org.ldaca.wordflow.pdf_source.v1` STRUCTs, with an embedded `page`, remain
+readable and retain ownership. Existing tables are not rewritten or assigned
+missing provider metadata. SQL receives no inferred provenance.
+
+`GET /api/project/sources/{source_id}` returns embedded-file metadata.
+`GET /api/project/sources/{source_id}/content` returns the PDF through the existing
+project-authenticated transport, with private no-store caching. IDs are SHA-256
+identities, never filesystem paths. Row Details offers **Show original PDF** only
+for valid semantic provenance whose embedded original exists. Bundled PDF.js and
+local worker/font/codec assets render pages on demand, with normalized geometry
+over the page's cropped, rotated viewport. Incompatible dimensions suppress highlights.
+The show/hide control sits in the dialog header. Expanded Row Details places
+extracted content on the left and the original on the right, with independent
+scrolling and persistent row navigation. Narrow dialogs stack the panes.
+
+Before the first upload in each tab/window session, the UI offers a red
+**Understand and continue** button or **Cancel** after stating that PDFs upload
+to PaddleOCR servers in China. Acceptance
+uses versioned `sessionStorage`. Quota/authentication failures stop remaining PDF
+submissions as `not_started`, while unrelated outputs continue. The reported
+5,000 documents/day is a shared account allowance; no global remainder is displayed.
+Unknown submission acceptance is never automatically resubmitted. Local cancellation
+may leave an already accepted remote job running.
 
 
 `POST /api/project/files/metadata` accepts `{paths: string[]}` and returns
@@ -566,21 +663,40 @@ This read creates no task and opens no database connection. It uses the same
 Origin checks as the other project routes.
 
 
-### Sample projects
+### Sample datasets
 
-`GET /api/project/samples` resolves the sample repository's current `main` SHA
-and returns `commit`, `schema_version`, and `collections` (ID, name, description,
-total size, and file paths).
+`GET /api/project/samples` resolves the sample repository's current `main` SHA.
+It returns `commit`, `schema_version`, collections, supported-file flags, file sizes
+and README paths for the dataset folders and their ancestors. The catalogue owns
+the dataset inventory. README files are documentation, not importable datasets.
 
-`POST /api/project/samples/import` accepts `{file_paths: string[], as_views: boolean}`.
-Paths must identify Parquet files in the catalogue; README and unknown paths are rejected.
-It resolves the latest `main` again at import time and reads that commit's catalogue.
-With `as_views: true`, each selected file becomes a `read_parquet` View using an
-immutable URL. With `false`, `CREATE TABLE AS SELECT` materializes its rows into
-an embedded Table directly, without a hidden backing object or intermediate View.
-All selected objects and their registrations commit together. Success returns
-`{commit, table_names}`. Failed scans abort the entire import; a runtime with close protection or retained shutdown rejects new work. Duplicate paths in a request are imported once.
-GitHub catalogue errors, including rate limits, are reported with retry in the UI.
+`POST /api/project/samples/prepare` accepts `{commit, file_paths}`. The revision
+must be a full commit SHA, and every selected path must be supported and listed in
+that revision's catalogue. A `Download sample data` task streams downloads into
+project-runtime temporary storage, inspects successful inputs and returns
+`{id, commit, plan, report}`. The ID is an opaque preparation handle; no temporary
+filesystem paths are returned. Archive members retain stable repository-relative
+names even when retried in a smaller batch.
+
+`POST /api/project/samples/import` accepts `{preparation, selected?,
+cloud_upload_acknowledged?}`. It consumes the handle, reuses ordinary file import
+selection and PDF consent enforcement, and returns the standard file import
+result with retained per-output reports. Every new sample output is an embedded
+Table. Workbook sheets and independent files commit separately; combined text
+outputs remain atomic. Successful outputs survive unrelated transfer/import
+failures. Existing online sample Views retain their original behavior.
+
+`POST /api/project/samples/discard` accepts `{preparation}` and releases unused
+preparation storage idempotently. Completion and project close also release it.
+The frontend discards dismissed preparations and redownloads only failed sources
+for explicit retry, retaining worksheet selection and excluding completed outputs
+and ambiguously accepted OCR submissions.
+
+`POST /api/project/samples/readme` accepts `{commit, path}` and returns `{content,
+url}` for a README in a relevant catalogue folder or ancestor. The UI renders
+Markdown without raw HTML, using the immutable source URL for relative links.
+All sample routes use the existing project authentication and origin controls.
+GitHub errors, including rate limits, are shown with an explicit retry action.
 
 ## Analysis tabs and results
 
@@ -656,9 +772,9 @@ and special floating-point values. Saved reads require no live source.
 Projection requests accept `view` (`corpus`, `comparison` or `juxtorpus`), optional
 `corpus_index`, `filter`, `stopword_source`, `page`, `page_size`, `sort`, `descending` and
 `limit`. Corpus index defaults to 0. Pages start at 1; page size defaults to 50
-and accepts 1–5000. Sort keys must name columns in the selected projection. Token
+and accepts positive values. Sort keys must name columns in the selected projection. Token
 ordering breaks ties. `stopword_source` contains `{source: {schema, name}, column}`;
-the backend resolves its current values, with a 100,000-word maximum. Stopwords match case-insensitively, and filter patterns use
+the backend resolves its current values, without an application word-count cap. Stopwords match case-insensitively, and filter patterns use
 `*` for any sequence and `?` for one character. Filtering precedes display limits
 and never changes stored totals or other token statistics. Corpus pages include `rank`, assigned after stopword exclusion and before wildcard filtering. Unknown counts are
 not substituted with zero.
@@ -751,11 +867,11 @@ An input contains `source: {schema,name}`, `column`, and optional `tokenizer`.
 Search contains `mode` (`text` or `tokens`), `query`, `whole_word`, `regex`,
 `case_sensitive`, `ignore_punctuation`, `left_context` and `right_context`.
 Defaults are Text, whole word, case insensitive, no regex, punctuation ignored,
-and ten tokens of context on either side. Context is limited to 0–50. Token
+and ten tokens of context on either side. Context lengths are nonnegative without an application upper cap. Token
 mode requires a native tokenizer and supports exact alternatives separated by
 spaces, commas or pipes; regex is a Text-mode option.
 
-Pages start at 1; page sizes are 1–1000. Preview sort contains `column` and
+Pages start at 1; page sizes are positive. Preview sort contains `column` and
 `descending`. Saved sort contains `field`, `metadata` and `descending`;
 metadata columns and supported native match fields are validated. Document
 projections support metadata sorting only. Stable document/occurrence ordering
@@ -767,7 +883,7 @@ Saved `projection` is `matches` or `documents`. A filter contains
 `excluded_terms`, `uncased`, selected zero-based `bins`, `bin_count` and
 optional decimal-string `document_id` and `expected_text`. The latter guards a
 clicked source position against another current text and returns `result_stale`
-on mismatch. Bin counts are 1–1000. Filtering precedes pagination; L1/R1 frequencies
+on mismatch. Bin counts are positive. Filtering precedes pagination; L1/R1 frequencies
 remain based on the whole currently joined result. Version-1 results retain their
 historical snapshot. Preview deduplicates only its requested page, then expands
 matches to those captured duplicate rows; its lookahead is not processed.
@@ -800,8 +916,7 @@ requests contain no engine selector or remote URL.
 | `POST /analyses/{id}/quotation/query` | `projection`, `page`, `page_size`, nullable `sort`, optional `document_id` and `expected_text` | Arrow page |
 | `POST /analyses/{id}/quotation/publish` | `projection`, output `name`, selected `metadata` and `fields` | Created schema-qualified object |
 
-`input` is `{source: {schema, name}, column}`. Pages start at 1 and sizes are
-1–1000. Preview sorts by `{column, descending}` before source-document pagination.
+`input` is `{source: {schema, name}, column}`. Pages start at 1 and sizes are positive. Preview sorts by `{column, descending}` before source-document pagination.
 One lookahead row supplies Next without counting the full source. Page summaries
 use the same `X-Wordflow-Total-Rows`, `X-Wordflow-Document-Count`,
 `X-Wordflow-Match-Count` and `X-Wordflow-Has-Next` headers as Concordance.
@@ -846,7 +961,11 @@ Arrow IPC. There is no Plots Preview endpoint.
 All requests identify one `source: {schema, name}`. Trends selects `axis`, up to
 three `groups`, `measure`, nullable `value`, `interval` and `timezone`. Numeric
 intervals use decimal strings for `width` and optional `origin`; time intervals
-use `unit` and positive integer `step`. Month, quarter and year require step 1.
+use `unit` and positive integer `step`, defaulting to 1. Month, quarter and year
+require step 1. Timezone defaults to UTC. Count Trends accepts an optional
+`reference` with a `source` and optional `words: {column, tokenizer}`. The saved
+projection adds `reference_rows` and nullable `reference_words` per interval and
+group when the result owns a reference snapshot.
 Compare selects `category`, optional `stack`, Count/Sum and optional `value`.
 Scatter selects `x`, `y`, optional `color`, `size` and `label`. Heatmap selects
 `row`, `column`, a measure and optional `value`. Sankey selects two or more
@@ -939,8 +1058,10 @@ Project-prefixed routes remain compatible and share that configuration owner.
 Settings and Annotation use the same host connection library.
 
 Provider identifiers are `openai`, `openrouter`, `anthropic`, `google`, `custom`
-and the host-supplied `apple`. Credential actions are `keep`, `session` with key,
-`remember` with key, and `remove`. Apple is built in, cannot be edited/deleted,
+and the host-supplied `apple`. Current credential actions are `keep`,
+`window` (the operation supplies the key), `config` with key, and `remove`.
+Legacy credential actions remain accepted on their original hosts.
+Apple is built in, cannot be edited/deleted,
 and uses model identifier `system`. Unavailability is explicit; no substitute
 provider is chosen. Custom accepts HTTP(S) endpoints without embedded credentials.
 
@@ -985,7 +1106,7 @@ Corrections require the displayed page's `expected` mutation stamp. Shared
 and typed row references. Save validates changed labels against the current
 Codebook. Live review queries carry comparison/filter settings and optional
 correction column; draft changes are accepted only through an editor. Filtering
-and metrics precede pagination. Review page sizes are 10, 20, 50 and 100.
+and metrics precede pagination. Review accepts positive page sizes; the UI offers common sizes.
 
 Report payloads contain processed/preserved/skipped/failed counts and artifact
 references. Context includes the actual Codebook/examples and excluded-example
@@ -1071,3 +1192,6 @@ metadata in one transaction. A failed engine constraint rolls back the entire
 batch. This route does not infer ownership from virtual links or run View rows.
 Missing registered objects are included for metadata cleanup; unknown objects
 return 404 and leave the whole batch unchanged.
+
+The [application restriction audit](application-limits.md) records removed policy
+ceilings and the distinction from actual tool/format limits and validation.

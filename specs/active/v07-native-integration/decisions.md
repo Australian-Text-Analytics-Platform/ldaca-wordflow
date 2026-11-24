@@ -329,3 +329,16 @@ Native baseline `4ad0c6d925`, previous review `3cd4deda4`, v0.7.12 `db48dc200`, 
 | V07-310 | Results so far: page numbers and Next work while the Run goes; the table starts at page 1 when it finishes (#382) | **Implement.** Preserve current page and size during batch refresh/completion; clamp only when invalid. | Implemented | Implemented stable partial-result analysis identity and page/size preservation through refresh, Resume and completion, clamping only when necessary. Focused frontend partial-page regression and native checked-text tests pass. |
 | V07-311 | Check for Updates names the installed version and shows its release notes when up to date (#383) | **Implement.** Correct currentVersion serialization and bundle installed native-version release notes. | Implemented | Implemented camelCase enum fields, including currentVersion, and bundled native 8.0.0 installed notes. Rust serialization and five updater component tests pass; Test updater is intentionally disabled during native QA. Signed Windows/update-publication gates remain open. |
 | V07-312 | macOS Help menu search finds Wordflow's help; Help > Wordflow Help opens the help home (#384) | **Implement.** Native Help menu entry and macOS Help search use bundled Help. | Implemented | Implemented Help > Wordflow Help on desktop and AppKit Help search over a generated projection of the bundled registry. Rust search/intent and frontend stale-delivery/cleanup tests pass. Physical macOS menu/search acceptance is recorded separately; Windows remains open. |
+
+
+## 0.7.20 decisions
+
+| Entry | 0.8 decision |
+| --- | --- |
+| V07-373 | Keep the full topic count, numeric input, slider and saved count. Benchmark retained map and word projections and large chart interaction. |
+| V07-374 | Offer window-only or private user-config storage for user-entered AI keys and LDaCA tokens, with compatibility for existing credentials. |
+| V07-375 | Add captured reference denominators and rate display to Trends Count rows. |
+| V07-376 | Treat Advanced in the four analysis tools as a request mode. Basic leaves advanced keys out and the backend supplies defaults. Draft values remain available in Advanced. |
+| V07-377 | Defer full-window Results and Data Editor. |
+| V07-378 | Defer automatic passage sizing. |
+| V07-379 | Defer outlier reassignment. |

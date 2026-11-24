@@ -9,8 +9,11 @@ import { clearSavedAnalysis, savedAnalysisQuery } from '@/features/project/saved
 import * as tasksApi from '@/features/project/tasksApi';
 import * as analysesApi from '@/features/tools/common/analysisApi';
 import * as plotsApi from '@/features/tools/plots/api';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
+import { SearchableSelect } from '@/components/ui/searchable-select';
+import { getTokenizers } from '../token-frequency/api';
+import { isArrowStringField } from '@/lib/arrow/decodeArrowTable';
 import { Tabs } from '../common/Tabs';
 import { analysisDraftKey } from '../common/analysisDraftStore';
 import { matchesAnalysisRequest, useRequestRestoration } from '../common/analysisRequest';
@@ -22,7 +25,7 @@ import { RequestCompatibilityWarning } from '../common/components/RequestCompati
 import { useNodeInputs } from '../common/nodeInputs/useNodeInputs';
 import { useAnalysisRecovery } from '../common/useAnalysisRecovery';
 import { useTabSettings } from '../common/useTabSettings';
-import { PlotParameters } from './PlotParameters';
+import { PlotParameters, usePlotAdvanced } from './PlotParameters';
 import { PlotResults } from './PlotResults';
 import {
   plotLabels,
@@ -125,7 +128,11 @@ function PlotTab({
   const picker = useNodeInputs({
     value: draft.source.name ? [{ node_id: draft.source.name }] : [],
     onChange: (next) => {
-      update({ ...draft, source: { schema: 'data', name: next[0]?.node_id ?? '' } });
+      update({
+        ...draft,
+        ...('axis' in draft ? { reference: undefined } : {}),
+        source: { schema: 'data', name: next[0]?.node_id ?? '' },
+      });
     },
     allNodes: nodes.map((node) => ({
       id: node.table_name,
@@ -137,6 +144,156 @@ function PlotTab({
     getColumnInfos: () => mapArrowColumnsToInfo(schema.data ?? []),
     constraints: { maxNodes: 1, preserveColumnSelection: true },
   });
+  const advanced = usePlotAdvanced(draft);
+  const trend = 'axis' in draft ? draft : null;
+  const referenceActive = active && advanced.open && trend?.measure === 'count' && !!trend.axis;
+  const graph = useQuery({
+    queryKey: ['native', base, 'graph', 'logical'],
+    queryFn: ({ signal }) => projectApi.graph(base, signal),
+    enabled: referenceActive,
+  });
+  const candidateNodes = nodes.filter((node) => node.table_name !== draft.source.name);
+  const candidateSchemas = useQueries({
+    queries: (referenceActive ? candidateNodes : []).map((node) => ({
+      ...schemaQuery(base, { schema: 'data', name: node.table_name }),
+    })),
+  });
+  const axisType = schema.data
+    ?.find((column) => column.name === trend?.axis)
+    ?.field.type.toString();
+  const compatible = candidateNodes.filter(
+    (_, index) =>
+      !!axisType &&
+      candidateSchemas[index]?.data?.some(
+        (column) => column.name === trend?.axis && column.field.type.toString() === axisType,
+      ),
+  );
+  const parents = new Set(
+    graph.data?.edges
+      .filter((edge) => edge.target_name === draft.source.name)
+      .map((edge) => edge.source_name),
+  );
+  const parent = compatible.find((node) => parents.has(node.table_name));
+  const selectedReference =
+    trend?.reference === undefined &&
+    (!tab.analysis || restored.request.source.name !== draft.source.name) &&
+    parent
+      ? { source: { schema: 'data', name: parent.table_name }, words: null }
+      : trend?.reference;
+  const referenceFields =
+    candidateSchemas[
+      candidateNodes.findIndex((node) => node.table_name === selectedReference?.source.name)
+    ]?.data ?? [];
+  const referenceNode = candidateNodes.find(
+    (node) => node.table_name === selectedReference?.source.name,
+  );
+  const tokenizers = useQuery({
+    queryKey: ['native', base, 'tokenizers'],
+    queryFn: ({ signal }) => getTokenizers(base, signal),
+    enabled: referenceActive && Boolean(selectedReference),
+    staleTime: Infinity,
+  });
+  const effective = !trend
+    ? draft
+    : !advanced.open
+      ? {
+          ...trend,
+          timezone: 'UTC',
+          reference: null,
+          interval:
+            trend.interval.type === 'time'
+              ? { ...trend.interval, step: 1 }
+              : trend.interval.type === 'numeric'
+                ? { ...trend.interval, origin: null }
+                : trend.interval,
+        }
+      : { ...trend, reference: trend.measure === 'count' ? (selectedReference ?? null) : null };
+  const referenceControls =
+    trend?.measure === 'count' ? (
+      <div className="flex flex-wrap items-end gap-3">
+        <label>
+          Reference Data Block
+          <SearchableSelect
+            ariaLabel="Reference Data Block"
+            value={selectedReference?.source.name ?? ''}
+            options={[
+              { value: '', label: 'None' },
+              ...compatible
+                .toSorted(
+                  (a, b) => Number(parents.has(b.table_name)) - Number(parents.has(a.table_name)),
+                )
+                .map((node) => ({ value: node.table_name })),
+            ]}
+            onChange={(name) =>
+              update({
+                ...trend,
+                reference: name ? { source: { schema: 'data', name }, words: null } : null,
+              })
+            }
+          />
+        </label>
+        {selectedReference && (
+          <>
+            <label>
+              Count words in
+              <SearchableSelect
+                ariaLabel="Reference text column"
+                value={selectedReference.words?.column ?? ''}
+                options={[
+                  { value: '', label: 'Use reference row counts only' },
+                  ...referenceFields
+                    .filter((column) => isArrowStringField(column.field))
+                    .map((column) => ({ value: column.name })),
+                ]}
+                onChange={(column) =>
+                  update({
+                    ...trend,
+                    reference: {
+                      ...selectedReference,
+                      words: column
+                        ? {
+                            column,
+                            tokenizer:
+                              referenceNode?.tokenizer_models?.[column] ?? 'native:plain_words_en',
+                          }
+                        : null,
+                    },
+                  })
+                }
+              />
+            </label>
+            {selectedReference.words && (
+              <label>
+                Reference tokeniser
+                <SearchableSelect
+                  ariaLabel="Reference tokeniser"
+                  value={selectedReference.words.tokenizer}
+                  options={(tokenizers.data ?? []).map((model) => ({
+                    value: model.model_id,
+                    label: model.label,
+                  }))}
+                  onChange={(tokenizer) => {
+                    if (selectedReference.words)
+                      update({
+                        ...trend,
+                        reference: {
+                          ...selectedReference,
+                          words: { ...selectedReference.words, tokenizer },
+                        },
+                      });
+                  }}
+                />
+              </label>
+            )}
+            {!parents.has(selectedReference.source.name) && (
+              <p className="text-description">
+                Check that this reference represents the corpus behind the analysed rows.
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    ) : undefined;
   const running = tasks.find((t) => t.tab_id === tab.id && t.finished_at === null);
   const run = useMutation({
     meta: { reportError: false },
@@ -153,11 +310,17 @@ function PlotTab({
     !restored.issues.length &&
     matchesAnalysisRequest(
       mode,
-      draft,
+      effective,
       result.data?.request_status ?? tab.analysis?.request_status,
     );
   const ready =
-    !restored.blocked && nodes.some((n) => n.table_name === draft.source.name) && plotReady(draft);
+    !restored.blocked &&
+    nodes.some((n) => n.table_name === draft.source.name) &&
+    plotReady(effective) &&
+    (!advanced.open || !advanced.error) &&
+    (!referenceActive ||
+      !selectedReference ||
+      compatible.some((node) => node.table_name === selectedReference.source.name));
   return (
     <>
       <section
@@ -191,6 +354,8 @@ function PlotTab({
           draft={draft}
           fields={(schema.data ?? []).map((c) => c.field)}
           onChange={update}
+          advancedMode={advanced}
+          referenceControls={referenceControls}
         />
         <RequestCompatibilityWarning
           issues={restored.issues}
@@ -212,7 +377,7 @@ function PlotTab({
             }
             onClick={() => {
               update(draft);
-              run.mutate(draft);
+              run.mutate(effective);
             }}
           >
             {recovery.failed || (id && restored.issues.length > 0) ? 'Rerun' : 'Run'}

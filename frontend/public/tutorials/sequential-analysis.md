@@ -43,7 +43,7 @@ adjacent observations distinct; tooltips retain original values.
 
 <h3 id="help-sequential-group-by">Group the observations</h3>
 
-Use **Add** in Grouping to select up to three columns. Each row shows its
+Use **Add** in Grouping to select distinct columns. Each row shows its
 distinct-value count and a remove button; removing all groups restores a single
 series for all rows. Exact spellings remain distinct unless Uncased is enabled in Results.
 Choose Count rows (default), Sum, Mean or Median. The last three require a numeric

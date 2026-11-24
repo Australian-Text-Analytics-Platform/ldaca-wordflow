@@ -9,6 +9,22 @@ and the Editor with a Data View on the right.
 
 ![Wordflow main view](tutorials/assets/ldaca_main.png)
 
+The centered search bar in the titlebar shows the current project, tool and
+analysis tab. Click it to open a search overlay covering the bar. Use **All**, **Analysis tabs**,
+**Tools** or **Data Blocks** to narrow the results; switching categories keeps
+what you typed. Search by tab name, analysis type, tool name or visible Data Block
+name. Tools hidden from the sidebar remain searchable; hidden source Tables do
+not appear. Choosing a Data Block opens its preview.
+
+Use the left and right arrows beside the bar to revisit tools and analysis tabs,
+including plot modes. New navigation replaces the forward path. Opening a Data
+Block preview does not add a visit. History lasts for this document session;
+renamed tabs retain their place and deleted tabs are skipped.
+
+Use Up/Down and Enter to choose a search result. Escape or a click outside closes
+the overlay and returns focus to the search bar. Unsaved table edits retain their
+usual save/discard/cancel confirmation before navigation.
+
 <h2 id="help-ui-tool-choice">Tools</h2>
 
 Choose Loader, Builder, Frequency, Concordance, Topics,
@@ -55,27 +71,43 @@ connection interruption. Preview, paging and ordinary draft edits add no tasks.
 
 <h2 id="help-ui-project-graph-view">Editor and Project Graph</h2>
 
-The compact **Editor** strip always offers an alphabetical Data Block picker.
+The **Data Graph** header's find icon opens an alphabetical, searchable Data Block
+picker for table previews.
 The upper right area shows the graph or an in-place column tool. The lower Data
-View can collapse independently. Resize dividers by dragging or focusing them and
+View occupies its own lower pane, separated from the graph by a slim draggable divider. Opening or closing
+it smoothly resizes the graph while keeping the same location centered at the same
+zoom. Divider and window resizing also preserve that center; node positions stay
+unchanged. Reduced-motion settings make the preview transition immediate. Resize dividers by dragging or focusing them and
 using arrow keys. Double-click the main vertical divider, or press Enter/Space,
 to restore its default split. The graph's existing maximum width remains 800 px.
 
 Graph arrows point from source to result. Solid arrows show direct SQL View
 dependencies; dashed arrows record logical links. **Show Dependencies** includes
-hidden and unregistered objects across user schemas without evaluating View rows.
+hidden and unregistered objects across user schemas. Dependency discovery reads
+SQL metadata; expanded cards separately load and cache their row counts.
 The sidebar and Builder inputs continue to use visible Data Blocks.
 
 - Click a card to toggle selection. Its eye button opens or closes its preview.
 - Double-click a card or use **Add to tool** to choose inputs for the active tool.
+  If there are multiple input areas, click the desired **Add data block here** mask.
+  Press Escape or click elsewhere to cancel.
   Plain drag previews a transfer to an input panel. Hold **Command** on macOS or
   **Ctrl** elsewhere while dragging to move the graph card. Double-click does not
   zoom the graph.
+- Data Block drags highlight only active inputs that can add that block in the
+  current project. File drags highlight file-import areas instead. Dropping a
+  Data Block back onto the graph leaves the active tool unchanged.
+  Valid destinations show a translucent **Add data block here** mask as soon as dragging starts;
+  the destination under the pointer has a stronger border. Masks clear when the
+  drag ends or is cancelled.
 - Hover or keyboard-focus a card to use Rename, Clone, Export and Delete. Views
   also offer Materialise, Edit SQL definition and one query-layer Undo. Tables
   offer Edit Table with its own Save/Cancel session.
-- Expanded cards show type and column count; graph display does not scan full
-  View row counts. Unavailable objects retain their diagnostic.
+- Expanded cards show type and **Rows & Columns: N × M**. A row count loads once
+  per object and is cached for this project window. Hover, selection, pan/zoom,
+  window focus and graph-mode switches reuse cached counts. Data changes refresh
+  affected counts; `…` means loading and **Unavailable** means counting failed.
+  Compact cards do not start counts. Unavailable objects retain their diagnostic.
 - Keep normal pan/zoom gestures, or enable **Box selection** and drag a rectangle.
   Middle/right drag remains available for panning in selection mode. The control
   panel also has Zoom in, Zoom out, Fit view and Clear selection. Fit stops at
@@ -95,7 +127,7 @@ logical links are retained.
 
 One Data Block is displayed at a time, independently of selection. Its eye remains
 highlighted. Choose another eye or use the alphabetical Editor picker to switch.
-Close preview with **×** or collapse Data View without closing it. Importing,
+Close preview with **×**. Importing,
 cloning and creating Data Blocks do not replace your current preview.
 
 Page, sort, column widths and presentation choices are remembered for each Data
@@ -221,3 +253,19 @@ window memory. Details preserves original engine/provider diagnostics and availa
 request context. Copy one entry or the history for troubleshooting. Clear empties
 it; reload or closing the window discards it. No request body, headers or history
 is written into your project.
+
+<h2 id="advanced-parameters">Advanced parameters</h2>
+
+Parameter panels keep everyday choices visible. When a panel has specialist
+settings, expand **Advanced** to edit them. New forms start collapsed with their
+defaults; configured advanced values in a restored analysis open automatically.
+Your manual toggle is retained while that form remains mounted.
+
+In Trends, Concordance, AI Annotation and Topic Modelling, turning Advanced
+off applies the backend defaults on the next Preview or Run. Turn it back on
+to recover the settings you entered. The current result stays on screen. In
+other panels, Advanced is a disclosure and collapsing it keeps the active
+settings. Hidden controls cannot receive keyboard focus or Data Block drops.
+Advanced validation errors reveal the section; primary actions, output names,
+recovery controls and blocking warnings stay outside it. Simple panels omit an
+empty Advanced section. Result presentation controls remain separate.

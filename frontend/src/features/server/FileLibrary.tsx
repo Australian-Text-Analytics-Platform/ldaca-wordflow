@@ -1,17 +1,11 @@
-import { RunError } from '@/features/tools/common/components/RunError';
-import type { NativeTask } from '@/features/project/tasksApi';
+import { getTasks } from '@/features/project/tasksApi';
+import { useFileImportWorkflow } from '@/features/project/useFileImportWorkflow';
 import { request } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { OperationError } from '@/features/project/OperationError';
-import { FileImportSelection, SkippedImportFiles } from '@/features/project/FileImportSelection';
-import {
-  needsFileImportSelection,
-  type FileImportPlan,
-  type FileImportResult,
-} from '@/features/project/filesApi';
 import { saveGeneratedExport } from '@/lib/download';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -23,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useEditingNavigation } from '@/features/table-editing/useEditingNavigation';
-import { inspectImport, importFiles, type Library } from './api';
+import type { Library } from './api';
 import { type ServerStatus } from './context';
 import { startUpload, UploadCards, useUploads } from './uploads';
 const parent = (name: string) => name.split('/').slice(0, -1).join('/');
@@ -43,13 +37,9 @@ export function FileLibrary({
   ready = true,
   disabled = false,
   dropUpload = false,
-  inDataLoader = false,
   library,
-  tasks = [],
   onOpenProject,
   visible = true,
-  incoming,
-  onIncomingHandled,
 }: {
   base: string;
   currentProject?: ServerStatus;
@@ -60,13 +50,9 @@ export function FileLibrary({
   ready?: boolean;
   disabled?: boolean;
   dropUpload?: boolean;
-  inDataLoader?: boolean;
   library: Library;
-  tasks?: NativeTask[];
   onOpenProject?: (name: string) => void;
   visible?: boolean;
-  incoming?: { names: string[]; projectId: string; plan: FileImportPlan } | null;
-  onIncomingHandled?: () => void;
 }) {
   const navigate = useEditingNavigation();
   const [search, setSearch] = useState('');
@@ -82,12 +68,17 @@ export function FileLibrary({
   const [destination, setDestination] = useState('');
   const [moving, setMoving] = useState(false);
   const [selected, setSelected] = useState(new Set<string>());
-  const [plan, setPlan] = useState<{
-    names: string[];
-    projectId: string;
-    plan: FileImportPlan;
-  } | null>(null);
-  const [report, setReport] = useState<FileImportResult | null>(null);
+  const projectBase = `${base}/project/${currentProject?.project_id ?? ''}`;
+  const taskState = useQuery({
+    queryKey: ['native', projectBase, 'tasks'],
+    queryFn: ({ signal }) => getTasks(projectBase, signal),
+    enabled: false,
+  });
+  const workflow = useFileImportWorkflow({
+    host: { base: projectBase, server: { base, projectId: currentProject?.project_id ?? '' } },
+    tasks: taskState.data?.tasks ?? [],
+    active: visible && library === 'data',
+  });
   const revision = useUploads((state) => state.revision);
   useEffect(() => {
     if (!visible) return;
@@ -170,7 +161,6 @@ export function FileLibrary({
     for (const file of files) void startUpload(base, library, file, folder);
   };
   const chosen = [...selected];
-  const shownPlan = plan ?? incoming;
   function choose(name: string, checked: boolean) {
     setSelected((previous) => {
       const next = new Set(previous);
@@ -180,13 +170,7 @@ export function FileLibrary({
     });
   }
   function inspect(names: string[]) {
-    if (!currentProject) return;
-    const projectId = currentProject.project_id;
-    run(async () => {
-      const inspected = await inspectImport(base, projectId, names);
-      if (needsFileImportSelection(inspected)) setPlan({ names, projectId, plan: inspected });
-      else setReport(await importFiles(base, projectId, names));
-    });
+    if (currentProject) workflow.start(names);
   }
   function download(names: string[], zip = false) {
     run(async () => {
@@ -217,7 +201,7 @@ export function FileLibrary({
   }
   return (
     <section aria-label={heading} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-      {!inDataLoader && <h2 className="text-heading-3 font-semibold">{heading}</h2>}
+      <h2 className="text-heading-3 font-semibold">{heading}</h2>
       {currentActions}
       <p className="text-description text-body-secondary">
         {library === 'data'
@@ -342,47 +326,14 @@ export function FileLibrary({
           <p className="break-all text-body-secondary">{folder || 'Data files'}</p>
         </>
       )}
-      {shownPlan && (
-        <FileImportSelection
-          key={JSON.stringify([shownPlan.names, shownPlan.projectId])}
-          plan={shownPlan.plan}
-          onCancel={() => {
-            if (plan) setPlan(null);
-            else onIncomingHandled?.();
-          }}
-          onImport={(selected) => {
-            const current = shownPlan;
-            if (plan) setPlan(null);
-            else onIncomingHandled?.();
-            run(async () => {
-              setReport(await importFiles(base, current.projectId, current.names, selected));
-            });
-          }}
-        />
-      )}
-      {report && <SkippedImportFiles files={report.skipped} />}
+      {library === 'data' && workflow.feedback}
       {operation.isPending && <p role="status">Working…</p>}
-      {library === 'data' ? (
-        <RunError
-          name="Import"
+      {operation.error && !remove && !moving && (
+        <OperationError
           title="Could not complete file operation"
-          taskLabel="Import local data"
-          tasks={tasks}
-          active={visible && !remove && !moving}
-          busy={operation.isPending}
           error={operation.error}
-          onRetry={operation.error ? () => operation.mutate(operation.variables) : undefined}
+          onRetry={() => operation.mutate(operation.variables)}
         />
-      ) : (
-        operation.error &&
-        !remove &&
-        !moving && (
-          <OperationError
-            title="Could not complete file operation"
-            error={operation.error}
-            onRetry={() => operation.mutate(operation.variables)}
-          />
-        )
       )}
 
       <Input
@@ -408,31 +359,34 @@ export function FileLibrary({
         </p>
       )}
       <div
-        className={`flex min-h-40 min-w-0 flex-1 flex-col overflow-auto rounded border border-surface-border p-3 ${dragging ? 'bg-list-hover' : ''}`}
+        className={`drop-guide relative flex min-h-40 min-w-0 flex-1 flex-col overflow-hidden rounded border border-surface-border p-3 ${dragging && ready && !busy ? 'bg-list-hover' : ''}`}
+        data-file-drop-guide={dropUpload && ready && !busy && visible ? 'Drop files to upload' : undefined}
+        data-file-hover={dragging && ready && !busy}
         aria-label={
           library === 'data' ? 'Drop data files to upload' : 'Drop project files to upload'
         }
         onDragEnter={(event) => {
-          if (!dropUpload) return;
+          if (!dropUpload || !event.dataTransfer.types.includes('Files')) return;
           event.preventDefault();
           event.stopPropagation();
           dragDepth.current++;
           setDragging(true);
         }}
         onDragOver={(event) => {
-          if (!dropUpload) return;
+          if (!dropUpload || !event.dataTransfer.types.includes('Files')) return;
           event.preventDefault();
           event.stopPropagation();
+          event.dataTransfer.dropEffect = 'copy';
         }}
         onDragLeave={(event) => {
-          if (!dropUpload) return;
+          if (!dropUpload || !event.dataTransfer.types.includes('Files')) return;
           event.preventDefault();
           event.stopPropagation();
           dragDepth.current = Math.max(0, dragDepth.current - 1);
           if (!dragDepth.current) setDragging(false);
         }}
         onDrop={(event) => {
-          if (!dropUpload) return;
+          if (!dropUpload || !event.dataTransfer.types.includes('Files')) return;
           event.preventDefault();
           event.stopPropagation();
           dragDepth.current = 0;
@@ -440,7 +394,7 @@ export function FileLibrary({
           upload(Array.from(event.dataTransfer.files));
         }}
       >
-        <ul className="divide-y divide-surface-border">
+        <ul className="min-h-0 flex-1 overflow-auto divide-y divide-surface-border">
           {shown.map((file) => (
             <li key={file.name} className="flex min-w-0 flex-wrap items-center gap-2 p-3">
               <Checkbox
@@ -544,11 +498,9 @@ export function FileLibrary({
             <p>
               {dragging
                 ? 'Drop files to upload.'
-                : inDataLoader
-                  ? 'Drop files here to upload, or onto the graph to add them directly to your project.'
-                  : library === 'projects'
-                    ? 'Create a project or drop .wfpj files here to upload.'
-                    : 'Drop data files here to upload and prepare your data.'}
+                : library === 'projects'
+                  ? 'Create a project or drop .wfpj files here to upload.'
+                  : 'Drop data files here to upload and prepare your data.'}
             </p>
           </div>
         )}

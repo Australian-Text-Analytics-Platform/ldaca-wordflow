@@ -20,7 +20,7 @@ are intentionally not repaired into a second supported build. The deleted data
 SDK Python bindings are not restored. Ignored local virtual environments and
 caches, when present, were moved alongside their sources and remain untracked.
 
-Active packages remain at the repository root: `backend`, `ldaca-rs`,
+Active packages remain at the repository root: `backend`, `wordflow-rs`,
 and `frontend`; the supported `polars-text` adapter is in its own repository. Shared semantic rendering
 and native libraries remain in the active frontend. Its desktop, updater and
 Quick Look entry graphs are checked by `pnpm -C frontend check:source`;

@@ -63,7 +63,7 @@ fn matcher<'a>(
         let pattern = if regex {
             pattern.into()
         } else if whole {
-            ldaca_rs::text::literal_word_pattern(pattern)
+            wordflow_rs::text::literal_word_pattern(pattern)
         } else {
             regex::escape(pattern)
         };
@@ -263,8 +263,8 @@ impl VArrowScalar for Split {
                 continue;
             };
             let parts = usize::try_from(parts.value(row))?;
-            if !(2..=50).contains(&parts) {
-                return Err("Split needs between 2 and 50 columns".into());
+            if parts < 2 {
+                return Err("Split needs at least two columns".into());
             }
             let key = (delimiters.value(row).to_string(), right.value(row));
             if !delimiter_cache.contains_key(&key) {
@@ -436,9 +436,32 @@ impl VArrowScalar for Words {
         Ok(Arc::new(Int64Array::from(
             strings(&input, 0)?
                 .iter()
-                .map(|text| text.map(|text| ldaca_rs::text::word_count(text) as i64))
+                .map(|text| text.map(|text| wordflow_rs::text::word_count(text) as i64))
                 .collect::<Vec<_>>(),
         )))
+    }
+}
+
+pub(super) struct TokenCount;
+impl VArrowScalar for TokenCount {
+    type State = (Option<wordflow_rs::text::Tokenizer>, CancellationToken);
+    fn signatures() -> Vec<ArrowFunctionSignature> {
+        Words::signatures()
+    }
+    fn invoke(state: &Self::State, input: RecordBatch) -> FunctionResult {
+        let (tokenizer, cancellation) = state;
+        let tokenizer = tokenizer.as_ref().ok_or("Missing reference tokeniser")?;
+        let mut counts = Vec::with_capacity(input.num_rows());
+        for text in strings(&input, 0)? {
+            if cancellation.is_cancelled() {
+                return Err("Reference token counting was interrupted".into());
+            }
+            counts.push(match text {
+                Some(text) => tokenizer.tokenize(text, Default::default())?.len() as i64,
+                None => 0,
+            });
+        }
+        Ok(Arc::new(Int64Array::from(counts)))
     }
 }
 

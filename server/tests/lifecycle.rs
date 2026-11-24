@@ -675,7 +675,7 @@ async fn preferences_survive_restart_and_users_have_distinct_roots_and_project_i
 }
 
 #[tokio::test]
-async fn folders_selections_zip_and_mixed_import_share_atomic_native_planning() {
+async fn folders_selections_zip_and_mixed_import_share_partial_native_planning() {
     let (dir, host) = host().await;
     let root = dir.path().join("admin/data");
     std::fs::create_dir_all(root.join("corpus/nested")).unwrap();
@@ -684,6 +684,7 @@ async fn folders_selections_zip_and_mixed_import_share_atomic_native_planning() 
     std::fs::write(root.join("corpus/b.txt"), "second").unwrap();
     std::fs::write(root.join("corpus/table.csv"), "id,text\n1,cat").unwrap();
     std::fs::write(root.join("corpus/readme.pdf"), "skip").unwrap();
+    std::fs::write(root.join("corpus/readme.bin"), "unsupported").unwrap();
     let id = create(&host).await;
     let names = json!(["corpus", "corpus/nested", "corpus/b.txt"]);
     let inspected = host
@@ -706,7 +707,7 @@ async fn folders_selections_zip_and_mixed_import_share_atomic_native_planning() 
         serde_json::from_slice(&to_bytes(inspected.into_body(), usize::MAX).await.unwrap())
             .unwrap();
     assert_eq!(plan["text_name"], "folder_selection");
-    assert_eq!(plan["files"].as_array().unwrap().len(), 3);
+    assert_eq!(plan["files"].as_array().unwrap().len(), 4);
     let (status, result) = call(
         &host,
         "POST",
@@ -717,6 +718,15 @@ async fn folders_selections_zip_and_mixed_import_share_atomic_native_planning() 
     assert_eq!(status, StatusCode::OK, "{result}");
     assert_eq!(result["table_names"], json!(["table", "folder_selection"]));
     assert_eq!(result["skipped"].as_array().unwrap().len(), 1);
+    assert!(
+        result["report"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["source"] == "corpus/readme.pdf"
+                && item["outcome"] == "failed"
+                && item["error"]["code"] == "cloud_upload_confirmation_required")
+    );
     let (status, _) = call(
         &host,
         "POST",
@@ -913,5 +923,73 @@ async fn disconnected_upload_releases_folder_protection_and_staged_bytes() {
     .await
     .unwrap();
     assert_eq!(std::fs::read_dir(root).unwrap().count(), 0);
+    host.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn loader_upload_conflicts_are_explicit_and_default_uploads_keep_both() {
+    let (_directory, host) = host().await;
+    let router = host.router();
+    for (suffix, expected) in [
+        ("?reject_conflicts=true", StatusCode::OK),
+        ("?reject_conflicts=true", StatusCode::CONFLICT),
+        ("", StatusCode::OK),
+    ] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/api/server/files/data/research.csv{suffix}"))
+                    .body(Body::from("document\noriginal\n"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 10000).await.unwrap()).unwrap();
+        if expected == StatusCode::CONFLICT {
+            assert_eq!(body["error"]["code"], "file_exists");
+        }
+    }
+    let (_, files) = call(&host, "GET", "/api/server/files/data", Value::Null).await;
+    assert_eq!(
+        files
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|file| file["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["research.csv", "research_2.csv"]
+    );
+    let (_, first) = call(
+        &host,
+        "POST",
+        "/api/server/files/folder",
+        json!({"name":"corpus"}),
+    )
+    .await;
+    assert_eq!(first["name"], "corpus");
+    let (status, conflict) = call(
+        &host,
+        "POST",
+        "/api/server/files/folder",
+        json!({"name":"corpus"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(conflict["error"]["code"], "file_exists");
+    let directory_collision = router
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/server/files/data/corpus?reject_conflicts=true")
+                .body(Body::from("data"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(directory_collision.status(), StatusCode::CONFLICT);
     host.close().await.unwrap();
 }

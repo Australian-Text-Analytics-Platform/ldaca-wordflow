@@ -15,6 +15,7 @@ type Card = {
   controller: AbortController;
   error?: unknown;
   note?: string;
+  retry?: () => void;
 };
 export const useUploads = create<{
   cards: Card[];
@@ -49,9 +50,15 @@ export function startUpload(
   file: File,
   folder = '',
   replacing?: string,
+  options?: {
+    rejectConflicts?: boolean;
+    retry?: () => void;
+    onError?: (error: unknown) => void;
+    name?: string;
+  },
 ) {
   const id = replacing ?? crypto.randomUUID();
-  const name = folder ? `${folder}/${file.name}` : file.name;
+  const name = options?.name ?? (folder ? `${folder}/${file.name}` : file.name);
   const controller = new AbortController();
   const card: Card = {
     id,
@@ -63,11 +70,13 @@ export function startUpload(
     total: file.size,
     status: 'uploading',
     controller,
+    retry: options?.retry,
   };
   useUploads.setState((state) => ({
-    cards: replacing
-      ? state.cards.map((old) => (old.id === id ? card : old))
-      : [...state.cards, card],
+    cards:
+      replacing && state.cards.some((old) => old.id === id)
+        ? state.cards.map((old) => (old.id === id ? card : old))
+        : [...state.cards, card],
   }));
   return uploadFile(
     base,
@@ -76,6 +85,7 @@ export function startUpload(
     controller.signal,
     (sent, total) => update(id, { sent, total, status: sent >= total ? 'finishing' : 'uploading' }),
     name,
+    ...(options?.rejectConflicts ? ([true] as const) : []),
   ).then(
     (published) => {
       update(id, { name: published.name, sent: file.size, status: 'success' });
@@ -83,6 +93,7 @@ export function startUpload(
       return published;
     },
     (error: unknown) => {
+      options?.onError?.(error);
       if (error && typeof error === 'object' && 'name' in error && error.name === 'AbortError') {
         update(id, {
           status: 'uncertain',
@@ -153,14 +164,15 @@ export function UploadCards({ library }: { library?: Library }) {
               error={card.error}
               onRetry={
                 card.status === 'failed'
-                  ? () =>
+                  ? (card.retry ??
+                    (() =>
                       startUpload(
                         card.base,
                         card.library,
                         card.file,
                         card.name.split('/').slice(0, -1).join('/'),
                         card.id,
-                      )
+                      )))
                   : () => {
                       void refreshUpload(card.id);
                     }

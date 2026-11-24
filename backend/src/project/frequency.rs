@@ -2,9 +2,9 @@
 use super::analyses::*;
 use super::*;
 use duckdb::arrow::array::{Array, StringArray};
-use ldaca_rs::text::{FrequencyAccumulator, Tokenizer};
 use std::collections::HashSet;
 use std::io::Write;
+use wordflow_rs::text::{FrequencyAccumulator, Tokenizer};
 #[derive(Clone, Debug, Deserialize, Serialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct FrequencyInput {
@@ -254,9 +254,9 @@ impl Database {
         )?;
         let page = request.page.unwrap_or(1);
         let page_size = request.page_size.unwrap_or(50);
-        if page == 0 || !(1..=5000).contains(&page_size) {
+        if page == 0 || page_size == 0 {
             return Err(Error::invalid(
-                "Page must be positive and page size between 1 and 5000",
+                "Page must be positive and page size must be positive",
             ));
         }
         let offset = (page - 1)
@@ -707,11 +707,12 @@ mod tests {
             },
             column: "word".into(),
         };
-        assert!(
-            prepare_stopwords(conn, &large)
-                .unwrap_err()
-                .to_string()
-                .contains("100,000")
+        prepare_stopwords(conn, &large).unwrap();
+        assert_eq!(
+            conn.query_row("SELECT count(*) FROM __wordflow_stopwords", [], |r| r
+                .get::<_, usize>(0))
+                .unwrap(),
+            100001
         );
         conn.execute_batch("DELETE FROM lists.large WHERE word=100000")
             .unwrap();
@@ -1682,7 +1683,7 @@ mod tests {
                 .prepare("SELECT * FROM wordflow.parity_test ORDER BY token")
                 .unwrap();
             let mut actual = statement.query([]).unwrap();
-            for expected in ldaca_rs::text::frequency_stats(&a, &b).unwrap() {
+            for expected in wordflow_rs::text::frequency_stats(&a, &b).unwrap() {
                 let row = actual.next().unwrap().unwrap();
                 assert_eq!(row.get::<_, String>(0).unwrap(), expected.token);
                 for (index, value) in [

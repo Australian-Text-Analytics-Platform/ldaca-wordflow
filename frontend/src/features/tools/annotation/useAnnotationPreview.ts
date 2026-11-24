@@ -72,14 +72,14 @@ export function useAnnotationPreview(base: string, tab: string, active: boolean)
       }),
     [base, tab, cache],
   );
-  const submit = (request: annotationApi.AnnotationRequest, page = 1, size = 10) => {
+  const submit = (request: annotationApi.AnnotationRequest, page = 1, size = 10, basic = false) => {
     controller.current?.abort();
     const current = new AbortController();
     controller.current = current;
     const captured = structuredClone(request);
     setState({ request: captured, page, size, startedAt: Date.now() });
     void annotationApi
-      .previewAnnotation(base, tab, captured, page, size, current.signal)
+      .previewAnnotation(base, tab, captured, page, size, current.signal, basic)
       .then((data) => {
         if (controller.current !== current || current.signal.aborted) return;
         setState((old) =>

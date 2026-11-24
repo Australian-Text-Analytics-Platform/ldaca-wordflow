@@ -436,8 +436,7 @@ export function FrequencyResults({
           <NumberPreferenceInput
             key={settings.display}
             label={settings.display === 'cloud' ? 'Words per cloud' : 'List limit'}
-            min={settings.display === 'cloud' ? 10 : 1}
-            max={settings.display === 'cloud' ? 100 : undefined}
+            min={1}
             allowEmpty={settings.display === 'list'}
             value={settings.display === 'cloud' ? settings.cloudLimit : settings.listLimit}
             onCommit={(value) => {
@@ -461,7 +460,7 @@ export function FrequencyResults({
           }}
         />
       )}
-      <div className="grid min-w-0 grid-cols-1 gap-4 @xl/frequency:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-4 @xl/analysis:grid-cols-2">
         {result.result.payload.corpora
           .map((corpus, index) => ({ corpus, index }))
           .sort(

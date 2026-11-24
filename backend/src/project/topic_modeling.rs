@@ -2,11 +2,13 @@
 use super::analyses::*;
 use super::document_matches::*;
 use super::*;
-use ldaca_rs::topic_modeling::segmentation::SegmentationConfig;
+use wordflow_rs::topic_modeling::segmentation::SegmentationConfig;
 mod transport;
-use ldaca_rs::topic_modeling::{self as engine, DocumentResult, TopicModelingResult, projection};
 use std::collections::HashSet;
 use transport::{RepresentativeWord, SegmentationMethod, TopicProjectionBasis};
+use wordflow_rs::topic_modeling::{
+    self as engine, DocumentResult, TopicModelingResult, projection,
+};
 mod adjustments;
 mod documents;
 pub(crate) use adjustments::{TopicAdjustment, TopicAdjustmentSettings};
@@ -41,12 +43,13 @@ pub(crate) struct TopicRequest {
     pub embedding_model: String,
     pub tokenizer: String,
     pub segmentation: SegmentationMethod,
-    pub max_segment_tokens: usize,
+    pub max_segment_tokens: Option<usize>,
     pub minimum_topic_size: usize,
     #[serde(default)]
     pub maximum_topic_size: Option<usize>,
     #[serde(default)]
     pub requested_topic_count: Option<usize>,
+    #[serde(default)]
     pub seed: u64,
 }
 impl TopicRequest {
@@ -58,7 +61,8 @@ impl TopicRequest {
             .iter()
             .find(|m| m.id == self.embedding_model)
             .ok_or_else(|| Error::invalid("Choose a supported embedding model"))?;
-        if !(4..=model.token_limit).contains(&self.max_segment_tokens) {
+        if !(4..=model.token_limit).contains(&self.max_segment_tokens.unwrap_or(model.token_limit))
+        {
             return Err(Error::invalid(format!(
                 "Segment length must be between 4 and {} tokens",
                 model.token_limit
@@ -86,19 +90,19 @@ impl TopicRequest {
     }
     pub(super) fn prepare(
         &self,
-        assets: Option<&ldaca_rs::model_assets::ModelAssets>,
+        assets: Option<&wordflow_rs::model_assets::ModelAssets>,
     ) -> Result<()> {
         self.validate()?;
         match assets {
             Some(assets) => {
-                ldaca_rs::embedding::Embedder::load_in(Some(&self.embedding_model), assets)
+                wordflow_rs::embedding::Embedder::load_in(Some(&self.embedding_model), assets)
             }
-            None => ldaca_rs::embedding::Embedder::load(Some(&self.embedding_model)),
+            None => wordflow_rs::embedding::Embedder::load(Some(&self.embedding_model)),
         }
         .map_err(model_error)?;
         match assets {
-            Some(assets) => ldaca_rs::text::Tokenizer::load_in(&self.tokenizer, assets),
-            None => ldaca_rs::text::Tokenizer::load(&self.tokenizer),
+            Some(assets) => wordflow_rs::text::Tokenizer::load_in(&self.tokenizer, assets),
+            None => wordflow_rs::text::Tokenizer::load(&self.tokenizer),
         }
         .map_err(model_error)?;
         Ok(())
@@ -109,7 +113,12 @@ impl TopicRequest {
             embedding_cache_path: cache,
             segmentation: SegmentationConfig {
                 method: self.segmentation.into(),
-                max_tokens: self.max_segment_tokens,
+                max_tokens: self.max_segment_tokens.unwrap_or_else(|| {
+                    MODELS
+                        .iter()
+                        .find(|model| model.id == self.embedding_model)
+                        .map_or(256, |model| model.token_limit)
+                }),
             },
             seed: self.seed,
             min_cluster_size: self.minimum_topic_size,
@@ -536,7 +545,7 @@ fn fit(
     sources: Vec<TopicSource>,
     texts: &[String],
     cache: Option<PathBuf>,
-    assets: Option<&ldaca_rs::model_assets::ModelAssets>,
+    assets: Option<&wordflow_rs::model_assets::ModelAssets>,
     cancellation: &CancellationToken,
     progress: &mut impl FnMut(&str, Option<f64>),
 ) -> Result<TopicModel> {
@@ -571,9 +580,11 @@ fn fit(
             "{}@{}",
             request.embedding_model,
             match assets {
-                Some(assets) =>
-                    ldaca_rs::embedding::Embedder::load_in(Some(&request.embedding_model), assets),
-                None => ldaca_rs::embedding::Embedder::load(Some(&request.embedding_model)),
+                Some(assets) => wordflow_rs::embedding::Embedder::load_in(
+                    Some(&request.embedding_model),
+                    assets
+                ),
+                None => wordflow_rs::embedding::Embedder::load(Some(&request.embedding_model)),
             }
             .map_err(model_error)?
             .cache_fingerprint()
@@ -1306,7 +1317,7 @@ mod tests {
             std::env::var_os("WORDFLOW_TEST_EMBEDDING_ASSETS")
                 .expect("Set an isolated model asset directory"),
         );
-        let assets = ldaca_rs::model_assets::ModelAssets {
+        let assets = wordflow_rs::model_assets::ModelAssets {
             huggingface: root.join("huggingface"),
             lindera: root.join("lindera"),
             temporary: root.join("tmp"),
@@ -1323,7 +1334,7 @@ mod tests {
         for supported in MODELS {
             let start = std::time::Instant::now();
             let model =
-                ldaca_rs::embedding::Embedder::load_in(Some(supported.id), &assets).unwrap();
+                wordflow_rs::embedding::Embedder::load_in(Some(supported.id), &assets).unwrap();
             assert_eq!(model.max_length(), supported.token_limit);
             let probes = [
                 "Families need affordable housing and lower rents.",
@@ -1354,7 +1365,7 @@ mod tests {
             }
             let mut request = request();
             request.embedding_model = supported.id.into();
-            request.max_segment_tokens = supported.token_limit;
+            request.max_segment_tokens = Some(supported.token_limit);
             request.prepare(Some(&assets)).unwrap();
             let sources = vec![TopicSource {
                 input: request.inputs[0].clone(),
@@ -1606,11 +1617,147 @@ mod tests {
             embedding_model: MODELS[0].id.into(),
             tokenizer: "native:plain_words_en".into(),
             segmentation: SegmentationMethod::Automatic,
-            max_segment_tokens: 256,
+            max_segment_tokens: Some(256),
             minimum_topic_size: 10,
             requested_topic_count: None,
             maximum_topic_size: None,
             seed: 7,
+        }
+    }
+
+    #[test]
+    #[ignore = "large synthetic retained Topic projection benchmark"]
+    fn benchmark_large_retained_topic_result() {
+        use std::{collections::VecDeque, time::Instant};
+
+        const COUNT: usize = 2238;
+        let mut project = Project::untitled().unwrap();
+        project.database.conn.execute_batch(
+            "CREATE TABLE data.texts AS SELECT i::BIGINT AS id,'topic text ' || i::VARCHAR AS text FROM range(2238) AS t(i); INSERT INTO wordflow.nodes(table_name,document_column) VALUES ('texts','text')",
+        ).unwrap();
+        let request = request();
+        let (retained, sources, _) = capture(
+            &project.database.conn,
+            &request,
+            None,
+            &CancellationToken::new(),
+        )
+        .unwrap();
+        // Seed the retained hierarchy directly so fitting cost is outside the reopen benchmark.
+        let mut active = (0..COUNT).map(|id| (id, id)).collect::<VecDeque<_>>();
+        let merges = (COUNT..2 * COUNT - 1)
+            .map(|id| {
+                let (left, first) = active.pop_front().unwrap();
+                let (right, second) = active.pop_front().unwrap();
+                let minimum = first.min(second);
+                active.push_back((id, minimum));
+                serde_json::json!({"left":left,"right":right,"minimum_leaf_id":minimum})
+            })
+            .collect::<Vec<_>>();
+        let context = serde_json::from_value(serde_json::json!({
+            "version":4,
+            "document_count":COUNT,
+            "natural_cluster_count":COUNT,
+            "vocabulary":(0..COUNT).map(|id| format!("word{id}")).collect::<Vec<_>>(),
+            "leaves":(0..COUNT).map(|id| serde_json::json!({
+                "id":id,"segment_count":1,"embedding_sum":[1.0,(id as f64).sin(),(id as f64).cos()],
+                "term_counts":[[id,1]],
+            })).collect::<Vec<_>>(),
+            "merges":merges,
+            "segments":(0..COUNT).map(|id| serde_json::json!({
+                "document_index":id,"leaf_id":id,"owned_character_weight":10,"span":[0,10],
+            })).collect::<Vec<_>>(),
+            "n_segments":COUNT,"seed":7,
+        }))
+        .unwrap();
+        let natural = TopicModelingResult {
+            topics: (0..COUNT)
+                .map(|id| engine::TopicInfo {
+                    id: id as i32,
+                    representative_words: vec![],
+                    x: (id % 53) as f32,
+                    y: (id / 53) as f32,
+                })
+                .collect(),
+            documents: projection::project_documents(&context, COUNT).unwrap(),
+            n_segments: COUNT,
+            max_topic_size: None,
+            projection_context: Some(projection::serialize_context(&context).unwrap()),
+            retained_stages: None,
+        };
+        let model = TopicModel {
+            revision: Uuid::new_v4(),
+            parameters: None,
+            metadata: vec![],
+            population: None,
+            preview_documents: vec![],
+            sources,
+            natural,
+            context: Some(context),
+            resolved_model: MODELS[0].id.into(),
+        };
+        let db = &mut project.database;
+        let tab = db
+            .create_analysis_tab(CreateTab {
+                kind: KIND.into(),
+                name: None,
+            })
+            .unwrap()
+            .id;
+        let id = db
+            .begin_analysis_run(tab, KIND, serde_json::to_value(&request).unwrap())
+            .unwrap();
+        db.publish_analysis_version(
+            AcceptedAnalysis {
+                id,
+                tab_id: tab,
+                kind: KIND,
+            },
+            2,
+            None,
+            move |conn| persist_model(conn, id, model, retained),
+        )
+        .unwrap();
+        for count in [COUNT, 100, COUNT] {
+            let start = Instant::now();
+            let map = db
+                .query_topic_model(
+                    id,
+                    TopicQuery::Map {
+                        topic_count: count,
+                        colour_by: None,
+                    },
+                )
+                .unwrap();
+            let map_elapsed = start.elapsed();
+            let start = Instant::now();
+            let words = db
+                .query_topic_model(
+                    id,
+                    TopicQuery::Words {
+                        topic_count: count,
+                        stopword_source: None,
+                    },
+                )
+                .unwrap();
+            eprintln!(
+                "TOPIC BENCH retained {count}: map {map_elapsed:?}, words {:?}",
+                start.elapsed()
+            );
+            assert_eq!(
+                serde_json::to_value(map).unwrap()["topics"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                count
+            );
+            assert_eq!(
+                serde_json::to_value(words).unwrap()["words"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                count
+            );
         }
     }
 

@@ -53,6 +53,9 @@ document columns, tokenizer preferences and Arrow annotations. Foreign-key
 parents must be explicitly selected. Only logical edges whose endpoints are
 included survive. Tabs, analyses, private artifacts and SQL cells are excluded.
 No full project data copy followed by deletion is used.
+When exported provenance fields own embedded originals, selected export copies
+their ownership links and only those original BLOBs, producing format 3. Plain
+row exports (CSV, Excel and other data files) do not embed originals.
 
 Selected Tables whose definitions depend on SQL macros are blocked with an
 explanation to use Complete project. DuckDB's function catalogue omits macro
@@ -79,7 +82,8 @@ references without unrestricted text replacement. SQL cells are retained as
 written, never executed: arbitrary future SQL is not guaranteed to be offline.
 
 Saved projects remain subject to the ordinary read-only schema preflight on open.
-This adds no migration, project format version, export history or task recovery.
+Save As and complete export retain format-3 originals and every managed ownership
+link. Exports add no export history or task recovery.
 
 Local measurements and test boundaries are recorded in
 [native Export performance](../../reference/native-export-performance.md).

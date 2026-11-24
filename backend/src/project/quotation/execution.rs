@@ -1,7 +1,7 @@
 //! Quotation-only checkpoints: checked exact texts and matches commit together.
 use super::*;
-use ldaca_rs::quotation::{MODEL_SHA256, Quote};
 use std::sync::{Mutex, mpsc};
+use wordflow_rs::quotation::{MODEL_SHA256, Quote};
 
 const CHECKPOINT: &str = "quotation_checkpoint";
 const EXTRACTOR_VERSION: u32 = 1;

@@ -1,6 +1,6 @@
 # Local development
 
-The repository-root Cargo workspace contains `backend`, `server`, `ldaca-rs`, and
+The repository-root Cargo workspace contains `backend`, `server`, `wordflow-rs`, and
 `frontend/src-tauri`. They share the root `Cargo.lock` and `target/`; select a
 package with `--manifest-path` or `-p` for focused checks. `polars-text` is
 maintained in an independent Rust/Python repository with its own lockfile and build output.
@@ -116,7 +116,7 @@ API through the aligned core alias.
 ```sh
 cargo test --manifest-path backend/Cargo.toml --locked
 cargo clippy --manifest-path backend/Cargo.toml --locked --all-targets -- -D warnings
-cargo test --manifest-path ldaca-rs/Cargo.toml --locked --features data
+cargo test --manifest-path wordflow-rs/Cargo.toml --locked --features data
 vp -C frontend run build
 vp -C frontend run test
 vp -C frontend run lint

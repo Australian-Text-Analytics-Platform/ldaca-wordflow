@@ -5,6 +5,52 @@
 
 @plugin "@tailwindcss/typography";
 
+/* Guides cover valid drop and input-choice targets without changing their layout. */
+.drop-guide {
+  border-radius: var(--vscode-cornerRadius-medium);
+}
+
+.drop-guide::after {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  border: 2px dashed var(--vscode-focusBorder);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--vscode-editor-background) 85%, transparent);
+  color: var(--vscode-foreground);
+  font-size: var(--vscode-fontSize-body1);
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+}
+
+.drop-guide[data-drop-guide]::after {
+  content: attr(data-drop-guide);
+}
+
+body[data-file-drag='true'] .drop-guide[data-file-drop-guide]::after {
+  content: attr(data-file-drop-guide);
+}
+
+.drop-guide:has([data-input-choice]:is(:hover, :focus-visible)) {
+  outline: 2px solid var(--vscode-focusBorder);
+}
+
+.drop-guide:is([data-input-drag-over='true'], [data-file-hover='true'])::after,
+.drop-guide:has([data-input-choice]:is(:hover, :focus-visible))::after {
+  border-style: solid;
+  background: color-mix(in srgb, var(--vscode-focusBorder) 16%, var(--vscode-editor-background));
+}
+
+body[data-drag-outside='true'] .drop-guide::after,
+body:has([role='dialog']) .drop-guide:not([role='dialog'] *)::after {
+  content: none;
+}
+
 /* Document Markdown follows the same semantic colors as its surrounding UI. */
 @utility prose-vscode {
   --tw-prose-body: var(--vscode-surface-foreground);

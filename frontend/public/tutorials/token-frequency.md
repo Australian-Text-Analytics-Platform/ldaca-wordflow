@@ -61,7 +61,7 @@ and can be reused by other analysis tabs.
 
 Matching ignores case, NULLs, blank values and duplicates. Any column type is
 accepted through DuckDB's text representation. The preview shows the effective
-word count; lists over 100,000 words produce an explicit error.
+word count; there is no application word-count cap.
 
 Each word-list change preserves unchanged cells and unrelated columns.
 New rows use the other columns' defaults. Removing a word deletes its row in a

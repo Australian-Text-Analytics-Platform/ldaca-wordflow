@@ -65,9 +65,17 @@ pub(crate) enum Interval {
     },
     Time {
         unit: TimeUnit,
+        #[serde(default = "one_step")]
         step: u32,
     },
 }
+fn one_step() -> u32 {
+    1
+}
+fn utc() -> String {
+    "UTC".into()
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct TrendsRequest {
@@ -77,7 +85,22 @@ pub(crate) struct TrendsRequest {
     pub measure: Measure,
     pub value: Option<String>,
     pub interval: Interval,
+    #[serde(default = "utc")]
     pub timezone: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<TrendsReference>,
+}
+#[derive(Clone, Debug, Deserialize, Serialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TrendsReference {
+    pub source: ObjectTarget,
+    pub words: Option<TrendsReferenceWords>,
+}
+#[derive(Clone, Debug, Deserialize, Serialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TrendsReferenceWords {
+    pub column: String,
+    pub tokenizer: String,
 }
 #[derive(Clone, Debug, Deserialize, Serialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -225,6 +248,8 @@ pub(crate) struct PlotResultV1 {
     #[serde(default)]
     pub field_bindings: std::collections::BTreeMap<String, String>,
     pub rows: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<PlotReferenceSnapshot>,
     pub source: ObjectTarget,
     pub columns: Vec<(String, String)>,
     pub document_column: Option<String>,
@@ -232,4 +257,10 @@ pub(crate) struct PlotResultV1 {
     pub usable_rows: u64,
     pub omitted_measurements: u64,
     pub nonnegative: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, utoipa::ToSchema)]
+pub(crate) struct PlotReferenceSnapshot {
+    pub rows: Uuid,
+    pub shared_groups: Vec<usize>,
 }

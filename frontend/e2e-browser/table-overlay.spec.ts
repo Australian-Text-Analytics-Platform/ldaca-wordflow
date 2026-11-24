@@ -1,6 +1,7 @@
 import { setTestPreferences } from './fixtures';
 import { browser, expect } from '@wdio/globals';
 import { it } from 'mocha';
+import { settledGraphCamera, expectSameGraphCenter } from '../e2e-native/scenarios/graphCamera';
 import { role, label, testId, testIds, post, rect, press, screenshot } from './fixtures';
 
 for (const theme of ['light-2026', 'dark-2026']) {
@@ -52,10 +53,7 @@ for (const theme of ['light-2026', 'dark-2026']) {
     );
     await screenshot(`cards-${theme}.png`);
     await role('button', { name: 'Zoom in', exact: true }).click();
-    const viewport = graph.$('.react-flow__viewport');
-    const transform = await (await viewport.getElement()).execute(
-      (element) => element.style.transform,
-    );
+    const camera = await settledGraphCamera();
     const graphBounds = await rect(graph);
     const cardBottoms = await browser.execute(() => ({
       graph: document
@@ -69,36 +67,28 @@ for (const theme of ['light-2026', 'dark-2026']) {
     await role('button', { name: 'Select short', exact: true }).click();
     const data = testId('project-data-overlay');
     await expect(role('button', { name: 'Sort by value' })).toBeDisplayed();
+    expectSameGraphCenter(camera, await settledGraphCamera());
     const upper = await rect(graph);
     const lower = await rect(data);
     expect(upper.height).toBeLessThan(graphBounds.height - 100);
     expect(lower.y).toBeGreaterThanOrEqual(upper.y + upper.height);
-    expect(await viewport.execute((element) => element.style.transform)).toBe(transform);
     const resize = role('separator', { name: 'Resize graph and data panels' });
-    await expect(resize).toHaveAttribute('data-variant', 'grip');
-    await expect(resize.$('[data-slot="resize-handle-grip"]')).toExist();
+    await expect(resize).toHaveAttribute('data-variant', 'line');
+    await expect(resize.$('[data-slot="resize-handle-grip"]')).not.toExist();
     await screenshot(`editor-open-${theme}.png`);
     await press('End', resize);
     await browser.waitUntil(async () => (await rect(graph)).height > upper.height);
     expect((await rect(data)).height).toBeGreaterThanOrEqual(120);
     await press('Home', resize);
     await browser.waitUntil(async () => (await rect(graph)).height < upper.height);
-    const topPanelHeight = await graph.execute((element) =>
-      element.closest('.min-h-30')?.getBoundingClientRect().height,
-    );
-    expect(topPanelHeight).toBeGreaterThanOrEqual(120);
-    const toggle = role('button', { name: 'Data View', exact: true });
-    await toggle.click();
-    await expect(data).not.toBeDisplayed();
-    await expect(resize).not.toExist();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await toggle.click();
-    await expect(role('button', { name: 'Sort by value' })).toBeDisplayed();
+    expect((await rect(graph)).height).toBeGreaterThan(100);
+    await expect(role('button', { name: 'Data View', exact: true })).not.toExist();
     await role('button', { name: 'Close preview', exact: true }).click();
     await expect(data).not.toExist();
     await browser.waitUntil(async () => Math.abs((await rect(graph)).height - graphBounds.height) < 1);
     await role('button', { name: `Select ${longName}`, exact: true }).click();
     await expect(testId('project-data-overlay')).toHaveText(expect.stringContaining(longName));
+    await settledGraphCamera();
     await role('button', { name: 'Close preview', exact: true }).click();
     await expect(testId('project-data-overlay')).not.toExist();
     for (let step = 0; step < 6; step++) {

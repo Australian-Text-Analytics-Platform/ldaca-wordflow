@@ -4,7 +4,7 @@ import type { ConcordanceRequest } from '@/features/tools/concordance/api';
 import type { PlotRequests } from '@/features/tools/plots/api';
 import type { QuotationRequest } from '@/features/tools/quotation/api';
 import type { FrequencyRequest } from '@/features/tools/token-frequency/api';
-import type { TopicRequest } from '@/features/tools/topic-modeling/api';
+import { topicSegmentLimit, type TopicRequest } from '@/features/tools/topic-modeling/api';
 import { hashKey } from '@tanstack/react-query';
 import { useId } from 'react';
 import { create } from 'zustand';
@@ -141,13 +141,32 @@ const defaults: Requests = {
 };
 export const defaultAnalysisRequest = <K extends keyof Requests>(kind: K): Requests[K] =>
   structuredClone(defaults[kind]);
+function effectiveDefaults<K extends keyof Requests>(kind: K, value: Requests[K]): Requests[K] {
+  if (kind === 'topic-modeling') {
+    const topic = value as TopicRequest;
+    return {
+      ...topic,
+      max_segment_tokens: topic.max_segment_tokens ?? topicSegmentLimit(topic.embedding_model),
+      maximum_topic_size: topic.maximum_topic_size ?? null,
+      seed: topic.seed ?? 0,
+    } as Requests[K];
+  }
+  if (kind === 'trends') {
+    const trend = value as PlotRequests['trends'];
+    return { ...trend, reference: trend.reference ?? null } as Requests[K];
+  }
+  return value;
+}
 export function decodeAnalysisRequest<K extends keyof Requests>(
   kind: K,
   state?: RequestRestoration,
   original?: unknown,
 ) {
   if (state?.status === 'supported' && state.request.kind === kind)
-    return { request: state.request.request as Requests[K], issues: [] as RequestIssue[] };
+    return {
+      request: effectiveDefaults(kind, state.request.request as Requests[K]),
+      issues: [] as RequestIssue[],
+    };
   return {
     request: defaultAnalysisRequest(kind),
     issues: state
@@ -210,6 +229,10 @@ export function matchesAnalysisRequest<K extends keyof Requests>(
       const request = value as ConcordanceRequest;
       return {
         ...request,
+        search:
+          request.search.mode === 'tokens'
+            ? { ...request.search, regex: false, ignore_punctuation: false }
+            : request.search,
         inputs: request.inputs.map((input) => ({
           ...input,
           tokenizer: request.search.mode === 'text' ? null : input.tokenizer,
@@ -220,7 +243,7 @@ export function matchesAnalysisRequest<K extends keyof Requests>(
       const request = value as AnnotationRequest;
       return { ...request, setup: { ...request.setup, correction: null } };
     }
-    return value;
+    return effectiveDefaults(kind, value);
   };
   return (
     hashKey([execution(current)]) ===

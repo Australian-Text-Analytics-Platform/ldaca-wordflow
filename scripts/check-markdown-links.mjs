@@ -44,7 +44,7 @@ function isMaintainedMarkdown(path) {
     "README.md",
     "archive/README.md",
     "frontend/README.md",
-    "ldaca-rs/README.md",
+    "wordflow-rs/README.md",
 
   ]);
   return (

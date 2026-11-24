@@ -1,5 +1,3 @@
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { objectRef, type DataTarget, type ObjectRef } from '@/features/project/objects';
 import { createContext, use, useEffect, useId, useRef } from 'react';
 import { toast } from 'sonner';
@@ -17,6 +15,7 @@ interface Destination {
   tool: ToolId;
   label: string;
   add: (targets: ObjectRef[]) => NodeAddRejection[];
+  accepts?: (target: ObjectRef) => boolean;
 }
 interface Selection {
   base: string;
@@ -29,25 +28,53 @@ const report = (rejections: NodeAddRejection[]) => {
 export const useInputDestinations = create<{
   destinations: Destination[];
   selection: Selection | null;
+  dragged: { base: string; target: ObjectRef } | null;
+  hovered: string | null;
+  dropHandled: boolean;
+  canDrop: (id: string) => boolean;
+  choose: (id: string) => boolean;
   add: (base: string, tool: ToolId, targets: DataTarget[]) => void;
-  drop: (id: string, transfer: string) => void;
+  drop: (id: string, transfer: string) => boolean;
 }>((set, get) => ({
   destinations: [],
   selection: null,
+  dragged: null,
+  hovered: null,
+  dropHandled: false,
+  canDrop: (id) => {
+    const { dragged, destinations } = get();
+    return Boolean(dragged && destinations.some((item) =>
+      item.id === id && item.base === dragged.base && (item.accepts?.(dragged.target) ?? true),
+    ));
+  },
   add: (base, tool, targets) => {
     const choices = get().destinations.filter((item) => item.base === base && item.tool === tool);
     const references = targets.map(objectRef);
     if (choices.length === 1) report(choices[0]!.add(references));
-    else if (choices.length > 1) set({ selection: { base, tool, targets: references } });
+    else if (choices.some((item) => references.every((target) => item.accepts?.(target) ?? true)))
+      set({ selection: { base, tool, targets: references } });
+    else if (choices.length) toast.warning('No available input accepts these Data Blocks.');
+  },
+  choose: (id) => {
+    const { selection, destinations } = get();
+    if (!selection) return false;
+    const destination = destinations.find((item) => item.id === id &&
+      item.base === selection.base && item.tool === selection.tool);
+    if (!destination || !selection.targets.every((target) => destination.accepts?.(target) ?? true))
+      return false;
+    set({ selection: null });
+    report(destination.add(selection.targets));
+    return true;
   },
   drop: (id, transfer) => {
+    if (get().dropHandled) return false;
     let value: unknown;
     try {
       value = JSON.parse(transfer);
     } catch {
-      return;
+      return false;
     }
-    if (!value || typeof value !== 'object' || !('base' in value) || !('target' in value)) return;
+    if (!value || typeof value !== 'object' || !('base' in value) || !('target' in value)) return false;
     const target = value.target;
     if (
       !target ||
@@ -57,20 +84,33 @@ export const useInputDestinations = create<{
       typeof target.schema !== 'string' ||
       typeof target.name !== 'string'
     )
-      return;
+      return false;
     const destination = get().destinations.find(
       (item) => item.id === id && item.base === value.base,
     );
-    if (destination) report(destination.add([{ schema: target.schema, name: target.name }]));
+    const reference = { schema: target.schema, name: target.name };
+    if (destination && (destination.accepts?.(reference) ?? true)) {
+      set({ dropHandled: true });
+      report(destination.add([reference]));
+      return true;
+    }
+    return false;
   },
 }));
-export function useInputDestination(label: string, add: Destination['add'], disabled: boolean) {
+export function useInputDestination(
+  label: string,
+  add: Destination['add'],
+  disabled: boolean,
+  accepts?: Destination['accepts'],
+) {
   const scope = use(ToolInputScope);
   const id = useId();
   const latest = useRef(add);
+  const latestAccepts = useRef(accepts);
   useEffect(() => {
     latest.current = add;
-  }, [add]);
+    latestAccepts.current = accepts;
+  }, [add, accepts]);
   const base = scope?.base,
     tool = scope?.tool,
     active = scope?.active;
@@ -82,6 +122,7 @@ export function useInputDestination(label: string, add: Destination['add'], disa
       tool,
       label,
       add: (targets: ObjectRef[]) => latest.current(targets),
+      accepts: (target: ObjectRef) => latestAccepts.current?.(target) ?? true,
     };
     useInputDestinations.setState((state) => ({
       destinations: [...state.destinations, destination],
@@ -94,39 +135,40 @@ export function useInputDestination(label: string, add: Destination['add'], disa
   }, [id, base, tool, active, disabled, label]);
   return id;
 }
-export function InputDestinationChooser({ base, tool }: { base: string; tool: ToolId }) {
-  const { selection, destinations } = useInputDestinations();
-  const choices = destinations.filter((item) => item.base === base && item.tool === tool);
+/** Own cancellation and keyboard focus while the input panels display their choice masks. */
+export function InputDestinationSelection({ base, tool }: { base: string; tool: ToolId }) {
+  const { selection, destinations, dragged } = useInputDestinations();
   const current = selection?.base === base && selection.tool === tool;
+  const choices = destinations.filter((item) => current && item.base === base && item.tool === tool &&
+    selection.targets.every((target) => item.accepts?.(target) ?? true));
   useEffect(() => {
-    if (selection && (!current || !choices.length))
+    if (selection && (!current || !choices.length || dragged))
       useInputDestinations.setState({ selection: null });
-  }, [selection, current, choices.length]);
-  return (
-    <Dialog
-      open={Boolean(current && choices.length)}
-      onOpenChange={(open) => {
-        if (!open) useInputDestinations.setState({ selection: null });
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Add to input</DialogTitle>
-        </DialogHeader>
-        {choices.map((item) => (
-          <Button
-            key={item.id}
-            onClick={() => {
-              const live = useInputDestinations.getState();
-              if (live.selection && live.destinations.some((target) => target.id === item.id))
-                report(item.add(live.selection.targets));
-              useInputDestinations.setState({ selection: null });
-            }}
-          >
-            {item.label}
-          </Button>
-        ))}
-      </DialogContent>
-    </Dialog>
-  );
+  }, [selection, current, choices.length, dragged]);
+  useEffect(() => {
+    if (!current) return;
+    const trigger = document.activeElement;
+    const first = document.querySelector<HTMLButtonElement>('[data-input-choice]');
+    first?.focus();
+    const cancel = () => useInputDestinations.setState({ selection: null });
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    };
+    const outside = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest('[data-input-choice]')) cancel();
+    };
+    document.addEventListener('keydown', keydown, true);
+    document.addEventListener('pointerdown', outside, true);
+    return () => {
+      document.removeEventListener('keydown', keydown, true);
+      document.removeEventListener('pointerdown', outside, true);
+      if (trigger instanceof HTMLElement && trigger.isConnected &&
+        (document.activeElement === document.body || document.activeElement?.hasAttribute('data-input-choice')))
+        trigger.focus();
+    };
+  }, [current, selection]);
+  return null;
 }

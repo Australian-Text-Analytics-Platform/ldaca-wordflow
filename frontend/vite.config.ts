@@ -53,6 +53,7 @@ process.env.VITE_APP_BUILD_DATE ??= (() => {
 export default defineConfig(({ mode }) => {
   if (mode !== 'test') {
     execFileSync(process.execPath, [path.join(frontendRootDir, 'scripts/sync-language-assets.mjs')], { stdio: 'inherit' });
+    execFileSync(process.execPath, [path.join(frontendRootDir, 'scripts/sync-pdf-assets.mjs')], { stdio: 'inherit' });
   }
   return ({
   clearScreen: false,

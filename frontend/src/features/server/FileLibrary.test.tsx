@@ -17,6 +17,7 @@ beforeEach(() => {
   files = [{ name: 'corpus.csv', size: 2048, modified: null, is_directory: false }];
   request.mockImplementation((_base, path) =>
     Promise.resolve({
+      headers: new Headers(),
       json: async () =>
         path === '/api/server/files/{library}'
           ? files
@@ -145,6 +146,23 @@ it('returns confirmation focus to the row action after Cancel', async () => {
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(trigger).toHaveFocus());
 });
+it('ignores Data Block drags and only highlights file uploads', async () => {
+  mount(true);
+  await screen.findByText('corpus.csv');
+  const zone = screen.getByLabelText('Drop data files to upload');
+  const nodeTransfer = { types: ['application/x-wordflow-data-block'], files: [] };
+  expect(fireEvent.dragEnter(zone, { dataTransfer: nodeTransfer })).toBe(true);
+  expect(fireEvent.dragOver(zone, { dataTransfer: nodeTransfer })).toBe(true);
+  expect(zone).not.toHaveClass('bg-list-hover');
+  fireEvent.drop(zone, { dataTransfer: nodeTransfer });
+  expect(uploadFile).not.toHaveBeenCalled();
+  const fileTransfer = { types: ['Files'], files: [new File(['a'], 'first.csv')] };
+  expect(fireEvent.dragEnter(zone, { dataTransfer: fileTransfer })).toBe(false);
+  expect(zone).toHaveClass('bg-list-hover');
+  fireEvent.dragLeave(zone, { dataTransfer: fileTransfer });
+  expect(zone).not.toHaveClass('bg-list-hover');
+});
+
 it('consumes multiple library drops without importing or reaching workspace handlers', async () => {
   mount(true);
   await screen.findByText('corpus.csv');
@@ -152,7 +170,7 @@ it('consumes multiple library drops without importing or reaching workspace hand
   document.addEventListener('drop', workspaceDrop);
   try {
     fireEvent.drop(screen.getByLabelText('Drop data files to upload'), {
-      dataTransfer: { files: [new File(['a'], 'first.csv'), new File(['b'], 'second.jsonl')] },
+      dataTransfer: { types: ['Files'], files: [new File(['a'], 'first.csv'), new File(['b'], 'second.jsonl')] },
     });
     await waitFor(() => expect(uploadFile).toHaveBeenCalledTimes(2));
     expect(workspaceDrop).not.toHaveBeenCalled();
@@ -165,9 +183,9 @@ it('uploads .wfpj drops and rejects non-project inputs before upload', async () 
   mount(false, { library: 'projects' });
   await screen.findByText('corpus.csv');
   const zone = screen.getByLabelText('Drop project files to upload');
-  fireEvent.drop(zone, { dataTransfer: { files: [new File(['project'], 'Study.wfpj')] } });
+  fireEvent.drop(zone, { dataTransfer: { types: ['Files'], files: [new File(['project'], 'Study.wfpj')] } });
   await waitFor(() => expect(uploadFile).toHaveBeenCalledTimes(1));
-  fireEvent.drop(zone, { dataTransfer: { files: [new File(['csv'], 'wrong.csv')] } });
+  fireEvent.drop(zone, { dataTransfer: { types: ['Files'], files: [new File(['csv'], 'wrong.csv')] } });
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Choose Wordflow project files (.wfpj).',
   );
@@ -176,7 +194,7 @@ it('uploads .wfpj drops and rejects non-project inputs before upload', async () 
 it('does not upload while the server is unavailable', () => {
   mount(false, { ready: false });
   fireEvent.drop(screen.getByLabelText('Drop data files to upload'), {
-    dataTransfer: { files: [new File(['data'], 'corpus.csv')] },
+    dataTransfer: { types: ['Files'], files: [new File(['data'], 'corpus.csv')] },
   });
   expect(uploadFile).not.toHaveBeenCalled();
 });
@@ -187,7 +205,7 @@ it('leaves ordinary workspace drops to the existing window handler', async () =>
   document.addEventListener('drop', workspaceDrop);
   try {
     fireEvent.drop(screen.getByText('corpus.csv'), {
-      dataTransfer: { files: [new File(['data'], 'more.csv')] },
+      dataTransfer: { types: ['Files'], files: [new File(['data'], 'more.csv')] },
     });
     expect(workspaceDrop).toHaveBeenCalledTimes(1);
     expect(uploadFile).not.toHaveBeenCalled();

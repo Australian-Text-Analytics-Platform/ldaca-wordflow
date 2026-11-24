@@ -201,22 +201,26 @@ pub(super) fn read_codebook(conn: &Connection, input: &Codebook) -> Result<Vec<C
             ))
         })?
         .collect::<duckdb::Result<Vec<_>>>()?;
-    if rows.len() > 200 {
-        return Err(Error::invalid("A Codebook can contain at most 200 codes"));
-    }
     let mut used = BTreeSet::new();
-    rows.into_iter().map(|(code, description)| {
-        let code = code.unwrap_or_default();
-        let description = description.unwrap_or_default();
-        let trimmed = code.trim();
-        if trimmed.is_empty() || trimmed.chars().count() > 200 || description.chars().count() > 2000 {
-            return Err(Error::invalid("Codes must be nonblank and at most 200 characters; descriptions at most 2000 characters"));
-        }
-        if !used.insert(caseless::default_case_fold_str(trimmed)) {
-            return Err(Error::invalid(format!("Code {trimmed:?} is duplicated ignoring case")));
-        }
-        Ok(Code { code: trimmed.into(), description })
-    }).collect()
+    rows.into_iter()
+        .map(|(code, description)| {
+            let code = code.unwrap_or_default();
+            let description = description.unwrap_or_default();
+            let trimmed = code.trim();
+            if trimmed.is_empty() {
+                return Err(Error::invalid("Codes must be nonblank"));
+            }
+            if !used.insert(caseless::default_case_fold_str(trimmed)) {
+                return Err(Error::invalid(format!(
+                    "Code {trimmed:?} is duplicated ignoring case"
+                )));
+            }
+            Ok(Code {
+                code: trimmed.into(),
+                description,
+            })
+        })
+        .collect()
 }
 
 impl Database {
@@ -474,7 +478,7 @@ mod tests {
         );
     }
     #[test]
-    fn limits_and_case_insensitive_uniqueness_use_characters() {
+    fn codebooks_accept_long_unicode_text_and_more_than_two_hundred_codes() {
         let (p, _) = fixture();
         p.database
             .conn
@@ -488,7 +492,12 @@ mod tests {
             .conn
             .execute("UPDATE data.codes SET description=?", ["界".repeat(2001)])
             .unwrap();
-        assert!(read_codebook(&p.database.conn, &codebook()).is_err());
+        assert!(read_codebook(&p.database.conn, &codebook()).is_ok());
+        p.database.conn.execute_batch("DELETE FROM data.codes; INSERT INTO data.codes(code,description) SELECT i::VARCHAR,'description' FROM range(201) t(i)").unwrap();
+        assert_eq!(
+            read_codebook(&p.database.conn, &codebook()).unwrap().len(),
+            201
+        );
     }
 }
 

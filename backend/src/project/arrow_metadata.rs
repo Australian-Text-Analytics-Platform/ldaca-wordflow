@@ -108,6 +108,13 @@ impl Annotations {
     }
     pub(super) fn store(&self, conn: &Connection, relation: &Relation) -> Result<()> {
         for annotation in &self.0 {
+            source_files::annotate(
+                conn,
+                relation,
+                &annotation.path,
+                &annotation.extension,
+                annotation.payload.as_deref(),
+            )?;
             conn.execute("INSERT INTO wordflow.arrow_metadata(schema_name,relation_name,field_path,extension_name,extension_metadata) VALUES (?,?,?,?,?)",params![relation.schema,relation.name,field_path(&annotation.path)?,annotation.extension,annotation.payload])?;
         }
         Ok(())
@@ -187,6 +194,7 @@ pub(super) fn delete_relation(conn: &Connection, relation: &Relation) -> Result<
     Ok(())
 }
 pub(super) fn rename_relation(conn: &Connection, before: &Relation, after: &str) -> Result<()> {
+    source_files::rename(conn, before, after)?;
     conn.execute("UPDATE wordflow.arrow_metadata SET relation_name=? WHERE schema_name=? AND relation_name=?",params![after,before.schema,before.name])?;
     Ok(())
 }

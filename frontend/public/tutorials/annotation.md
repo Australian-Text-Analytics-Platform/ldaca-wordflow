@@ -7,20 +7,22 @@ Annotation assigns a single Codebook label to each document. **Manual** and **AI
 share the source and Codebook controls in each numbered tab. Labels belong to the
 source Table; a saved AI result is a report of its Run.
 
+Annotation setup keeps source, annotation output and Codebook mappings visible. Open its **Advanced** section to choose or create a correction column. AI Annotation has its own **Advanced** section for inference tuning and Examples; with Advanced off, Preview and Run use backend inference defaults and no examples. Reopen Advanced to recover your draft.
+
 <h2 id="help-annotation-setup">Set up the source and Codebook</h2>
 
 1. Add one Data Block and choose its document column.
 2. Choose an annotation destination, or create a string column. AI Preview does
    not require a destination. To write labels into a View, explicitly choose
    **Materialise in place** first.
-3. Select a Codebook and its code and description columns. **Create Codebook**
+3. Add or drop one Data Block into the **Codebook** input card, then choose its
+   code and description columns. Remove the card to use no Codebook. **Create Codebook**
    creates an empty Table; **Edit Codebook** opens staged editing. Views can be
    used as read-only Codebooks.
 4. Optionally choose a separate correction column to retain reviewed decisions.
 
-Codebook codes are trimmed, nonblank and unique ignoring case. A Codebook may
-contain up to 200 codes; codes have a 200-character limit and descriptions a
-2,000-character limit. Editing a Codebook preserves its unrelated columns.
+Codebook codes are trimmed, nonblank and unique ignoring case. There is no
+application cap on the number of codes or code/description lengths. Editing a Codebook preserves its unrelated columns.
 Existing invalid source labels remain visible until deliberately changed.
 
 <h2 id="help-annotation-manual">Manual workflow</h2>
@@ -77,7 +79,7 @@ model. Its availability message explains unmet requirements. It supports guided
 structured labels; it does not fall back to a cloud provider.
 
 Enter an instruction, or press Tab in the empty instruction field to accept the
-suggested prompt. **Advanced settings and examples** contains provider-aware
+suggested prompt. **Advanced** contains provider-aware
 inference controls and execution limits. Empty temperature and **Provider
 default** thinking leave those choices to the provider. Available controls use
 the selected provider's effort, thinking level or token budget directly. Unknown
@@ -85,7 +87,9 @@ models use provider defaults. A historical shared reasoning setting requires an
 explicit new choice before running again. Unsupported explicit
 settings fail visibly instead of being silently ignored.
 
-An optional example source supplies text and reviewed labels. Choose Random,
+The optional **Examples** input card accepts one Data Block by adding or dropping
+it. Choose its text and reviewed-label columns inside the card; removing the card
+returns to zero-shot annotation. Choose Random,
 First N or Last N; defaults are up to ten examples per code and seed zero.
 Examples outside the current Codebook are excluded and counted. With no valid
 examples, inference proceeds without examples. **Use as Example** selects the
@@ -94,7 +98,8 @@ and use as examples** first.
 
 Default execution uses batches of 20 distinct eligible texts and two retries.
 Custom connections default to two concurrent requests; other remote connections
-default to ten. Choose 1–32; each connection remembers its own setting. Apple uses
+default to ten. Choose 1–32; each connection remembers its own setting. New API keys
+can stay in **This window** or be saved privately with **Save for this user**. Apple uses
 one request at a time. Only document text, your instruction, the Codebook and
 selected examples are sent to the selected provider. Unrelated metadata is not
 sent. Cloud providers may charge for inference.

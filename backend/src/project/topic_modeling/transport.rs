@@ -1,6 +1,6 @@
 //! JSON contracts at the application boundary; the fitting library stays transport-independent.
-use ldaca_rs::topic_modeling::{self as engine, projection, segmentation};
 use serde::{Deserialize, Serialize};
+use wordflow_rs::topic_modeling::{self as engine, projection, segmentation};
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]

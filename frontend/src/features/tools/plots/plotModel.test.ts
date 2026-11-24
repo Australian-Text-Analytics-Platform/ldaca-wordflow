@@ -20,6 +20,34 @@ const selection: PlotSelection = {
   transitions: [],
 };
 describe('Plots semantic projections', () => {
+  it('scales Trends counts against captured reference totals and leaves missing denominators blank', () => {
+    const request: TrendsRequest = {
+      source: { name: 'matches' },
+      axis: 'year',
+      groups: [],
+      measure: 'count',
+      value: null,
+      timezone: 'UTC',
+      interval: { type: 'numeric', width: '1' },
+    };
+    const rows = [
+      { axis_value: '1', interval_key: '1', group_key: '[]', value: 2, reference_words: 100_000 },
+      { axis_value: '2', interval_key: '2', group_key: '[]', value: 0, reference_words: 10 },
+      { axis_value: '3', interval_key: '3', group_key: '[]', value: 2, reference_words: null },
+    ];
+    const model = buildPlot(
+      'trends',
+      request,
+      rows,
+      { ...display, normalize: false, trendScale: 'per_million_words' },
+      selection,
+    );
+    const series = model.option.series as Array<{
+      data?: Array<{ value: [number, number | null] }>;
+    }>;
+    expect(series[0]?.data?.map((item) => item.value[1])).toEqual([20, 0, null]);
+    expect(model.points[0]?.summary).toContain('Per million words');
+  });
   it('keeps hidden groups in the percentage denominator', () => {
     const request: CompareRequest = {
       source: { schema: 'data', name: 'x' },
@@ -100,6 +128,47 @@ describe('Plots semantic projections', () => {
     expect(matchesAnalysisRequest('trends', restored.request, status)).toBe(false);
   });
 });
+
+it.each(['line', 'area'] as const)(
+  'fills selected %s markers while retaining native size and hover',
+  (style) => {
+    const model = buildPlot(
+      'trends',
+      {
+        ...decodeAnalysisRequest('trends', undefined).request,
+        axis: 'x',
+        interval: { type: 'numeric', width: '1', origin: null },
+      },
+      [0, 1, 2].map((x) => ({
+        interval_key: String(x),
+        axis_value: String(x),
+        group_key: '[]',
+        value: x + 1,
+        row_count: 1,
+      })),
+      { ...display, style, normalize: false },
+      { ...selection, intervals: ['1'] },
+    );
+    const series = (
+      model.option.series as {
+        symbol?: string;
+        symbolSize?: unknown;
+        emphasis?: unknown;
+        itemStyle: { color: string };
+        markArea: { data: unknown[] };
+        data: { itemStyle?: unknown; symbol?: string; selected: boolean }[];
+      }[]
+    )[0]!;
+    expect(series.symbol).toBeUndefined();
+    expect(series.symbolSize).toBeUndefined();
+    expect(series.emphasis).toBeUndefined();
+    expect(series.itemStyle.color).toBeTruthy();
+    expect(series.data.every((point) => point.itemStyle === undefined)).toBe(true);
+    expect(series.data.map((point) => point.symbol)).toEqual([undefined, 'circle', undefined]);
+    expect(series.markArea.data).toHaveLength(1);
+    expect(series.data.map((point) => point.selected)).toEqual([false, true, false]);
+  },
+);
 
 it('preserves adjacent unsafe integer coordinates and exact tooltip values', () => {
   const request = { ...decodeAnalysisRequest('scatter', undefined).request, x: 'x', y: 'y' };

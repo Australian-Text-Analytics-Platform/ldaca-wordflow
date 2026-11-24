@@ -121,8 +121,16 @@ pub(crate) fn router() -> utoipa_axum::router::OpenApiRouter<ProjectRuntime> {
         .routes(utoipa_axum::routes!(dismiss_task))
         .routes(utoipa_axum::routes!(crate::samples::catalogue))
         .routes(utoipa_axum::routes!(crate::samples::import))
+        .routes(utoipa_axum::routes!(crate::samples::prepare))
+        .routes(utoipa_axum::routes!(crate::samples::discard))
+        .routes(utoipa_axum::routes!(crate::samples::readme))
+        .routes(utoipa_axum::routes!(
+            crate::ldaca::credential,
+            crate::ldaca::save_credential
+        ))
         .routes(utoipa_axum::routes!(crate::ldaca::search))
         .routes(utoipa_axum::routes!(crate::ldaca::browse))
+        .routes(utoipa_axum::routes!(crate::ldaca::size))
         .routes(utoipa_axum::routes!(crate::ldaca::import))
         .routes(utoipa_axum::routes!(create))
         .routes(utoipa_axum::routes!(open))
@@ -157,17 +165,15 @@ pub(crate) fn router() -> utoipa_axum::router::OpenApiRouter<ProjectRuntime> {
         .routes(utoipa_axum::routes!(create_views))
         .routes(utoipa_axum::routes!(read_stopwords))
         .routes(utoipa_axum::routes!(prepare_stopwords))
-        .merge(
-            utoipa_axum::router::OpenApiRouter::new()
-                .routes(utoipa_axum::routes!(save_stopwords))
-                .layer(DefaultBodyLimit::disable()),
-        )
+        .routes(utoipa_axum::routes!(save_stopwords))
         .routes(utoipa_axum::routes!(sql))
         .routes(utoipa_axum::routes!(parse_expression))
         .routes(utoipa_axum::routes!(import_tables))
         .routes(utoipa_axum::routes!(inspect_file_import))
         .routes(utoipa_axum::routes!(import_files))
         .routes(utoipa_axum::routes!(file_metadata))
+        .routes(utoipa_axum::routes!(source_file_info))
+        .routes(utoipa_axum::routes!(source_file_content))
         .routes(utoipa_axum::routes!(graph))
         .routes(utoipa_axum::routes!(node_schema_registered))
         .routes(utoipa_axum::routes!(node_page_registered))
@@ -183,6 +189,7 @@ pub(crate) fn router() -> utoipa_axum::router::OpenApiRouter<ProjectRuntime> {
         .routes(utoipa_axum::routes!(cell_edit_page))
         .routes(utoipa_axum::routes!(save_cell_edit))
         .routes(utoipa_axum::routes!(cancel_cell_edit))
+        .layer(DefaultBodyLimit::disable())
 }
 #[utoipa::path(
     get, path = "/api/project/tasks", operation_id = "api_tasks",
@@ -782,6 +789,26 @@ async fn export_project(
             })?;
     task_response(task).await
 }
+#[utoipa::path(get,path="/api/project/sources/{source_id}",operation_id="source_file_info",tag="api",params(("source_id"=String,Path)),responses((status=200,body=crate::project::source_files::SourceFileInfo),(status=404,body=crate::ErrorEnvelope)))]
+async fn source_file_info(
+    State(project): State<ProjectRuntime>,
+    Path(source_id): Path<String>,
+) -> Result<Json<crate::project::source_files::SourceFileInfo>> {
+    Ok(Json(project.source_file_info(source_id).await?))
+}
+#[utoipa::path(get,path="/api/project/sources/{source_id}/content",operation_id="source_file_content",tag="api",params(("source_id"=String,Path)),responses((status=200,body=crate::openapi::Binary,content_type="application/pdf"),(status=404,body=crate::ErrorEnvelope)))]
+async fn source_file_content(
+    State(project): State<ProjectRuntime>,
+    Path(source_id): Path<String>,
+) -> Result<axum::response::Response> {
+    let file = project.source_file_content(source_id).await?;
+    let mut response = file_response(file, "application/pdf")?;
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("private, no-store"),
+    );
+    Ok(response)
+}
 #[utoipa::path(
     post, path = "/api/project/nodes/{table_name}/export", operation_id = "api_export_node",
     tag = "api",
@@ -961,7 +988,10 @@ async fn import_tables(
                     .collect(),
             )
             .await?;
-        Ok(Json(TableNames { table_names: names }))
+        Ok(Json(TableNames {
+            table_names: names,
+            report: Some(context.import_report_snapshot()),
+        }))
     })?;
     task_response(task).await
 }
@@ -1042,6 +1072,8 @@ pub(crate) struct TableName {
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct TableNames {
     pub table_names: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report: Option<crate::ImportReport>,
 }
 #[derive(Serialize, utoipa::ToSchema)]
 pub(crate) struct EmptyResponse {}

@@ -2,6 +2,7 @@ import type { components } from '@/api/generated/native';
 
 export type Account = components['schemas']['Account'];
 let account: Account | null = null;
+const windowKeys = new Map<string, string>();
 const logoutSignal = 'wordflow-account-logout:v1';
 globalThis.window?.addEventListener('storage', (event) => {
   if (event.key !== logoutSignal || !event.newValue || !account?.browser_credentials) return;
@@ -13,11 +14,13 @@ globalThis.window?.addEventListener('storage', (event) => {
   }
   if (id === account.id) {
     account = null;
+    windowKeys.clear();
     window.dispatchEvent(new Event('wordflow-account-expired'));
   }
 });
 export function setAccount(next: Account | null) {
   const previous = account;
+  if (previous?.id !== next?.id) windowKeys.clear();
   account = next;
   if (!next && previous?.browser_credentials) {
     try {
@@ -66,7 +69,14 @@ function storedKeys(): Record<string, string> {
   return Object.fromEntries(entries) as Record<string, string>;
 }
 export function providerKey(id: string): string | undefined {
-  return browserCredentials() ? storedKeys()[id] : undefined;
+  return windowKeys.get(id) ?? (browserCredentials() ? storedKeys()[id] : undefined);
+}
+export function setWindowProviderKey(id: string, key: string | null) {
+  if (key === null) windowKeys.delete(id);
+  else windowKeys.set(id, key);
+}
+export function hasWindowProviderKey(id: string) {
+  return windowKeys.has(id);
 }
 export function storeProviderKey(id: string, key: string | null) {
   const connections = storedKeys();
@@ -80,8 +90,7 @@ export function transportHeaders(
   provider?: string,
 ): Record<string, string> {
   const headers: Record<string, string> = {};
-  if (!account?.browser_credentials) return headers;
-  if (!['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) {
+  if (account?.browser_credentials && !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())) {
     const csrf = document.cookie
       .split(';')
       .map((item) => item.trim())

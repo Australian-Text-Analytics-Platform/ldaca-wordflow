@@ -452,7 +452,6 @@ export function DataEditorPanel({
                 <Input
                   type="number"
                   min={2}
-                  max={50}
                   value={draft.parts}
                   onChange={(event) => update({ parts: Number(event.target.value) })}
                 />

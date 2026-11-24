@@ -151,16 +151,15 @@ export function joinSelect(
         return `${kind === 'right' ? `b.${identifier(column)}` : `coalesce(a.${identifier(column)}, b.${identifier(column)})`} AS ${identifier(column)}`;
       return `a.${identifier(column)}`;
     });
-    if (kind !== 'semi' && kind !== 'anti')
-      for (const column of rightColumns) {
-        if (merged && column === rightKey) continue;
-        const stem = reserved.has(fold(column)) ? `${column}_${right}` : column;
-        let name = stem;
-        let suffix = 2;
-        while (reserved.has(fold(name))) name = `${stem}_${String(suffix++)}`;
-        reserved.add(fold(name));
-        selections.push(`b.${identifier(column)} AS ${identifier(name)}`);
-      }
+    for (const column of rightColumns) {
+      if (merged && column === rightKey) continue;
+      const stem = reserved.has(fold(column)) ? `${column}_${right}` : column;
+      let name = stem;
+      let suffix = 2;
+      while (reserved.has(fold(name))) name = `${stem}_${String(suffix++)}`;
+      reserved.add(fold(name));
+      selections.push(`b.${identifier(column)} AS ${identifier(name)}`);
+    }
     projection = selections.join(', ');
   }
   const prefix = `SELECT ${projection} FROM ${table(left)} AS a ${kind.toUpperCase()} JOIN ${table(right)} AS b`;

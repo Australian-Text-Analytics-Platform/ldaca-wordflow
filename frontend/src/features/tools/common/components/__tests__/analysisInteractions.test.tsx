@@ -67,3 +67,12 @@ it('row inspection respects selected text and embedded actions', () => {
   fireEvent.click(screen.getByText('Context'));
   expect(inspect).toHaveBeenCalledOnce();
 });
+
+it('allows an unbounded numeric choice when no tool maximum is supplied', () => {
+  const commit = vi.fn();
+  render(<AnalysisNumberInput value={5} min={0} onCommit={commit} aria-label="Context" />);
+  const field = screen.getByRole('spinbutton');
+  fireEvent.change(field, { target: { value: '5000' } });
+  fireEvent.blur(field);
+  expect(commit).toHaveBeenCalledWith(5000);
+});

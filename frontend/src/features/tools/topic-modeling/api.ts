@@ -8,7 +8,24 @@ import {
   documentMatchPage,
 } from '@/features/tools/common/analysisApi';
 
-export type TopicRequest = components['schemas']['TopicRequest'];
+type WireTopicRequest = components['schemas']['TopicRequest'];
+export type TopicRequest = WireTopicRequest & { max_segment_tokens: number; seed: number };
+
+export function topicSegmentLimit(model: string) {
+  return model === 'sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2' ? 128 : 256;
+}
+
+function wireTopicRequest(input: TopicRequest): WireTopicRequest {
+  const { max_segment_tokens, seed, maximum_topic_size, ...visible } = input;
+  return {
+    ...visible,
+    ...(max_segment_tokens === topicSegmentLimit(input.embedding_model)
+      ? {}
+      : { max_segment_tokens }),
+    ...(seed === 0 ? {} : { seed }),
+    ...(maximum_topic_size == null ? {} : { maximum_topic_size }),
+  };
+}
 export type TopicAdjustmentSettings = components['schemas']['TopicAdjustmentSettings'];
 
 export type TopicSampling = components['schemas']['Sampling'];
@@ -97,7 +114,7 @@ export async function runTopicModel(
     await (
       await request(base, '/api/project/tabs/{id}/topic-modeling', 'post', {
         path: { id },
-        body: input,
+        body: wireTopicRequest(input),
       })
     ).json(),
     'topic-modeling',
@@ -174,13 +191,13 @@ export async function deleteTopicPreview(base: string, tab: string, id: string) 
 export async function streamTopicPreview(
   base: string,
   tab: string,
-  input: components['schemas']['TopicPreviewRequest'],
+  input: Omit<components['schemas']['TopicPreviewRequest'], 'request'> & { request: TopicRequest },
   signal: AbortSignal,
   onUpdate: (update: TopicPreviewUpdate) => void,
 ) {
   const response = await request(base, '/api/project/tabs/{id}/topic-modeling/preview', 'post', {
     path: { id: tab },
-    body: input,
+    body: { ...input, request: wireTopicRequest(input.request) },
     signal,
   });
   const reader = response.body?.getReader();

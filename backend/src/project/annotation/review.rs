@@ -186,7 +186,7 @@ impl Database {
     }
 }
 fn page_offset(page: u64, size: u64) -> Result<u64> {
-    if page == 0 || ![10, 20, 50, 100].contains(&size) {
+    if page == 0 || size == 0 {
         return Err(Error::invalid("Choose a valid review page and page size"));
     }
     (page - 1)

@@ -770,6 +770,24 @@ fn copy_selected_tables(
 fn copy_selected_metadata(conn: &Connection, plan: &Plan, destination: &str) -> Result<()> {
     let source = query::quote(&plan.database);
     let target = query::quote(destination);
+    let has_sources: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM duckdb_tables() WHERE database_name=? AND schema_name='wordflow' AND table_name='source_files')",[&plan.database],|r|r.get(0))?;
+    let mut owns_sources = false;
+    if has_sources {
+        for item in &plan.items {
+            owns_sources = conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM {source}.wordflow.source_references WHERE schema_name=? AND relation_name=?)"),params![item.entry.relation.schema,item.entry.relation.name],|r|r.get::<_,bool>(0))?;
+            if owns_sources {
+                break;
+            }
+        }
+    }
+    if owns_sources {
+        super::source_files::ensure_format(conn)?;
+        for item in &plan.items {
+            let relation = &item.entry.relation;
+            conn.execute(&format!("INSERT INTO {target}.wordflow.source_references SELECT * FROM {source}.wordflow.source_references WHERE schema_name=? AND relation_name=? ON CONFLICT DO NOTHING"),params![relation.schema,relation.name])?;
+        }
+        conn.execute_batch(&format!("INSERT INTO {target}.wordflow.source_files SELECT f.* FROM {source}.wordflow.source_files f WHERE f.id IN (SELECT source_id FROM {target}.wordflow.source_references)"))?;
+    }
     for item in &plan.items {
         let relation = &item.entry.relation;
         conn.execute(&format!("INSERT INTO {target}.wordflow.arrow_metadata(schema_name,relation_name,field_path,extension_name,extension_metadata) SELECT schema_name,relation_name,field_path,extension_name,extension_metadata FROM {source}.wordflow.arrow_metadata WHERE schema_name=? AND relation_name=?"),params![relation.schema,relation.name])?;

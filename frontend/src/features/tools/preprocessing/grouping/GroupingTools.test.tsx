@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { Field, Utf8 } from 'apache-arrow';
 import { beforeEach, expect, it, vi } from 'vite-plus/test';
 import { GroupTool } from './GroupingTools';
+import { groupCountSql } from './sql';
 const api = vi.hoisted(() => ({ querySql: vi.fn(), createViews: vi.fn() }));
 vi.mock('@/features/project/api', async (original) => ({ ...(await original()), ...api }));
 vi.mock('../hooks/usePreprocessingPreview', () => ({
@@ -48,12 +49,15 @@ it('initially selects every group and creates the selected live Views atomically
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(await screen.findByRole('status')).toHaveTextContent('Created source · A');
 });
-it('requires narrowing when there are more than 50 groups', async () => {
+it('allows more than 50 groups', async () => {
   api.querySql.mockResolvedValue(
     Array.from({ length: 51 }, (_, n) => ({ value: String(n), rows: '1' })),
   );
   mount();
-  expect(await screen.findByRole('status')).toHaveTextContent('More than 50 groups');
-  expect(screen.getByRole('button', { name: 'Add 51 to Project' })).toBeDisabled();
+  expect(await screen.findByRole('button', { name: 'Add 51 to Project' })).toBeEnabled();
   expect(api.createViews).not.toHaveBeenCalled();
+});
+
+it('counts all groups without a hidden SQL cutoff', () => {
+  expect(groupCountSql('source', 'value')).not.toMatch(/LIMIT/i);
 });

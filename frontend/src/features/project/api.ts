@@ -80,7 +80,6 @@ export async function runSqlScript(
     body: {
       script,
       mode,
-      max_rows: 50_000,
       task_label: taskLabel,
     },
   });

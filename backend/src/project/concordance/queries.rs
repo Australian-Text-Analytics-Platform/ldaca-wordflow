@@ -116,8 +116,8 @@ fn corpus_annotations(
     }
 }
 fn bin_expression(source: &ConcordanceCorpus, count: u32) -> Result<String> {
-    if !(1..=1000).contains(&count) {
-        return Err(Error::invalid("Bin count must be between 1 and 1000"));
+    if count == 0 {
+        return Err(Error::invalid("Bin count must be positive"));
     }
     Ok(format!(
         "least({last},floor(start_idx::DOUBLE * {count} / greatest(length(CAST(source.{column} AS VARCHAR)),1)))::INTEGER",
@@ -147,9 +147,6 @@ fn filtered(
             query::quote(&source.input.column)
         ));
         parameters.push(SqlValue::Text(text.clone()));
-    }
-    if filter.excluded_terms.len() > 100_000 {
-        return Err(Error::invalid("Too many excluded terms"));
     }
     let term = if filter.uncased {
         "lower(matched_text)"

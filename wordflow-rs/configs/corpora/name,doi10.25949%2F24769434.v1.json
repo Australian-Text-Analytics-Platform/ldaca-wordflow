@@ -1,0 +1,12 @@
+{
+    "allow_missing_csv_fields": true,
+    "tables": {
+        "RepositoryObject": {
+            "expand_props": [
+                "ldac:linguisticGenre",
+                "ldac:communicationMode",
+                "ldac:speaker"
+            ]
+        }
+    }
+}

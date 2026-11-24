@@ -21,4 +21,4 @@ archive/backend/.coveragerc -whitespace
 archive/backend/src/ldaca_wordflow/resources/ldaca_tabular_configs/corpora/name,hdl10.26180~23961609.json -whitespace
 
 # Preserve upstream vendored UDPipe source byte-for-byte.
-ldaca-rs/vendor/udpipe/udpipe.cpp -whitespace
+wordflow-rs/vendor/udpipe/udpipe.cpp -whitespace

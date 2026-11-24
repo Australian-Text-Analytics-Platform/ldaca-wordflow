@@ -238,8 +238,8 @@ export function compileEditor(
     if (draft.clean === 'xml')
       invalidXml = `${source} IS NOT NULL AND NOT wordflow_xml_valid(${text})`;
   } else {
-    if (!Number.isInteger(draft.parts) || draft.parts < 2 || draft.parts > 50)
-      throw new Error('Choose between 2 and 50 columns.');
+    if (!Number.isInteger(draft.parts) || draft.parts < 2)
+      throw new Error('Choose at least 2 columns.');
     const delimiters = [
       ...new Set([...draft.delimiters, ...(draft.newlines ? ['\r\n', '\n', '\r'] : [])]),
     ];

@@ -8,7 +8,7 @@ Sample, Deduplicate, Stack, Build and SQL. The former Builder Find form is remov
 forms to small SQL builders in `sql.ts`. `projectPreprocessing.ts` owns preview,
 schema inspection, result registration and execution. No generated FastAPI request
 model, authentication state, project UUID or Polars expression crosses this path.
-The shared input picker receives explicit presentation props. Join owns separate left and right roles, including independent columns for self-joins. Graph/sidebar additions use the active tool's registered input destinations. One area receives an addition immediately; multiple areas open a labelled chooser. Duplicate and capacity checks stay with the picker. No pending stack or pointer carrier remains. Rename/deletion reconciles selected inputs.
+The shared input picker receives explicit presentation props. Join owns separate left and right roles, including independent columns for self-joins. Once both schemas load, untouched inputs select the first shared name in left-column order. Manual-choice intent stays with each join input, survives schema refreshes and remounts, and resets when that input is removed or replaced. This default uses schema names and never scans row values. Graph/sidebar additions use the active tool's registered input destinations. One area receives an addition immediately; multiple areas show clickable masks over valid destinations. The same masks guide Data Block drags and read “Add data block here”. Choosing a mask validates the live destination again; Escape, outside clicks and tool/project changes cancel the pending choice. Duplicate and capacity checks stay with the picker. No pending stack or pointer carrier remains. Rename/deletion reconciles selected inputs.
 
 ## State and preview ownership
 
@@ -65,7 +65,7 @@ boundaries relax only at unspaced-script edges through the shared native Concord
 matcher. Regex is explicit and retains capture replacement. Combine uses a small
 brace scanner, exact column references and an explicit missing-input policy; nonempty
 constant templates still select from the source, including zero source rows. Split
-uses longest-first literal delimiters, optional newlines, either direction, 2–50
+uses longest-first literal delimiters, optional newlines, either direction, at least two
 outputs, preserved empty parts and remainder, and NULL padding. Count preserves NULL
 and distinguishes words, Unicode characters, non-whitespace characters and matches.
 XML uses a native parser for entities and CDATA, retaining malformed values and reporting
@@ -103,7 +103,7 @@ first-occurrence rows and all duplicate-group members with a unique kept-flag co
 Incoming row order determines the first occurrence.
 
 Group and Deduplicate submit every output to `POST /api/project/views/batch` once.
-The native View owner validates 1–50 outputs, creates and registers them with metadata
+The native View owner validates a nonempty output set, creates and registers them with metadata
 in one transaction, and emits one committed change. A failure leaves no output behind.
 Validation remains schema-only and lazy; later source changes flow through saved Views.
 Join offers six matching joins, Left first; Cross remains available in SQL. Right-column
@@ -219,10 +219,10 @@ explicit failures use the single expandable Sonner owner. Table editing still pr
 writes, including console source persistence; source schemas and visual previews
 remain readable.
 
-The backend returns at most 50,000 rows and a truncation flag. Default execution
-drains the complete script before committing. Live preview applies a DuckDB LIMIT
-of 50,001 for truncation detection; it may not encounter errors in unvisited rows.
-Sorting and aggregates can still process the full input. Each cell retains that Arrow table and its executed SQL
+The console requests complete results without an automatic row cap. Explicit
+API callers may supply an optional positive result limit; Live preview then uses
+one extra row for truncation detection. Default execution drains the complete
+script before committing. Sorting and aggregates can process the full input. Each cell retains that Arrow table and its executed SQL
 snapshot in memory. Only the displayed page is normalized for the shared preview
 table and pagination control. Paging never executes SQL. Duplicate Arrow field
 names receive unique presentation keys while their original fields and values

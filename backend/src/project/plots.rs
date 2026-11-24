@@ -56,6 +56,14 @@ impl Database {
             arrow_metadata::Annotations::load(&self.conn, &object.relation)?.prefixed("source");
         let temporary = temporary_name();
         self.conn.execute_batch(&format!("CREATE TEMP TABLE {temporary} AS SELECT row_number() OVER ()::UBIGINT AS row_id,s AS source FROM {} s",object.relation.sql()))?;
+        let reference = if let PlotRequest::Trends(trends) = &request
+            && let Some(reference) = &trends.reference
+        {
+            progress("Capturing reference totals");
+            Some(self.capture_trends_reference(trends, reference, &columns)?)
+        } else {
+            None
+        };
         progress("Calculating plot summary");
         let rows_sql = row_projection(&self.conn, &request, &columns, &temporary, false)?;
         let (count,usable,omitted,nonnegative): (u64,u64,u64,bool) = self.conn.query_row(&format!("SELECT count(*),count(*) FILTER(WHERE usable),count(*) FILTER(WHERE usable AND measurement IS NULL),coalesce(min(measurement)>=0,true) FROM ({rows_sql})"),[],|r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
@@ -110,9 +118,24 @@ impl Database {
                 ))?;
                 register_table(conn, id, artifact, "rows")?;
                 metadata.store(conn, &relation)?;
+                let reference = reference
+                    .map(|(temporary, shared_groups)| -> Result<_> {
+                        let rows = Uuid::new_v4();
+                        conn.execute_batch(&format!(
+                            "CREATE TABLE wordflow.{} AS SELECT * FROM {temporary}",
+                            artifact_table(rows)
+                        ))?;
+                        register_table(conn, id, rows, "reference")?;
+                        Ok(PlotReferenceSnapshot {
+                            rows,
+                            shared_groups,
+                        })
+                    })
+                    .transpose()?;
                 Ok(serde_json::to_value(PlotResultV1 {
                     field_bindings: Default::default(),
                     rows: artifact,
+                    reference,
                     source: ObjectTarget {
                         schema: Some(object.relation.schema),
                         name: object.relation.name,
@@ -127,6 +150,73 @@ impl Database {
             },
         )
     }
+    fn capture_trends_reference(
+        &self,
+        trends: &TrendsRequest,
+        reference: &TrendsReference,
+        columns: &[(String, String)],
+    ) -> Result<(String, Vec<usize>)> {
+        if trends.measure != Measure::Count {
+            return Err(Error::invalid("Trends reference rates require Count rows"));
+        }
+        let relation = reference.source.resolve(&self.conn)?.relation;
+        let fields = mutations::columns(&self.conn, &relation)?;
+        if column_type(&fields, &trends.axis)? != column_type(columns, &trends.axis)? {
+            return Err(Error::invalid(
+                "Choose a reference with the same axis column type",
+            ));
+        }
+        let shared_groups = trends
+            .groups
+            .iter()
+            .enumerate()
+            .filter_map(|(index, name)| {
+                let actual = column_type(&fields, name).ok()?;
+                (Some(actual) == column_type(columns, name).ok()).then_some(index)
+            })
+            .collect::<Vec<_>>();
+        let mut names = vec![trends.axis.as_str()];
+        names.extend(
+            shared_groups
+                .iter()
+                .map(|&i| trends.groups[i].as_str())
+                .filter(|&name| name != trends.axis),
+        );
+        let names = names
+            .into_iter()
+            .map(query::quote)
+            .map(|name| format!("{name}:=source.{name}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let temporary = temporary_name();
+        let words = match &reference.words {
+            Some(words) => {
+                if column_type(&fields, &words.column)? != "VARCHAR" {
+                    return Err(Error::invalid(
+                        "Choose a text column in the reference Data Block",
+                    ));
+                }
+                let tokenizer = match &self.model_assets {
+                    Some(assets) => wordflow_rs::text::Tokenizer::load_in(&words.tokenizer, assets),
+                    None => wordflow_rs::text::Tokenizer::load(&words.tokenizer),
+                }
+                .map_err(|error| Error::invalid(error.to_string()))?;
+                let function = format!("wordflow_reference_tokens_{}", Uuid::new_v4().simple());
+                self.conn
+                    .register_scalar_function_with_state::<text_functions::TokenCount>(
+                        &function,
+                        &(Some(tokenizer), self.cancellation.clone()),
+                    )?;
+                format!("{function}(source.{})", query::quote(&words.column))
+            }
+            None => "NULL::BIGINT".into(),
+        };
+        self.conn.execute_batch(&format!(
+            "CREATE TEMP TABLE {temporary} AS SELECT struct_pack({names}) AS source,{words} AS reference_words FROM {} source",
+            relation.sql()
+        ))?;
+        Ok((temporary, shared_groups))
+    }
     pub(super) fn plot_page(
         &mut self,
         id: Uuid,
@@ -135,61 +225,33 @@ impl Database {
     ) -> Result<tempfile::NamedTempFile> {
         self.conn.execute_batch("BEGIN TRANSACTION READ ONLY")?;
         let (input, result, relation) = saved(&self.conn, id, mode)?;
+        let reference = result
+            .reference
+            .as_ref()
+            .map(|reference| artifact_relation(&self.conn, id, reference.rows))
+            .transpose()?;
+        let reference_table = reference.as_ref().map(Relation::sql);
         let sql = chart_projection(
             &self.conn,
             &input,
             &result.columns,
             &relation.sql(),
             &request,
+            reference_table
+                .as_deref()
+                .zip(result.reference.as_ref())
+                .map(|(table, snapshot)| ReferenceProjection {
+                    table,
+                    shared_groups: &snapshot.shared_groups,
+                }),
         )?;
-        // Measured SVG budgets, shared by the five plot analyses. Probe one extra
-        // row and reject the projection rather than returning a truncated chart.
-        let limit = if mode == PlotMode::Sankey {
-            5_000
-        } else {
-            100_000
-        };
-        let bounded = format!("SELECT * FROM ({sql}) LIMIT {}", limit + 1);
         let file = arrow_page(
             &self.conn,
-            &bounded,
+            &sql,
             &[],
             &arrow_metadata::Annotations::default(),
             &self.cancellation,
         )?;
-        let reader = arrow_ipc::reader::StreamReader::try_new(file.reopen()?, None)
-            .map_err(|e| Error::new("arrow_error", e.to_string()))?;
-        let mut count = 0;
-        let mut groups = std::collections::HashSet::new();
-        for batch in reader {
-            let batch = batch.map_err(|e| Error::new("arrow_error", e.to_string()))?;
-            count += batch.num_rows();
-            if count > limit {
-                return Err(Error::new(
-                    "display_capacity_exceeded",
-                    format!(
-                        "This projection contains more than {limit} plotted values (the display budget). Saved rows are complete. Use coarser intervals, fewer groups, or refine the input in Preprocessing before Run."
-                    ),
-                ));
-            }
-            if let Some(column) = batch.column_by_name("group_key") {
-                let values = column
-                    .as_any()
-                    .downcast_ref::<duckdb::arrow::array::StringArray>()
-                    .ok_or_else(|| {
-                        Error::new("arrow_error", "Generated group keys must be VARCHAR")
-                    })?;
-                for value in values.iter().flatten() {
-                    groups.insert(value.to_owned());
-                    if groups.len() > 1000 {
-                        return Err(Error::new(
-                            "display_capacity_exceeded",
-                            "This projection contains more than 1000 groups (the display budget). Saved rows are complete. Increase minimum rows per group, merge case variants, or choose fewer grouping columns.",
-                        ));
-                    }
-                }
-            }
-        }
         self.conn.execute_batch("COMMIT")?;
         Ok(file)
     }

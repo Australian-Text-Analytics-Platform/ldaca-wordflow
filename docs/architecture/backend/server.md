@@ -51,9 +51,8 @@ work. Closed/missing sessions still receive registry/preference invalidations.
 Host Settings are available before project selection. Root `/api/ai` connection
 management and the compatible `/project/{id}/api/ai` routes share one configuration
 owner. Read-only storage locations are host interfaces, independent of open
-projects. Workers retain account-owned AI credential metadata while browser AI
-credentials accompany only the applicable operation. LDaCA tokens remain inline
-and in window memory.
+projects. Workers resolve saved credentials from the authenticated account’s config
+directory. Window credentials accompany only the applicable operation.
 The [storage reference](../../reference/application-storage.md) owns the exact
 credential and preference contracts.
 
@@ -80,6 +79,22 @@ its ancestors while unrelated paths remain usable. Completion, failure and
 request cleanup release protection. Accepted blocking publication and file mutations
 retain their gates through worker completion even when the HTTP receiver drops.
 Publication retains no-overwrite hard links.
+
+The shared Data Loader uploads browser selections and then imports acknowledged
+files directly. Its optional `reject_conflicts=true` upload query returns HTTP 409
+with `file_exists` instead of choosing a suffixed filename. Folder creation also
+returns `file_exists` on collision. The frontend prompts for another name or skips
+the affected selection; folder roots are never implicitly merged. Omitting the
+query preserves automatic numeric suffixes for Project & Data uploads and other
+existing callers. Publication still uses atomic no-overwrite hard links, including
+when a destination appears after the frontend's inventory check.
+
+A failed transfer does not prevent ready independent files from importing. Missing
+text/ZIP members prevent publication of the entire combined text output. Explicit
+transfer retry imports the newly available outputs, and completes that text group
+only when all its required transfers succeeded. Already imported independent
+outputs are excluded. Transfer errors belong to browser upload cards; accepted
+import reports belong to runtime Tasks. There is no upload/import restart ledger.
 
 Browser upload cards own transfer progress and cancellation independently of the
 current project view; TanStack Query still owns the file inventory. At full byte

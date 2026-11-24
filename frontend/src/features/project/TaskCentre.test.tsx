@@ -65,6 +65,155 @@ beforeEach(() => {
   vi.stubGlobal('EventSource', Stream);
   vi.mocked(tasksApi.getTasks).mockResolvedValue({ revision: 0, tasks: [] });
 });
+it('shows PDF extraction progress and retains its completed entry in history after reload', async () => {
+  const user = userEvent.setup();
+  const pdfTask = {
+    ...task(),
+    label: 'Import PDF: paper.pdf',
+    progress: { message: 'Uploading paper.pdf to PaddleOCR', fraction: null },
+    import_report: {
+      items: [
+        {
+          source: 'paper.pdf',
+          sheet: null,
+          outcome: 'not_started' as const,
+          table_names: [],
+          error: null,
+        },
+      ],
+    },
+  };
+  vi.mocked(tasksApi.getTasks).mockResolvedValue({ revision: 1, tasks: [pdfTask] });
+  const first = mount();
+  await user.click(await screen.findByRole('button', { name: /Task: Import PDF: paper.pdf/ }));
+  expect(screen.getByText('Uploading paper.pdf to PaddleOCR')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Cancel', exact: true })).toBeEnabled();
+  expect(screen.queryByRole('region', { name: 'Import results' })).not.toBeInTheDocument();
+  first.stream.send(2, [
+    { ...pdfTask, progress: { message: 'PaddleOCR running: paper.pdf', fraction: null } },
+  ]);
+  expect(await screen.findByText('PaddleOCR running: paper.pdf')).toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Import results' })).not.toBeInTheDocument();
+  const completed = {
+    ...pdfTask,
+    state: 'succeeded' as const,
+    finished_at: 3,
+    notice: 'Imported 1 Data Block',
+    import_report: {
+      items: [
+        {
+          ...pdfTask.import_report.items[0]!,
+          outcome: 'imported' as const,
+          table_names: ['paper'],
+        },
+      ],
+    },
+  };
+  first.stream.send(3, [completed]);
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('button', { name: /Task: Import PDF: paper.pdf/ }),
+    ).not.toBeInTheDocument(),
+  );
+  first.unmount();
+  vi.mocked(tasksApi.getTasks).mockResolvedValue({ revision: 3, tasks: [completed] });
+  mount();
+  await user.click(screen.getByRole('button', { name: 'Task history' }));
+  const history = within(screen.getByRole('dialog', { name: 'Task history' }));
+  await user.click(await history.findByRole('button', { name: /Task: Import PDF: paper.pdf/ }));
+  expect(history.getByText('Imported 1 Data Block')).toBeInTheDocument();
+  expect(history.getByText(/^Succeeded/)).toBeInTheDocument();
+});
+it.each(['queued', 'running', 'cancelling'] as const)(
+  'hides unfinished import results for a %s task in the sidebar and history',
+  async (state) => {
+    const user = userEvent.setup();
+    vi.mocked(tasksApi.getTasks).mockResolvedValue({
+      revision: 1,
+      tasks: [
+        {
+          ...task(state),
+          import_report: {
+            items: [
+              {
+                source: 'paper.pdf',
+                sheet: null,
+                outcome: 'not_started',
+                table_names: [],
+                error: null,
+              },
+            ],
+          },
+        },
+      ],
+    });
+    mount();
+    await screen.findByRole('button', { name: /Task: Inspect corpus/ });
+    expect(screen.queryByRole('region', { name: 'Import results' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Task history' }));
+    expect(screen.queryByRole('region', { name: 'Import results' })).not.toBeInTheDocument();
+  },
+);
+it.each(['failed', 'cancelled'] as const)(
+  'retains not-started outputs in a finished %s import report',
+  async (state) => {
+    vi.mocked(tasksApi.getTasks).mockResolvedValue({
+      revision: 1,
+      tasks: [
+        {
+          ...task(state),
+          import_report: {
+            items: [
+              {
+                source: 'paper.pdf',
+                sheet: null,
+                outcome: 'not_started',
+                table_names: [],
+                error: null,
+              },
+            ],
+          },
+        },
+      ],
+    });
+    mount();
+    expect(await screen.findByRole('region', { name: 'Import results' })).toHaveTextContent(
+      'paper.pdf: not started',
+    );
+  },
+);
+it('keeps partial import failures visible after reloading task summaries', async () => {
+  const partial = {
+    ...task('succeeded'),
+    label: 'Import corpus',
+    import_report: {
+      items: [
+        {
+          source: 'good.csv',
+          sheet: null,
+          outcome: 'imported' as const,
+          table_names: ['good'],
+          error: null,
+        },
+        {
+          source: 'bad.csv',
+          sheet: null,
+          outcome: 'failed' as const,
+          table_names: [],
+          error: { code: 'import_error', message: 'Malformed table' },
+        },
+      ],
+    },
+  };
+  vi.mocked(tasksApi.getTasks).mockResolvedValue({ revision: 1, tasks: [partial] });
+  const first = mount();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Import partially completed');
+  expect(screen.getByText('bad.csv')).toBeInTheDocument();
+  first.unmount();
+  mount();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Import partially completed');
+  expect(screen.getByText('Malformed table')).toBeInTheDocument();
+});
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -355,4 +504,34 @@ it('leaves unassociated import failures with their visible source form', async (
   view.stream.send(3, [{ ...task('failed'), id: 'two', label: 'Import sample data' }]);
   expect(reportProjectError).toHaveBeenCalledTimes(1);
   view.unmount();
+});
+
+it('shows live download sizes and file counts without expanding the task', async () => {
+  const user = userEvent.setup();
+  const message = 'Downloading documents: 128/1354 files · 1.5 MB / 11.3 MB';
+  vi.mocked(tasksApi.getTasks).mockResolvedValue({
+    revision: 1,
+    tasks: [
+      {
+        ...task(),
+        label: 'Import from LDaCA',
+        progress: { message, fraction: 0.1 },
+      },
+    ],
+  });
+  const { stream } = mount();
+  expect(await screen.findByText(message)).toBeVisible();
+  expect(screen.getByRole('button', { name: /Task: Import from LDaCA/ })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  const update = 'Downloading documents: 677/1354 files · 5.5 MB / 11.3 MB';
+  stream.send(2, [
+    { ...task(), label: 'Import from LDaCA', progress: { message: update, fraction: 0.5 } },
+  ]);
+  expect(await screen.findByText(update)).toBeVisible();
+  expect(screen.queryByText(message)).not.toBeInTheDocument();
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50');
+  await user.click(screen.getByRole('button', { name: /Task: Import from LDaCA/ }));
+  expect(screen.getAllByText(update)).toHaveLength(1);
 });

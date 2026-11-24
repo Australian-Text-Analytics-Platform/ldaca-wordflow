@@ -1,5 +1,6 @@
 use std::{env, path::PathBuf, process::Command};
 fn main() {
+    println!("cargo:rerun-if-env-changed=PADDLEOCR_ACCESS_TOKEN");
     println!("cargo:rerun-if-changed=native/FoundationModels.swift");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
         return;

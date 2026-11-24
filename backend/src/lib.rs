@@ -7,6 +7,8 @@ pub use ai::AiConfiguration;
 mod analysis_api;
 mod api;
 mod error;
+mod import_report;
+pub use import_report::{ImportItem, ImportOutcome, ImportReport};
 mod expressions;
 mod icu;
 mod language_assets;
@@ -82,7 +84,13 @@ pub fn router_with_host(
         .layer(
             CorsLayer::new()
                 .allow_origin(origins)
-                .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::DELETE])
+                .allow_methods([
+                    Method::GET,
+                    Method::POST,
+                    Method::PUT,
+                    Method::PATCH,
+                    Method::DELETE,
+                ])
                 .allow_headers([
                     header::CONTENT_TYPE,
                     header::HeaderName::from_static("x-wordflow-ai-provider"),

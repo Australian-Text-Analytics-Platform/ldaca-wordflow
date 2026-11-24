@@ -15,6 +15,7 @@ import {
   withResearchFile,
   researchScreenshot,
   setResearchTheme,
+  setAdvanced,
 } from './researchData';
 
 /** Real files and imports exercise labels, materialization, typed keys and Codebook review. */
@@ -51,10 +52,12 @@ export async function annotationManualScenario(base: string) {
       const materialize = request.$('button=Materialise in place');
       if (await materialize.isExisting()) await materialize.click();
       await chooseColumn('Annotation column', 'label', request);
+      await setAdvanced(request, true);
       await chooseColumn('Correction column', 'correction', request);
-      await chooseColumn('Codebook', 'annotation_codes', request);
+      await addResearchInput(request.$('[data-input-destination]:has([aria-label="Codebook controls"])'), 'annotation_codes');
       await chooseColumn('Code column', 'code', request);
       await chooseColumn('Description column', 'description', request);
+      await researchScreenshot('annotation-setup-cards', request);
       await request.$('button=Start').waitForEnabled();
       await request.$('button=Start').click();
       const review = $('[aria-label="Manual Annotation"]');
@@ -126,8 +129,9 @@ export async function annotationAiScenario(base: string, provider?: AnnotationPr
       const materialize = request.$('button=Materialise in place');
       if (await materialize.isExisting()) await materialize.click();
       await chooseColumn('Annotation column', 'label', request);
+      await setAdvanced(request, true);
       await chooseColumn('Correction column', 'correction', request);
-      await chooseColumn('Codebook', codebookName, request);
+      await addResearchInput(request.$('[data-input-destination]:has([aria-label="Codebook controls"])'), codebookName);
       await chooseColumn('Code column', 'code', request);
       await chooseColumn('Description column', 'description', request);
       await request.$('[role="tab"]=AI').click();
@@ -148,7 +152,14 @@ export async function annotationAiScenario(base: string, provider?: AnnotationPr
       } else {
         await chooseColumn('AI connection', 'Apple Foundation Models (on-device)', parameters);
       }
-      await parameters.$('summary=Advanced settings and examples').click();
+      await setAdvanced(parameters, true);
+      const exampleInput = parameters.$('[data-input-destination]:has([aria-label="Examples controls"])');
+      await addResearchInput(exampleInput, sourceName);
+      await chooseColumn('Example text column', 'text', exampleInput);
+      await chooseColumn('Example label column', 'reference', exampleInput);
+      await researchScreenshot('annotation-ai-example-card', parameters);
+      await exampleInput.$(`[aria-label=${JSON.stringify(`Remove ${sourceName}`)}]`).click();
+      await expect(exampleInput).toHaveText(expect.stringContaining('Leave empty for zero-shot annotation'));
       if (provider) {
         await parameters.$('label*=Rows per request').$('input').setValue('7');
         await parameters.$('label*=Retries per request').$('input').setValue('1');
@@ -163,7 +174,7 @@ export async function annotationAiScenario(base: string, provider?: AnnotationPr
         await parameters.execute((element) => element.scrollWidth <= element.clientWidth + 1),
       ).toBe(true);
       await setAnalysisPaneSize('normal');
-      await parameters.$('summary=Advanced settings and examples').click();
+      await setAdvanced(parameters, false);
       await parameters.$('button=Preview').click();
       const preview = $('[aria-label="Annotation Preview"]');
       await preview.$('th*=Prediction').waitForDisplayed({ timeout: 60000 });
@@ -272,9 +283,9 @@ export async function annotationAiScenario(base: string, provider?: AnnotationPr
       await results.waitForExist({ reverse: true });
       await expect(parameters.$('button=Run')).toHaveAttribute('aria-disabled', 'false');
       if (provider) {
-        await parameters.$('summary=Advanced settings and examples').click();
+        await setAdvanced(parameters, true);
         await expect(parameters.$('label*=Concurrent requests').$('input')).toHaveValue('2');
-        await parameters.$('summary=Advanced settings and examples').click();
+        await setAdvanced(parameters, false);
         const savedRows = await sourceRows(base, sourceName);
         provider.setMode('authentication');
         expectAppError(/HTTP 401: Check the connection API key/);

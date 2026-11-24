@@ -104,7 +104,7 @@ permission and rechecks editor protection. A pending or active table editor
 rejects that write boundary; analysis has no privileged bypass.
 
 One read-only transaction reads both corpora from the same snapshot and streams
-Arrow batches through the native `ldaca-rs` tokenizer/counting code. Native counts
+Arrow batches through the native `wordflow-rs` tokenizer/counting code. Native counts
 remain in the operation's memory. After finishing the
 input snapshot, a short write transaction claims the existing tab and publishes
 the result. Both transactions belong to one runtime-owned operation: its
@@ -165,7 +165,7 @@ corpora. DuckDB stores the definition at publication; application updates do not
 regenerate it when opening or querying an existing result. There is no legacy output adapter.
 
 `backend/src/project/frequency_statistics.sql` owns the application's SQL
-calculation. The independent native `ldaca-rs` statistics API remains available
+calculation. The independent native `wordflow-rs` statistics API remains available
 to its other consumers and provides a parity oracle in backend tests, including
 zero counts, unequal totals, large unsigned counts and non-finite results. There
 is no runtime switch between calculation engines or vocabulary cache. The
@@ -188,7 +188,7 @@ The client supplies `stopword_source: {source: {schema, name}, column}`. The bac
 resolves the column and materializes its normalized words once into a
 connection-local temporary relation inside the read transaction. It uses DuckDB's
 text representation, trims whitespace, ignores NULL/blank values and deduplicates
-case-insensitively in first occurrence order. More than 100,000 words is an error.
+case-insensitively in first occurrence order. No application word-count ceiling is imposed.
 Projection count and page queries reuse that relation, including for volatile or
 external Views. These sources remain ordinary project Tables/Views, outside
 analysis artifact ownership. Count queries omit final display ordering; Juxtorpus
@@ -217,7 +217,7 @@ not restore those tools or require them to share Frequency's calculation logic.
 `project/concordance.rs` owns the concrete matcher adapter, page capture and
 Run calculation. `project/concordance/queries.rs` owns typed saved queries,
 density and publication. Both Preview and Run use the same native
-`ldaca-rs` document matcher; token matching preserves original character offsets.
+`wordflow-rs` document matcher; token matching preserves original character offsets.
 
 Preview prepares its matcher before obtaining a connection. A read-only
 transaction captures one document page and one lookahead row; matching visits
@@ -332,7 +332,7 @@ concrete Run-only analysis kinds. They use the same tab admission, accepted
 analysis identity, cancellation, editor protection and atomic publication as the
 text analyses. Preview is not part of Plots.
 
-Each successful Run owns one typed snapshot Table with a result-local `row_id`
+Each successful Run owns a typed source snapshot Table with a result-local `row_id`
 and nested `source` struct. The source is captured once in a read-only snapshot;
 Arrow annotations are independently copied beneath `source`. The version-1
 result describes the snapshot, original columns, provenance and usability counts.
@@ -345,6 +345,10 @@ have zero Count/Sum and null Mean/Median; an observed period with no usable
 measurement remains null even for Sum. Integer/decimal interval arithmetic
 avoids an intermediate double. Timezone-aware intervals use the host-provisioned,
 signed ICU extension; plain calendar values retain their stored interpretation.
+Count Trends can also own a reference snapshot containing the captured axis,
+compatible groups and optional token counts. Projection combines the source and
+reference interval bounds and joins reference totals on the shared groups.
+Publication still selects only the analysed rows.
 
 Publication selects original rows by saved identities or typed category,
 interval and transition predicates. Sankey transition predicates form a union,
@@ -353,12 +357,12 @@ registration, copied annotations and applicable logical parent are committed in
 one transaction. Published rows remain independent of analysis cleanup and of
 subsequent changes to the original source.
 
-Plots display budgets and measured browser/native evidence are documented in
+Plots performance measurements and browser/native evidence are documented in
 [Plots display capacity](../../reference/plots-performance.md).
 
 ## Topic Modelling
 
-`project/topic_modeling.rs` adapts the framework-independent `ldaca-rs` engine.
+`project/topic_modeling.rs` adapts the framework-independent `wordflow-rs` engine.
 One or two inputs feed one joint fit, processing distinct exact texts within each
 input. New version-2 outputs retain text plus generated dominant/coverage outputs
 in private typed Tables. They retain the natural layout, projection hierarchy,
@@ -490,12 +494,11 @@ row positions.
 ### Host provider services
 
 One injected `AiConfiguration` serves all runtimes on a host. Safe connection
-metadata is separate from projects; remembered credentials use OS keyring
-adapters, with application identity and connection UUID namespaces. Session-only
-credentials live in memory. Blocking credential operations are serialized off
-the UI thread. No secret is returned, serialized in requests/results or retained
-in frontend query/mutation caches. Metadata-write failures restore the preceding
-credential state where the OS store remains available.
+metadata is separate from projects. The host resolves saved credentials and
+captures the chosen value for the accepted operation. Blocking credential
+operations run off the UI thread. See the
+[application storage contract](../../reference/application-storage.md#credentials-and-model-caches)
+for ownership, persistence and legacy compatibility.
 
 OpenAI, OpenRouter, Anthropic, Google and Custom use the shared HTTP client with
 provider-specific request/response adapters. Only document text, instructions,

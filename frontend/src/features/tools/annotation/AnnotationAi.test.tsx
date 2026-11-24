@@ -1,18 +1,28 @@
 import { TooltipProvider } from '@/components/ui/tooltip';
 import * as aiApi from '@/features/ai/api';
+import * as projectApi from '@/features/project/api';
 import { createProjectQueryClient } from '@/features/project/projectErrors';
 import * as editingApi from '@/features/table-editing/api';
 import { EditingNavigation } from '@/features/table-editing/EditingNavigation';
 import * as annotationApi from '@/features/tools/annotation/api';
 import * as analysesApi from '@/features/tools/common/analysisApi';
 import { QueryClientProvider, skipToken, useQuery } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { tableFromArrays, Utf8, vectorFromArray } from 'apache-arrow';
+import { Field, tableFromArrays, Utf8, vectorFromArray } from 'apache-arrow';
 import { useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vite-plus/test';
 import { decodeAnalysisRequest } from '../common/analysisRequest';
 import { AnnotationAi } from './AnnotationAi';
+import {
+  DATA_BLOCK_TRANSFER,
+  ToolInputScope,
+  useInputDestinations,
+} from '../common/inputDestinations';
+vi.mock('@/features/project/api', async (original) => ({
+  ...(await original<object>()),
+  nodeSchema: vi.fn(),
+}));
 vi.mock('@/features/tools/annotation/api', async (original) => ({
   ...(await original<object>()),
   previewAnnotation: vi.fn(),
@@ -80,6 +90,16 @@ const empty: analysesApi.Tab = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  useInputDestinations.setState({
+    destinations: [],
+    selection: null,
+    dragged: null,
+    hovered: null,
+    dropHandled: false,
+  });
+  vi.mocked(projectApi.nodeSchema).mockResolvedValue(
+    ['text', 'label', 'correction'].map((name) => ({ name, field: new Field(name, new Utf8()) })),
+  );
   vi.mocked(aiApi.aiConnections).mockResolvedValue([
     {
       id: 'local',
@@ -144,13 +164,129 @@ function mount(tab = empty, initial = request) {
     <QueryClientProvider client={cache}>
       <TooltipProvider>
         <EditingNavigation>
-          <Host />
+          <ToolInputScope
+            value={{ base: 'http://annotation-ai', tool: 'annotation', active: true }}
+          >
+            <Host />
+          </ToolInputScope>
         </EditingNavigation>
       </TooltipProvider>
     </QueryClientProvider>,
   );
   return cache;
 }
+async function expandAdvanced(user: ReturnType<typeof userEvent.setup>) {
+  const trigger = screen.getByRole('button', { name: 'Advanced', exact: true });
+  if (trigger.getAttribute('aria-expanded') !== 'true') await user.click(trigger);
+}
+it('uses an Examples card, preserves sampling choices on column edits, and clears to zero-shot', async () => {
+  const user = userEvent.setup();
+  const examples: annotationApi.AnnotationExamples = {
+    source: { schema: 'data', name: 'docs' },
+    text: 'text',
+    label: 'label',
+    selection: 'last',
+    per_code: 3,
+    seed: 9,
+  };
+  mount(empty, { ...request, examples });
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Advanced', exact: true })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    ),
+  );
+  const panel = screen
+    .getByRole('group', { name: 'Examples controls' })
+    .closest('[data-input-destination]') as HTMLElement;
+  expect(screen.queryByRole('combobox', { name: 'Example source' })).not.toBeInTheDocument();
+  await user.click(within(panel).getByRole('combobox', { name: 'Example text column' }));
+  await user.click(screen.getByRole('option', { name: 'correction', exact: true }));
+  expect(within(panel).getByRole('combobox', { name: 'Example label column' })).toHaveTextContent(
+    'label',
+  );
+  await user.click(screen.getByRole('button', { name: 'Advanced', exact: true }));
+  expect(screen.queryByRole('group', { name: 'Examples controls' })).not.toBeInTheDocument();
+  expect(useInputDestinations.getState().destinations).toHaveLength(0);
+  await user.click(screen.getByRole('button', { name: 'Preview', exact: true }));
+  await waitFor(() => expect(annotationApi.previewAnnotation).toHaveBeenCalledOnce());
+  expect(vi.mocked(annotationApi.previewAnnotation).mock.calls[0]![2]).toMatchObject({
+    setup,
+    examples: null,
+  });
+  expect(vi.mocked(annotationApi.previewAnnotation).mock.calls[0]![6]).toBe(true);
+  await expandAdvanced(user);
+  await user.click(screen.getByRole('button', { name: 'Preview', exact: true }));
+  await waitFor(() => expect(annotationApi.previewAnnotation).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(annotationApi.previewAnnotation).mock.calls[1]![2]).toMatchObject({
+    setup,
+    examples: { ...examples, text: 'correction' },
+  });
+  await user.click(within(panel).getByRole('button', { name: 'Remove docs' }));
+  expect(panel).toHaveTextContent('Leave empty for zero-shot annotation');
+  await user.click(screen.getByRole('button', { name: 'Preview', exact: true }));
+  await waitFor(() => expect(annotationApi.previewAnnotation).toHaveBeenCalledTimes(3));
+  expect(vi.mocked(annotationApi.previewAnnotation).mock.calls[2]![2]).toMatchObject({
+    setup,
+    examples: null,
+  });
+});
+
+it('registers a guided Examples drop only while expanded and uses the normal add picker', async () => {
+  const user = userEvent.setup();
+  mount();
+  expect(useInputDestinations.getState().destinations).toHaveLength(0);
+  await expandAdvanced(user);
+  const panel = screen
+    .getByRole('group', { name: 'Examples controls' })
+    .closest('[data-input-destination]') as HTMLElement;
+  const transfer = { base: 'http://annotation-ai', target: { schema: 'data', name: 'docs' } };
+  act(() => useInputDestinations.setState({ dragged: transfer }));
+  expect(panel).toHaveAttribute('data-drop-guide', 'Add data block here');
+  const dataTransfer = {
+    types: [DATA_BLOCK_TRANSFER],
+    dropEffect: 'none',
+    getData: () => JSON.stringify(transfer),
+  };
+  fireEvent.dragOver(panel, { dataTransfer });
+  expect(panel).toHaveAttribute('data-input-drag-over', 'true');
+  fireEvent.drop(panel, { dataTransfer });
+  expect(within(panel).getByRole('button', { name: 'Remove docs' })).toBeVisible();
+  expect(panel).not.toHaveAttribute('data-drop-guide');
+  await user.click(within(panel).getByRole('button', { name: 'Remove docs' }));
+  await user.click(within(panel).getByRole('button', { name: 'Add data block' }));
+  await user.click(screen.getByRole('button', { name: 'docs', exact: true }));
+  expect(within(panel).getByRole('button', { name: 'Remove docs' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Advanced', exact: true }));
+  await waitFor(() => expect(useInputDestinations.getState().destinations).toHaveLength(0));
+});
+
+it('keeps a missing saved Examples source visible until it is removed', async () => {
+  const user = userEvent.setup();
+  mount(empty, {
+    ...request,
+    examples: {
+      source: { schema: 'data', name: 'missing' },
+      text: 'text',
+      label: 'label',
+      selection: 'random',
+      per_code: 10,
+      seed: 0,
+    },
+  });
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Advanced', exact: true })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    ),
+  );
+  const panel = screen
+    .getByRole('group', { name: 'Examples controls' })
+    .closest('[data-input-destination]') as HTMLElement;
+  expect(panel).toHaveTextContent('This Data Block no longer exists');
+  await user.click(within(panel).getByRole('button', { name: 'Remove missing' }));
+  expect(panel).toHaveTextContent('Leave empty for zero-shot annotation');
+});
 it('removes cleared output immediately without waiting for the change observer', async () => {
   const user = userEvent.setup();
   const saved: annotationApi.AnnotationResult = {
@@ -209,7 +345,12 @@ it('uses backend model controls and lets an incompatible temperature be cleared'
       temperature: 1,
     },
   });
-  await user.click(screen.getByText('Advanced settings and examples'));
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Advanced', exact: true })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    ),
+  );
   const temperature = await screen.findByRole('spinbutton', { name: 'Temperature' });
   await waitFor(() => expect(temperature).toBeEnabled());
   await user.click(screen.getByRole('combobox', { name: 'Reasoning effort' }));
@@ -268,7 +409,7 @@ it('restores and remembers concurrency independently for each provider configura
     ...request,
     inference: { ...request.inference, provider: 'custom', concurrency: 2 },
   });
-  await user.click(screen.getByText('Advanced settings and examples'));
+  await expandAdvanced(user);
   await user.click(screen.getByRole('combobox', { name: 'AI connection' }));
   await user.click(await screen.findByRole('option', { name: 'Remote OpenAI' }));
   const concurrency = screen.getByRole('spinbutton', { name: 'Concurrent requests' });

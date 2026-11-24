@@ -59,6 +59,69 @@ it('a ZIP dropped onto the graph records preparation and import in the Task Cent
   }
 });
 
+it('PDF imports show OCR progress before displaying their final report', async () => {
+  const started = Date.now();
+  const task: NativeTask = {
+    id: '00000000-0000-4000-8000-000000000005',
+    label: 'Import PDF: paper.pdf',
+    state: 'running',
+    created_at: started,
+    started_at: started,
+    finished_at: null,
+    progress: { message: 'PaddleOCR running: paper.pdf', fraction: null },
+    error: null,
+    import_report: {
+      items: [
+        { source: 'paper.pdf', sheet: null, outcome: 'not_started', table_names: [], error: null },
+      ],
+    },
+  };
+  let snapshot: TaskSnapshot = { revision: 1, tasks: [task] };
+  await stubResponse('/api/project/tasks', () => JSON.stringify(snapshot));
+  await stubResponse(
+    '/api/project/events',
+    () => `event: tasks\ndata: ${JSON.stringify(snapshot)}\n\n`,
+    'text/event-stream',
+  );
+  await browser.url('/');
+  const rows = () => testId('sidebar-section-tasks');
+  await role('button', { name: /Task: Import PDF: paper.pdf/ }, rows()).click();
+  await expect(text('PaddleOCR running: paper.pdf', {}, rows())).toBeDisplayed();
+  await expect(role('button', { name: 'Cancel', exact: true }, rows())).toBeEnabled();
+  await expect(role('region', { name: 'Import results' })).not.toExist();
+  await role('button', { name: 'Task history', exact: true }, rows()).click();
+  await expect(role('dialog', { name: 'Task history' })).toBeDisplayed();
+  await expect(role('region', { name: 'Import results' })).not.toExist();
+  await press('Escape');
+  await text('PaddleOCR running: paper.pdf', {}, rows()).scrollIntoView();
+  await screenshot('pdf-import-pending-task.png');
+
+  const error = { code: 'ocr_result_incomplete', message: 'PaddleOCR returned incomplete pages' };
+  snapshot = {
+    revision: 2,
+    tasks: [
+      {
+        ...task,
+        state: 'failed',
+        finished_at: Date.now(),
+        error,
+        import_report: {
+          items: [
+            { source: 'paper.pdf', sheet: null, outcome: 'failed', table_names: [], error },
+          ],
+        },
+      },
+    ],
+  };
+  await browser.refresh();
+  const report = role('region', { name: 'Import results' }, rows());
+  await expect(report).toBeDisplayed();
+  await expect(text('paper.pdf', { exact: true }, report)).toBeDisplayed();
+  await expect(text(error.message, { exact: true }, report)).toBeDisplayed();
+  await report.scrollIntoView();
+  await screenshot('pdf-import-finished-task.png');
+});
+
 // Test-owned snapshots isolate presentation; the next test uses real production routes.
 it('native task rows show progress, errors, cancellation and dismissal in both themes', async () => {
   const started = Date.now() - 5000;
@@ -138,15 +201,16 @@ it('native task rows show progress, errors, cancellation and dismissal in both t
     await press('Escape');
     await expect(history).not.toExist();
   }
-  snapshot = {
-    revision: 2,
-    tasks: [{ ...running, state: 'cancelled', finished_at: Date.now() }, failed, cancelled, succeeded],
-  };
-  await stubResponse(`/api/project/tasks/${running.id}/cancel`, () => JSON.stringify(snapshot));
+  await stubResponse(`/api/project/tasks/${running.id}/cancel`, () => {
+    snapshot = { revision: 2, tasks: [{ ...running, state: 'cancelled', finished_at: Date.now() }, failed, cancelled, succeeded] };
+    return JSON.stringify(snapshot);
+  });
   await role('button', { name: 'Cancel', exact: true }, rows()).click();
   await expect(text(/Cancelled/, {}, rows())).toBeDisplayed();
-  snapshot = { revision: 3, tasks: snapshot.tasks.filter((task) => task.id !== failed.id) };
-  await stubResponse(`/api/project/tasks/${failed.id}`, () => JSON.stringify(snapshot));
+  await stubResponse(`/api/project/tasks/${failed.id}`, () => {
+    snapshot = { revision: 3, tasks: snapshot.tasks.filter((task) => task.id !== failed.id) };
+    return JSON.stringify(snapshot);
+  });
   await role('button', { name: 'Dismiss', exact: true, index: 1 }, rows()).click();
   await expect(role('button', { name: /Task: Unavailable source/ }, rows())).not.toExist();
   await expect(role('button', { name: /Task: Inspect corpus/ }, rows())).toBeDisplayed();
@@ -218,4 +282,31 @@ it('real SQL tasks cancel independently, refresh project data and keep failed so
   await role('tab', { name: 'SQL', exact: true }).click();
   await expect(editor()).toHaveText(expect.stringContaining('missing_task_source'));
   await expect(text(/statements? completed/, {}, console())).not.toExist();
+});
+
+it('LDaCA download task shows file and byte counts without expanding details', async () => {
+  const started = Date.now() - 8000;
+  const message = 'Downloading documents: 677/1354 files · 5.5 MB / 11.3 MB';
+  const snapshot: TaskSnapshot = { revision: 1, tasks: [{
+    id: '00000000-0000-4000-8000-000000000005',
+    label: 'Import from LDaCA', state: 'running', created_at: started,
+    started_at: started, finished_at: null, error: null,
+    progress: { message, fraction: 0.5 },
+  }] };
+  await stubResponse('/api/project/tasks', () => JSON.stringify(snapshot));
+  await stubResponse('/api/project/events', () => `event: tasks\ndata: ${JSON.stringify(snapshot)}\n\n`, 'text/event-stream');
+  await browser.url('/');
+  await browser.setViewport({ width: 1280, height: 1100 });
+  const rows = testId('sidebar-section-tasks');
+  await expect(role('button', { name: /Task: Import from LDaCA/ }, rows)).toHaveAttribute('aria-expanded', 'false');
+  await expect(text(message, { exact: true }, rows)).toBeDisplayed();
+  await expect(role('progressbar', {}, rows)).toHaveAttribute('aria-valuenow', '50');
+  for (const theme of ['light-2026', 'dark-2026']) {
+    await browser.execute((value) => {
+      document.documentElement.setAttribute('data-theme', value);
+      document.documentElement.style.colorScheme = value.startsWith('dark') ? 'dark' : 'light';
+    }, theme);
+    await text(message, { exact: true }, rows).scrollIntoView();
+    await screenshot(`ldaca-download-progress-${theme}.png`);
+  }
 });

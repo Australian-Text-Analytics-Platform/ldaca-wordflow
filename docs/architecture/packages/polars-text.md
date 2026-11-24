@@ -2,13 +2,15 @@
 
 [`polars-text`](https://github.com/Australian-Text-Analytics-Platform/polars-text)
 is the independent Polars/PyO3 adapter for the
-[ldaca-rs library](ldaca-rs.md). Its Cargo lockfile pins the Wordflow Git source.
+[wordflow-rs library](wordflow-rs.md). Its Cargo lockfile pins an earlier Wordflow
+Git revision whose package is still named `ldaca-rs`. An adapter upgrade must
+rename the dependency, forwarded features and Rust imports before updating the pin.
 
 ```mermaid
 flowchart LR
     Expression["Lazy Expr.text expression"] --> Adapter["Polars plugin and Series conversion"]
     Direct["Python whole-Series utility"] --> Binding["PyO3 binding"]
-    Adapter --> Core["ldaca-rs computation"]
+    Adapter --> Core["wordflow-rs computation"]
     Binding --> Core
     Core --> Result["Rust results"]
     Result --> Output["Polars schemas or Python values"]
@@ -18,7 +20,7 @@ Python preserves its typed namespace and public call signatures. Rust adapter
 code registers plugin symbols, preserves row/null semantics, translates errors,
 and constructs the declared Series schemas. It does not own algorithms, model
 loading implementations, caches, UDPipe sources, or tokenizer catalogue entries.
-Those are owned by `ldaca-rs` and selected through forwarded Cargo features.
+Those are owned by `wordflow-rs` and selected through forwarded Cargo features.
 
 Topic modelling remains a scalar whole-column expression with independent
 `documents[]`, `topics[]`, metadata, and optional projection context. Direct

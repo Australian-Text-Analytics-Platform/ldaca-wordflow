@@ -10,7 +10,7 @@ import * as objectsApi from '@/features/project/objects';
 import * as editingApi from '@/features/table-editing/api';
 import { useEditingNavigation } from '@/features/table-editing/useEditingNavigation';
 import {
-  InputDestinationChooser,
+  InputDestinationSelection,
   useInputDestinations,
 } from '@/features/tools/common/inputDestinations';
 import type { ToolId } from '@/features/tools/toolIds';
@@ -235,7 +235,7 @@ function ProjectViewContent({
       scrollMain={!isTabbedTool(activeTool) && activeTool !== 'data-loader'}
       hosts={
         <>
-          <InputDestinationChooser base={base} tool={activeTool} />
+          <InputDestinationSelection base={base} tool={activeTool} />
           {deleting && (
             <DeleteObjectsDialog
               key={JSON.stringify(deleting)}

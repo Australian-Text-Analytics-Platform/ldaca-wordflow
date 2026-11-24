@@ -1228,7 +1228,7 @@ async fn imports_preserve_raw_rows_and_materialized_tables_edit_without_backings
 }
 
 #[tokio::test]
-async fn raw_import_names_and_failed_imports_are_transactional() {
+async fn raw_import_names_and_independent_outputs_are_transactional() {
     let app = App::start().await;
     app.create().await;
     app.sql(&["CREATE TABLE data.test_raw(x INT)"]).await;
@@ -1248,17 +1248,26 @@ async fn raw_import_names_and_failed_imports_are_transactional() {
         .post(
             "/import",
             json!({"sources":[
-                {"table_name":"rolled_back","sql":"SELECT 1 x"},
+                {"table_name":"retained","sql":"SELECT 1 x"},
                 {"table_name":"broken","sql":"SELECT missing FROM data.test"}
             ]}),
         )
         .await;
-    assert_eq!(failed.status(), 400);
-    assert_eq!(app.number("SELECT count(*) FROM wordflow.nodes WHERE table_name LIKE 'rolled_back%' OR table_name LIKE 'broken%'").await, 0);
+    assert_eq!(failed.status(), 200);
+    let report: Value = failed.json().await.unwrap();
+    assert_eq!(report["report"]["items"][0]["outcome"], "imported");
+    assert_eq!(report["report"]["items"][1]["outcome"], "failed");
     assert_eq!(
-        app.number("SELECT count(*) FROM duckdb_tables() WHERE table_name='rolled_back_raw'")
+        app.number(
+            "SELECT count(*) FROM wordflow.nodes WHERE table_name='retained' OR table_name='broken'"
+        )
+        .await,
+        1
+    );
+    assert_eq!(
+        app.number("SELECT count(*) FROM duckdb_tables() WHERE table_name='retained_raw'")
             .await,
-        0
+        1
     );
     app.finish().await;
 }
@@ -1598,10 +1607,25 @@ async fn console_scripts_are_atomic_capped_and_preserve_statement_errors() {
     assert!(app.graph().await["nodes"].as_array().unwrap().is_empty());
     for body in [
         json!({"script":"SELECT 1","statements":[]}),
-        json!({"script":"SELECT 1","max_rows":50001}),
+        json!({"script":"SELECT 1","max_rows":0}),
     ] {
         assert_eq!(app.post("/sql", body).await.status(), 400);
     }
+    assert_eq!(
+        app.post("/sql", json!({"script":"SELECT 1","max_rows":50001}))
+            .await
+            .status(),
+        200
+    );
+    assert_eq!(
+        app.post(
+            "/sql",
+            json!({"script":format!("/*{}*/ SELECT 1","x".repeat(2*1024*1024))})
+        )
+        .await
+        .status(),
+        200
+    );
     app.shutdown.cancel();
     app.task.await.unwrap().unwrap();
 }
@@ -3068,7 +3092,7 @@ async fn stopword_preparation_allocates_names_and_logical_parents_in_one_transac
 }
 
 #[tokio::test]
-async fn stopword_limits_and_constraints_rollback_the_complete_membership_edit() {
+async fn stopwords_accept_large_memberships_and_preserve_database_constraints() {
     let app = App::start().await;
     app.create().await;
     app.sql(&[
@@ -3084,11 +3108,11 @@ async fn stopword_limits_and_constraints_rollback_the_complete_membership_edit()
             json!({"selected":selected,"before":[],"after":["extra"]}),
         )
         .await;
-    assert_eq!(response.status(), 400);
-    assert!(response.text().await.unwrap().contains("100,000"));
-    assert_eq!(app.number("SELECT count(*) FROM large").await, 100000);
-    app.sql(&["INSERT INTO large VALUES ('extra')"]).await;
-    assert_eq!(app.post("/stopwords/read", selected).await.status(), 400);
+    assert_eq!(response.status(), 204);
+    assert_eq!(app.number("SELECT count(*) FROM large").await, 100001);
+    let response = app.post("/stopwords/read", selected).await;
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.json::<Vec<String>>().await.unwrap().len(), 100001);
     let selected = json!({"source":{"schema":"data","name":"constrained"},"column":"word"});
     let response = app
         .post(

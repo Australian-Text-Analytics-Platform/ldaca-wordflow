@@ -1,4 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import { PdfOriginal } from '@/features/project/PdfOriginal';
+import type { ArrowField } from '@/lib/arrow/decodeArrowTable';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 
 import {
@@ -65,6 +67,7 @@ export interface RowDetailPanelProps {
   payload: RowDetailPayload | null;
   customization?: RowDetailCustomization;
   navigation: RowDetailNavigation;
+  pdfContext?: { base: string; fields: Record<string, ArrowField> };
 }
 
 // ---- Helpers ----
@@ -99,8 +102,10 @@ export function RowDetailPanel({
   payload,
   customization,
   navigation,
+  pdfContext,
 }: RowDetailPanelProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [pdfExpanded, setPdfExpanded] = useState(false);
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
@@ -130,99 +135,115 @@ export function RowDetailPanel({
   const metadataEntries = Object.entries(record).filter(([key]) => !excludeSet.has(key));
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="grid max-h-[80vh] w-full max-w-4xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
-        <DialogHeader>
-          <DialogTitle>Row Details{titleSuffix}</DialogTitle>
-          <DialogDescription className="sr-only">
-            Full row text and metadata for the selected result.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div
-          ref={scrollRef}
-          data-testid="row-detail-scroll"
-          className="min-h-0 overflow-y-auto pr-1"
+    <Dialog
+      open={open}
+      onOpenChange={(value) => {
+        if (!value) setPdfExpanded(false);
+        onOpenChange(value);
+      }}
+    >
+      <DialogContent
+        className={`@container/row-detail grid max-h-[80vh] w-full ${pdfExpanded ? 'max-w-6xl' : 'max-w-4xl'} grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden`}
+      >
+        <PdfOriginal
+          base={pdfContext?.base}
+          fields={pdfContext?.fields}
+          record={record}
+          onExpandedChange={setPdfExpanded}
+          header={
+            <DialogHeader>
+              <DialogTitle>Row Details{titleSuffix}</DialogTitle>
+              <DialogDescription className="sr-only">
+                Full row text and metadata for the selected result.
+              </DialogDescription>
+            </DialogHeader>
+          }
         >
-          {/* Summary / customization fields */}
-          {customization?.summaryFields && customization.summaryFields.length > 0 && (
-            <div className="mb-6 grid grid-cols-2 gap-4 text-body">
-              {customization.summaryFields.map((field) => (
-                <div key={field.label}>
-                  <span className="font-medium text-foreground">{field.label}:</span>
-                  <span
-                    className={`ml-2 ${field.highlight ? 'font-mono bg-[var(--vscode-editor-findMatchHighlightBackground)] px-1 rounded-sm' : ''}`}
+          <div
+            ref={scrollRef}
+            data-testid="row-detail-scroll"
+            className="min-h-0 min-w-0 overflow-y-auto pr-1"
+          >
+            {/* Summary / customization fields */}
+            {customization?.summaryFields && customization.summaryFields.length > 0 && (
+              <div className="mb-6 grid grid-cols-2 gap-4 text-body">
+                {customization.summaryFields.map((field) => (
+                  <div key={field.label}>
+                    <span className="font-medium text-foreground">{field.label}:</span>
+                    <span
+                      className={`ml-2 ${field.highlight ? 'font-mono bg-[var(--vscode-editor-findMatchHighlightBackground)] px-1 rounded-sm' : ''}`}
+                    >
+                      {field.value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Document text */}
+            {documentContent !== null && (
+              <div className="mb-6">
+                <h4 className="font-medium text-foreground mb-2">
+                  Document{textColumn ? `: ${textColumn}` : ''}
+                </h4>
+                <div className="bg-panel p-4 rounded-lg border">
+                  <div
+                    className="font-mono text-body whitespace-pre-wrap max-h-96 overflow-y-auto"
+                    style={
+                      customization?.documentLines
+                        ? { maxHeight: `${String(customization.documentLines)}lh` }
+                        : undefined
+                    }
                   >
-                    {field.value}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Document text */}
-          {documentContent !== null && (
-            <div className="mb-6">
-              <h4 className="font-medium text-foreground mb-2">
-                Document{textColumn ? `: ${textColumn}` : ''}
-              </h4>
-              <div className="bg-panel p-4 rounded-lg border">
-                <div
-                  className="font-mono text-body whitespace-pre-wrap max-h-96 overflow-y-auto"
-                  style={
-                    customization?.documentLines
-                      ? { maxHeight: `${String(customization.documentLines)}lh` }
-                      : undefined
-                  }
-                >
-                  {documentContent}
+                    {documentContent}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Metadata table */}
-          {metadataEntries.length > 0 && (
-            <div>
-              <h4 className="font-medium text-foreground mb-2">Metadata</h4>
-              <div className="bg-surface border border-surface-border rounded-lg overflow-hidden">
-                <Table>
-                  <TableHeader className="bg-panel">
-                    <TableRow>
-                      <TableHead className="px-3 py-2 text-left text-label-secondary font-medium uppercase tracking-wider text-description">
-                        Field
-                      </TableHead>
-                      <TableHead className="px-3 py-2 text-left text-label-secondary font-medium uppercase tracking-wider text-description">
-                        Value
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {metadataEntries.map(([key, value]) => {
-                      const displayValue = formatMetadataValue(value);
-                      return (
-                        <TableRow key={key}>
-                          <TableCell className="font-medium">{key}</TableCell>
-                          <TableCell>
-                            <div className="max-w-md whitespace-pre-wrap wrap-break-word">
-                              {typeof value === 'object' && value !== null ? (
-                                <pre className="text-label-secondary bg-panel p-2 rounded-sm overflow-x-auto">
-                                  {displayValue}
-                                </pre>
-                              ) : (
-                                displayValue
-                              )}
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
+            {/* Metadata table */}
+            {metadataEntries.length > 0 && (
+              <div>
+                <h4 className="font-medium text-foreground mb-2">Metadata</h4>
+                <div className="bg-surface border border-surface-border rounded-lg overflow-hidden">
+                  <Table>
+                    <TableHeader className="bg-panel">
+                      <TableRow>
+                        <TableHead className="px-3 py-2 text-left text-label-secondary font-medium uppercase tracking-wider text-description">
+                          Field
+                        </TableHead>
+                        <TableHead className="px-3 py-2 text-left text-label-secondary font-medium uppercase tracking-wider text-description">
+                          Value
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {metadataEntries.map(([key, value]) => {
+                        const displayValue = formatMetadataValue(value);
+                        return (
+                          <TableRow key={key}>
+                            <TableCell className="font-medium">{key}</TableCell>
+                            <TableCell>
+                              <div className="max-w-md whitespace-pre-wrap wrap-break-word">
+                                {typeof value === 'object' && value !== null ? (
+                                  <pre className="text-label-secondary bg-panel p-2 rounded-sm overflow-x-auto">
+                                    {displayValue}
+                                  </pre>
+                                ) : (
+                                  displayValue
+                                )}
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        </PdfOriginal>
 
         <DialogFooter
           data-testid="row-detail-navigation"

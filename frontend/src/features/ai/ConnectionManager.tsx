@@ -50,7 +50,11 @@ export function ConnectionManager({ base }: { base: string }) {
                       ? 'Stored in this browser'
                       : row.credential_mode === 'session'
                         ? 'Session credential'
-                        : 'OS credential store'
+                        : row.credential_mode === 'window'
+                          ? 'This window'
+                          : row.credential_mode === 'config'
+                            ? 'Saved for this user'
+                            : 'OS credential store'
                     : 'No credential'}
               </p>
               {row.endpoint && (

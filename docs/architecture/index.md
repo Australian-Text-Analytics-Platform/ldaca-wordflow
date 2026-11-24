@@ -22,7 +22,7 @@ flowchart TB
     FRONTEND --> DESKTOP["Desktop supervisor"]
 
     PACKAGES --> TEXT["polars-text"]
-    PACKAGES --> DATA["ldaca-rs"]
+    PACKAGES --> DATA["wordflow-rs"]
 ```
 
 - [System overview](system-overview.md) describes the monorepo and end-to-end
@@ -38,7 +38,7 @@ flowchart TB
 - [Frontend overview](frontend/overview.md) covers the React application,
   state ownership, and desktop shell.
 - [polars-text](packages/polars-text.md) and
-  [ldaca-rs](packages/ldaca-rs.md) describe the compiled
+  [wordflow-rs](packages/wordflow-rs.md) describe the compiled
   supporting packages.
 
 Architecture pages state current ownership and dependency direction. Product

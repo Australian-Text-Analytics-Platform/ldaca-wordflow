@@ -9,13 +9,13 @@ flowchart LR
     Desktop["Tauri project window"] --> Runtime["Axum ProjectRuntime"]
     Browser["Rust browser preview"] --> Runtime
     Runtime --> Database["DuckDB .wfpj"]
-    Runtime --> Data["ldaca-rs data"]
-    Adapter["External polars-text adapter"] --> Core["ldaca-rs text and models"]
+    Runtime --> Data["wordflow-rs data"]
+    Adapter["External polars-text adapter"] --> Core["wordflow-rs text and models"]
 ```
 
 - `backend/` owns native HTTP, execution and project persistence.
 - `frontend/` owns the shared interface, native controller and Tauri host.
-- `ldaca-rs/` provides independent text, model and data-access APIs.
+- `wordflow-rs/` provides independent text, model and data-access APIs.
 - [polars-text](https://github.com/Australian-Text-Analytics-Platform/polars-text) remains a supported adapter in an independent repository.
 - [archive/](../../archive/README.md) preserves the retired FastAPI backend,
   Polars plan-storage utilities, Python environment and associated CI/packaging.
@@ -26,4 +26,4 @@ runtime. Legacy engineering pages remain references for future analysis work.
 
 See [native projects](backend/native-projects.md),
 [desktop architecture](frontend/desktop.md), and
-[package architecture](packages/ldaca-rs.md).
+[package architecture](packages/wordflow-rs.md).

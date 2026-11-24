@@ -208,6 +208,7 @@ impl PendingChange {
             }
         }
         document_matches::refresh_publications(conn, &self.scope.objects, self.scope.all)?;
+        super::source_files::collect_unused(conn)?;
         Ok(self.scope)
     }
     pub fn commit(

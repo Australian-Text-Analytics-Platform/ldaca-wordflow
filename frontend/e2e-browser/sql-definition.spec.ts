@@ -15,6 +15,7 @@ it('view SQL is editable through the shared More hover submenu', async () => {
   await role('button', { name: 'Select test', exact: true }).click();
   await press('End', role('separator', { name: 'Resize graph and data panels' }));
   const card = browser.$('[data-id=' + JSON.stringify('test') + ']');
+  await expect(card).toHaveText(expect.stringContaining('Rows & Columns: 2 × 1'));
   await hover(card);
   await role('button', { name: 'Data Block actions' }).click();
   const more = () => role('menuitem', { name: 'More', exact: true });
@@ -68,7 +69,7 @@ it('view SQL is editable through the shared More hover submenu', async () => {
   await role('button', { name: 'Save', exact: true }, dialog()).click();
   await expect(dialog()).not.toExist();
   await hover(card);
-  await expect(card).toHaveText(expect.stringContaining('Columns: 1'));
+  await expect(card).toHaveText(expect.stringContaining('Rows & Columns: 1 × 1'));
   await expect(role('cell', { name: '34', exact: true })).toBeDisplayed();
   await browser.refresh();
   await browser.$('[aria-label="Data Block graph"]').waitForExist();

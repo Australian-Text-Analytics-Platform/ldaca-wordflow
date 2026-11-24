@@ -160,6 +160,7 @@ export function JoinSubTab(props: JoinSubTabComponentProps) {
         )}
 
         <PreviewTable
+          base={props.projectBase ?? undefined}
           title={
             <span className="flex items-center gap-2">
               Preview join output

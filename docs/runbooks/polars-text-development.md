@@ -62,7 +62,12 @@ checks, feature matrices and installed-wheel acceptance.
 
 ## Shared native core
 
-The adapter resolves `ldaca-rs` from its locked Wordflow Git dependency. Run
-algorithm tests and feature checks in Wordflow; keep Series/schema and Python
+The adapter currently resolves the earlier `ldaca-rs` package from its locked
+Wordflow Git dependency. To adopt `wordflow-rs`, rename the dependency key and
+forwarded feature paths in the adapter's Cargo manifest, rename `ldaca_rs` Rust
+imports to `wordflow_rs`, update any core source-path references, then refresh
+its Cargo lockfile to a published Wordflow Git revision containing the rename.
+Do not refresh that Git dependency before the renamed source is available.
+Run algorithm tests and feature checks in Wordflow; keep Series/schema and Python
 ABI tests in the adapter repository. Model sources and provisioning scripts
 belong to the core. The adapter's script entrypoints delegate there.

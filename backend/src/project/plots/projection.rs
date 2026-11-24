@@ -1,6 +1,6 @@
 use super::*;
 
-fn column_type<'a>(columns: &'a [(String, String)], name: &str) -> Result<&'a str> {
+pub(super) fn column_type<'a>(columns: &'a [(String, String)], name: &str) -> Result<&'a str> {
     columns
         .iter()
         .find(|(n, _)| n == name)
@@ -80,9 +80,6 @@ pub(super) fn validate(request: &PlotRequest, columns: &[(String, String)]) -> R
     }
     match request {
         PlotRequest::Trends(r) => {
-            if r.groups.len() > 3 {
-                return Err(Error::invalid("Choose at most three grouping columns"));
-            }
             if r.groups
                 .iter()
                 .collect::<std::collections::HashSet<_>>()
@@ -390,89 +387,98 @@ fn aggregate(measure: Measure) -> &'static str {
         Measure::Median => "median(measurement)",
     }
 }
+pub(super) struct ReferenceProjection<'a> {
+    pub table: &'a str,
+    pub shared_groups: &'a [usize],
+}
 pub(super) fn chart_projection(
     conn: &Connection,
     request: &PlotRequest,
     columns: &[(String, String)],
     table: &str,
     query: &PlotQuery,
+    reference: Option<ReferenceProjection<'_>>,
 ) -> Result<String> {
     let rows = row_projection(conn, request, columns, table, query.uncased)?;
     let agg = aggregate(request.measure().0);
-    let common = format!(
-        "WITH rows AS ({rows}), groups AS (SELECT group_key,count(*) AS group_count FROM rows WHERE usable GROUP BY group_key HAVING count(*)>={}), eligible AS (SELECT rows.*,group_count FROM rows JOIN groups USING(group_key) WHERE usable)",
+    let mut common = format!("WITH rows AS ({rows})");
+    let mut reference_join = String::new();
+    let mut reference_values = String::new();
+    let mut axis_table = table;
+    let mut axis_rows = "SELECT bucket FROM rows WHERE usable".to_owned();
+    let mut fallback_group = String::new();
+    if let (PlotRequest::Trends(r), Some(reference)) = (request, reference) {
+        let axis = field(&r.axis);
+        let origin_table = if matches!(r.interval, Interval::Numeric { origin: None, .. })
+            && !conn.query_row(
+                &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE isfinite({axis}))"),
+                [],
+                |row| row.get::<_, bool>(0),
+            )? {
+            reference.table
+        } else {
+            table
+        };
+        axis_table = origin_table;
+        let (bucket, _, _) = trend_interval(conn, r, columns, origin_table, "bucket")?;
+        let valid_axis = if matches!(r.interval, Interval::Categories) {
+            format!("{axis} IS NOT NULL")
+        } else {
+            format!("isfinite({axis})")
+        };
+        let names = reference
+            .shared_groups
+            .iter()
+            .map(|&index| r.groups[index].as_str())
+            .collect::<Vec<_>>();
+        let key = category(columns, &names, query.uncased)?;
+        let positions = reference
+            .shared_groups
+            .iter()
+            .map(|index| format!("json_extract_string(g.group_key,'$[{index}]')"))
+            .collect::<Vec<_>>()
+            .join(",");
+        common += &format!(
+            ", reference_rows AS (SELECT {bucket} AS bucket,{key} AS reference_group,reference_words FROM {} WHERE {valid_axis}), reference_totals AS (SELECT bucket,reference_group,count(*) AS reference_rows,sum(reference_words) AS reference_words FROM reference_rows WHERE bucket IS NOT NULL GROUP BY bucket,reference_group)",
+            reference.table
+        );
+        axis_rows += " UNION ALL SELECT bucket FROM reference_totals";
+        reference_join = format!(
+            " LEFT JOIN reference_totals d ON d.bucket=grid.bucket AND d.reference_group=CAST(json_array({positions}) AS VARCHAR)"
+        );
+        reference_values = ",d.reference_rows::UBIGINT AS reference_rows,d.reference_words::UBIGINT AS reference_words".into();
+        if r.groups.is_empty() && query.minimum_rows == 0 {
+            fallback_group =
+                " UNION ALL SELECT '[]',0 WHERE NOT EXISTS (SELECT 1 FROM rows WHERE usable)"
+                    .into();
+        }
+    }
+    common += &format!(
+        ", groups AS (SELECT group_key,count(*) AS group_count FROM rows WHERE usable GROUP BY group_key HAVING count(*)>={}{fallback_group}), eligible AS (SELECT rows.*,group_count FROM rows JOIN groups USING(group_key) WHERE usable)",
         query.minimum_rows
     );
-    let groups: u64 = conn.query_row(
-        &format!("{common} SELECT count(*) FROM groups"),
-        [],
-        |row| row.get(0),
-    )?;
-    if groups > 1000 {
-        return Err(Error::new(
-            "display_capacity_exceeded",
-            "This projection contains more than 1000 groups. Saved rows are complete. Choose fewer groups or increase minimum rows per group.",
-        ));
-    }
     let sql = match request {
         PlotRequest::Trends(r) => {
-            let (_, text, step) = trend_interval(conn, r, columns, table, "grid.bucket")?;
+            let (_, text, step) = trend_interval(conn, r, columns, axis_table, "grid.bucket")?;
             let empty = if matches!(r.measure, Measure::Count | Measure::Sum) {
                 "0"
             } else {
                 "NULL"
             };
-            if matches!(r.interval, Interval::Categories) {
-                let buckets: u64 = conn.query_row(
-                    &format!("{common} SELECT count(DISTINCT bucket) FROM rows WHERE usable"),
-                    [],
-                    |row| row.get(0),
-                )?;
-                if buckets.saturating_mul(groups) > 100_000 {
-                    return Err(Error::new(
-                        "display_capacity_exceeded",
-                        "This category grid exceeds 100000 plotted values. Saved rows are complete. Choose fewer groups or categories.",
-                    ));
-                }
-                return Ok(format!(
-                    "{common}, grid AS (SELECT DISTINCT bucket FROM rows WHERE usable), aggregated AS (SELECT bucket,group_key,{agg} AS value,count(*) AS row_count,count(measurement) AS contributing_count FROM eligible GROUP BY bucket,group_key) SELECT CAST(grid.bucket AS VARCHAR) AS interval_key,CAST(grid.bucket AS VARCHAR) AS axis_value,g.group_key,g.group_count,CASE WHEN a.row_count IS NULL THEN {empty} ELSE a.value END AS value,coalesce(a.row_count,0)::UBIGINT AS row_count,coalesce(a.contributing_count,0)::UBIGINT AS contributing_count FROM grid CROSS JOIN groups g LEFT JOIN aggregated a ON a.bucket=grid.bucket AND a.group_key=g.group_key ORDER BY grid.bucket,g.group_key"
-                ));
-            }
-            let bounds = if matches!(r.interval, Interval::Numeric { .. }) {
-                "CAST(min(bucket) AS BIGINT) AS start,CAST(max(bucket) AS BIGINT) AS finish"
+            let grid = if matches!(r.interval, Interval::Categories) {
+                format!("grid AS (SELECT DISTINCT bucket FROM ({axis_rows}))")
             } else {
-                "min(bucket) AS start,max(bucket) AS finish"
-            };
-            // A correlated series may be eagerly materialized by DuckDB. Probe
-            // scalar bounds with an uncorrelated streaming series before the join.
-            let (start, finish, group_count): (Option<String>, Option<String>, u64) = conn.query_row(
-                &format!("{common} SELECT CAST(min(bucket) AS VARCHAR),CAST(max(bucket) AS VARCHAR),(SELECT count(*) FROM groups) FROM rows WHERE usable"),
-                [], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)),
-            )?;
-            if let (Some(start), Some(finish)) = (start, finish) {
-                let kind = match r.interval {
-                    Interval::Numeric { .. } => "BIGINT",
-                    _ if column_type(columns, &r.axis)? == "TIMESTAMP WITH TIME ZONE" => {
-                        "TIMESTAMPTZ"
-                    }
-                    _ => "TIMESTAMP",
+                let bounds = if matches!(r.interval, Interval::Numeric { .. }) {
+                    "CAST(min(bucket) AS BIGINT) AS start,CAST(max(bucket) AS BIGINT) AS finish"
+                } else {
+                    "min(bucket) AS start,max(bucket) AS finish"
                 };
-                let budget = 100_000 / group_count.max(1);
-                let size: u64 = conn.query_row(
-                    &format!("SELECT count(*) FROM (SELECT * FROM generate_series(CAST(? AS {kind}),CAST(? AS {kind}),{step}) LIMIT {})",budget+1),
-                    [&start,&finish], |row| row.get(0),
-                )?;
-                if size > budget && group_count > 0 {
-                    return Err(Error::new(
-                        "display_capacity_exceeded",
-                        "This interval grid exceeds 100000 plotted values. Saved rows are complete. Use wider intervals, fewer groups, or increase minimum rows per group.",
-                    ));
-                }
-            }
-            // The grid covers source bounds, even when group visibility/minimum excludes observations.
+                format!(
+                    "bounds AS (SELECT {bounds} FROM ({axis_rows})), grid AS (SELECT bucket FROM bounds, LATERAL generate_series(start,finish,{step}) AS series(bucket))"
+                )
+            };
             format!(
-                "{common}, bounds AS (SELECT {bounds} FROM rows WHERE usable), grid AS (SELECT bucket FROM bounds, LATERAL generate_series(start,finish,{step}) AS series(bucket)), aggregated AS (SELECT bucket,group_key,{agg} AS value,count(*) AS row_count,count(measurement) AS contributing_count FROM eligible GROUP BY bucket,group_key) SELECT {text} AS interval_key,CAST({text} AS VARCHAR) AS axis_value,g.group_key,g.group_count,CASE WHEN a.row_count IS NULL THEN {empty} ELSE a.value END AS value,coalesce(a.row_count,0)::UBIGINT AS row_count,coalesce(a.contributing_count,0)::UBIGINT AS contributing_count FROM grid CROSS JOIN groups g LEFT JOIN aggregated a ON a.bucket=grid.bucket AND a.group_key=g.group_key ORDER BY grid.bucket,g.group_key {}",
-                if group_count == 0 { "LIMIT 0" } else { "" }
+                "{common}, {grid}, aggregated AS (SELECT bucket,group_key,{agg} AS value,count(*) AS row_count,count(measurement) AS contributing_count FROM eligible GROUP BY bucket,group_key) SELECT {text} AS interval_key,CAST({text} AS VARCHAR) AS axis_value,g.group_key,g.group_count,CASE WHEN a.row_count IS NULL THEN {empty} ELSE a.value END AS value,coalesce(a.row_count,0)::UBIGINT AS row_count,coalesce(a.contributing_count,0)::UBIGINT AS contributing_count{reference_values} FROM grid CROSS JOIN groups g LEFT JOIN aggregated a ON a.bucket=grid.bucket AND a.group_key=g.group_key{reference_join} ORDER BY grid.bucket,g.group_key"
             )
         }
         PlotRequest::Compare(_) => format!(

@@ -154,6 +154,7 @@ export function FilterSubTab(props: FilterSubTabComponentProps) {
       </Card>
 
       <PreviewTable
+        base={props.projectBase ?? undefined}
         title={
           <span className="flex items-center gap-2">
             Preview filtered results

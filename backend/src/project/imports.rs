@@ -1,4 +1,4 @@
-//! One file/folder/ZIP plan, followed by one atomic project import.
+//! One file/folder/ZIP inspection with independently prepared import outputs.
 use super::*;
 use calamine::Reader;
 use std::{collections::BTreeSet, fs::File, io::Read, path::Component};
@@ -6,7 +6,6 @@ pub(super) mod readers;
 #[cfg(test)]
 mod tests;
 
-const MAX_FILES: usize = 100_000;
 pub(crate) const TEXT_EXTENSIONS: &[&str] = &["txt", "text", "md", "rst", "log"];
 
 #[derive(Clone, Debug, Deserialize, Serialize, utoipa::ToSchema)]
@@ -24,6 +23,8 @@ pub struct FileImportRequest {
     #[schema(value_type = Option<String>)]
     pub root: Option<PathBuf>,
     pub selected: Option<Vec<FileImportSelection>>,
+    #[serde(default)]
+    pub cloud_upload_acknowledged: bool,
 }
 #[derive(Clone, Debug, Serialize, utoipa::ToSchema)]
 pub struct ImportFile {
@@ -42,17 +43,23 @@ pub struct FileImportPlan {
     pub text_name: String,
     pub collection: bool,
     pub skipped: Vec<SkippedImportFile>,
+    #[schema(required = false)]
+    pub report: crate::ImportReport,
 }
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub struct FileImportResult {
     pub table_names: Vec<String>,
     pub skipped: Vec<SkippedImportFile>,
+    #[schema(required = false)]
+    pub report: crate::ImportReport,
 }
 pub(super) struct PreparedSource {
     pub name: String,
     pub statement: SqlStatement,
     pub arrow_schema: Option<duckdb::arrow::datatypes::SchemaRef>,
+    pub pdf: Option<super::source_files::PreparedPdf>,
 }
+#[derive(Clone)]
 struct InputFile {
     path: PathBuf,
     relative: String,
@@ -62,6 +69,8 @@ struct InputFile {
 pub(super) struct Plan {
     temporary: tempfile::TempDir,
     files: Vec<InputFile>,
+    sample_import: bool,
+    archive_prefixes: Vec<String>,
     pub inspection: FileImportPlan,
 }
 fn import_error(error: impl std::fmt::Display) -> Error {
@@ -117,11 +126,12 @@ fn checked_path(path: &Path) -> Result<PathBuf> {
 fn relative(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
-fn supported(format: &str) -> bool {
+pub(crate) fn supported(format: &str) -> bool {
     TEXT_EXTENSIONS.contains(&format)
         || matches!(
             format,
-            "csv"
+            "pdf"
+                | "csv"
                 | "tsv"
                 | "json"
                 | "jsonl"
@@ -155,14 +165,29 @@ impl Plan {
         temporary: &Path,
         cancellation: &CancellationToken,
     ) -> Result<Self> {
+        Self::collect_with_archive_names(request, temporary, cancellation, false)
+    }
+    pub(super) fn collect_with_archive_names(
+        request: &FileImportRequest,
+        temporary: &Path,
+        cancellation: &CancellationToken,
+        namespace_archives: bool,
+    ) -> Result<Self> {
         if request.paths.is_empty() {
             return Err(Error::invalid("Choose at least one file or folder"));
         }
-        let mut paths = request
-            .paths
-            .iter()
-            .map(|p| checked_path(p))
-            .collect::<Result<Vec<_>>>()?;
+        let mut unavailable = Vec::new();
+        let mut paths = Vec::new();
+        for path in &request.paths {
+            match checked_path(path) {
+                Ok(path) => paths.push(path),
+                Err(error) if error.code == "io_error" => {
+                    unavailable.push((std::path::absolute(path)?, error))
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        paths.extend(unavailable.iter().map(|(path, _)| path.clone()));
         paths.sort();
         paths.dedup();
         let parents = paths
@@ -222,19 +247,47 @@ impl Plan {
         let mut plan = Self {
             temporary: tempfile::tempdir_in(temporary)?,
             files: Vec::new(),
+            sample_import: namespace_archives,
+            archive_prefixes: Vec::new(),
             inspection: FileImportPlan {
                 files: Vec::new(),
                 text_name,
                 collection: folders > 0 || paths.iter().any(|p| extension(p) == "zip"),
                 skipped: Vec::new(),
+                report: Default::default(),
             },
         };
-        let mut visited = 0;
+        for (path, error) in &unavailable {
+            plan.discovery_failure(
+                path.clone(),
+                relative(path.strip_prefix(&root).unwrap_or(path)),
+                error.clone(),
+            );
+        }
         for path in &paths {
+            if unavailable.iter().any(|(missing, _)| missing == path) {
+                continue;
+            }
             if path.is_dir() {
-                plan.walk(path, &root, &mut visited, cancellation)?;
+                if let Err(error) = plan.walk(path, &root, cancellation) {
+                    if error.code == "invalid_request" || error.code == "interrupted" {
+                        return Err(error);
+                    }
+                    plan.discovery_failure(
+                        path.clone(),
+                        relative(path.strip_prefix(&root).unwrap_or(path)),
+                        error,
+                    );
+                }
             } else if extension(path) == "zip" {
-                let prefix = if paths.len() == 1 {
+                let prefix = if namespace_archives {
+                    let name = relative(path.strip_prefix(&root).unwrap_or(path));
+                    format!(
+                        "{}/",
+                        name.rsplit_once('.')
+                            .map_or(name.as_str(), |(stem, _)| stem)
+                    )
+                } else if paths.len() == 1 {
                     String::new()
                 } else {
                     format!(
@@ -242,12 +295,23 @@ impl Plan {
                         stem(&relative(path.strip_prefix(&root).unwrap_or(path)))
                     )
                 };
-                plan.zip(path, &prefix, &mut visited, cancellation)?;
+                if namespace_archives {
+                    plan.archive_prefixes.push(prefix.clone());
+                }
+                if let Err(error) = plan.zip(path, &prefix, cancellation) {
+                    if error.code == "invalid_request" || error.code == "interrupted" {
+                        return Err(error);
+                    }
+                    plan.discovery_failure(
+                        path.clone(),
+                        relative(path.strip_prefix(&root).unwrap_or(path)),
+                        error,
+                    );
+                }
             } else {
                 plan.add(
                     path.clone(),
                     relative(path.strip_prefix(&root).unwrap_or(path)),
-                    &mut visited,
                     cancellation,
                 )?;
             }
@@ -267,16 +331,37 @@ impl Plan {
         }
         Ok(plan)
     }
-    fn walk(
-        &mut self,
-        folder: &Path,
-        root: &Path,
-        visited: &mut usize,
-        cancellation: &CancellationToken,
-    ) -> Result<()> {
+    fn discovery_failure(&mut self, path: PathBuf, relative: String, error: Error) {
+        self.inspection.report.items.push(crate::ImportItem {
+            source: relative.clone(),
+            sheet: None,
+            outcome: crate::ImportOutcome::Failed,
+            table_names: Vec::new(),
+            error: Some(error),
+        });
+        if !self.files.iter().any(|file| file.relative == relative) {
+            self.files.push(InputFile {
+                format: extension(&path),
+                path,
+                relative,
+                sheets: Vec::new(),
+            });
+        }
+    }
+    fn walk(&mut self, folder: &Path, root: &Path, cancellation: &CancellationToken) -> Result<()> {
         for entry in std::fs::read_dir(folder)? {
             check_cancellation(cancellation)?;
-            let entry = entry?;
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    self.discovery_failure(
+                        folder.to_owned(),
+                        relative(folder.strip_prefix(root).unwrap_or(folder)),
+                        error.into(),
+                    );
+                    continue;
+                }
+            };
             let rel = entry
                 .path()
                 .strip_prefix(root)
@@ -285,40 +370,39 @@ impl Plan {
             if hidden(Path::new(&rel)) {
                 continue;
             }
-            let metadata = std::fs::symlink_metadata(entry.path())?;
+            let metadata = match std::fs::symlink_metadata(entry.path()) {
+                Ok(metadata) => metadata,
+                Err(error) => {
+                    self.discovery_failure(entry.path(), rel, error.into());
+                    continue;
+                }
+            };
             if is_link(&metadata) {
                 continue;
             }
             if metadata.is_dir() {
-                self.walk(&entry.path(), root, visited, cancellation)?;
+                if let Err(error) = self.walk(&entry.path(), root, cancellation) {
+                    if matches!(error.code.as_str(), "invalid_request" | "interrupted") {
+                        return Err(error);
+                    }
+                    self.discovery_failure(entry.path(), rel, error);
+                }
             } else if metadata.is_file() {
-                self.add(entry.path(), rel, visited, cancellation)?;
+                self.add(entry.path(), rel, cancellation)?;
             }
         }
         Ok(())
-    }
-    fn count(visited: &mut usize) -> Result<()> {
-        *visited += 1;
-        if *visited > MAX_FILES {
-            Err(Error::invalid(
-                "Import traversal is limited to 100,000 files",
-            ))
-        } else {
-            Ok(())
-        }
     }
     fn add(
         &mut self,
         path: PathBuf,
         relative: String,
-        visited: &mut usize,
         cancellation: &CancellationToken,
     ) -> Result<()> {
         check_cancellation(cancellation)?;
         if hidden(Path::new(&relative)) {
             return Ok(());
         }
-        Self::count(visited)?;
         let format = extension(&path);
         if !supported(&format) {
             self.inspection.skipped.push(SkippedImportFile {
@@ -339,10 +423,19 @@ impl Plan {
             return Ok(());
         }
         let sheets = if workbook(&format) {
-            calamine::open_workbook_auto(&path)
-                .map_err(|e| import_error(format!("{relative}: {e}")))?
-                .sheet_names()
-                .to_vec()
+            match calamine::open_workbook_auto(&path) {
+                Ok(book) => book.sheet_names().to_vec(),
+                Err(error) => {
+                    self.inspection.report.items.push(crate::ImportItem {
+                        source: relative.clone(),
+                        sheet: None,
+                        outcome: crate::ImportOutcome::Failed,
+                        table_names: Vec::new(),
+                        error: Some(import_error(error)),
+                    });
+                    Vec::new()
+                }
+            }
         } else {
             Vec::new()
         };
@@ -354,17 +447,25 @@ impl Plan {
         });
         Ok(())
     }
-    fn zip(
-        &mut self,
-        path: &Path,
-        prefix: &str,
-        visited: &mut usize,
-        cancellation: &CancellationToken,
-    ) -> Result<()> {
+    fn zip(&mut self, path: &Path, prefix: &str, cancellation: &CancellationToken) -> Result<()> {
         let mut archive = zip::ZipArchive::new(File::open(path)?).map_err(import_error)?;
         for index in 0..archive.len() {
             check_cancellation(cancellation)?;
-            let mut entry = archive.by_index(index).map_err(import_error)?;
+            let mut entry = match archive.by_index(index) {
+                Ok(entry) => entry,
+                Err(error) => {
+                    self.discovery_failure(
+                        path.to_owned(),
+                        format!(
+                            "{prefix}{}#entry-{}",
+                            relative(path.file_name().map(Path::new).unwrap_or(path)),
+                            index + 1
+                        ),
+                        import_error(error),
+                    );
+                    continue;
+                }
+            };
             if entry.is_dir() || entry.is_symlink() {
                 continue;
             }
@@ -377,44 +478,77 @@ impl Plan {
             let rel = format!("{prefix}{}", relative(&enclosed));
             let format = extension(&enclosed);
             if !supported(&format) {
-                self.add(enclosed, rel, visited, cancellation)?;
+                self.add(enclosed, rel, cancellation)?;
                 continue;
             }
             let extracted =
                 self.temporary
                     .path()
                     .join(format!("zip-{index}-{}.{}", self.files.len(), format));
-            let mut output = File::create(&extracted)?;
-            // No byte cap: cancellation and the shared traversal bound govern this reader.
-            let mut buffer = [0_u8; 64 * 1024];
-            loop {
-                check_cancellation(cancellation)?;
-                let len = entry.read(&mut buffer)?;
-                if len == 0 {
-                    break;
+            let copied = (|| -> Result<()> {
+                let mut output = File::create(&extracted)?;
+                // No application size/count cap; cancellation remains available throughout extraction.
+                let mut buffer = [0_u8; 64 * 1024];
+                loop {
+                    check_cancellation(cancellation)?;
+                    let len = entry.read(&mut buffer)?;
+                    if len == 0 {
+                        break;
+                    }
+                    std::io::Write::write_all(&mut output, &buffer[..len])?;
                 }
-                std::io::Write::write_all(&mut output, &buffer[..len])?;
+                Ok(())
+            })();
+            if let Err(error) = copied {
+                if error.code == "interrupted" {
+                    return Err(error);
+                }
+                self.discovery_failure(extracted, rel, error);
+                continue;
             }
-            self.add(extracted, rel, visited, cancellation)?;
+            self.add(extracted, rel, cancellation)?;
         }
         Ok(())
     }
-    pub(super) fn prepare(
-        &mut self,
+    pub(super) fn redact_inspection_errors(&mut self) {
+        let mut items = std::mem::take(&mut self.inspection.report.items);
+        for item in &mut items {
+            if let Some(error) = &mut item.error {
+                self.redact_error(error);
+            }
+        }
+        self.inspection.report.items = items;
+    }
+    pub(super) fn redact_error(&self, error: &mut Error) {
+        for file in &self.files {
+            error.message = error
+                .message
+                .replace(file.path.to_string_lossy().as_ref(), &file.relative);
+        }
+        error.message = error.message.replace(
+            self.temporary.path().to_string_lossy().as_ref(),
+            "[sample preparation]",
+        );
+    }
+    pub(super) fn units(
+        &self,
         selected: Option<&[FileImportSelection]>,
-        cancellation: &CancellationToken,
-    ) -> Result<Vec<PreparedSource>> {
+    ) -> Result<Vec<ImportUnit>> {
         if let Some(selected) = selected {
             for selection in selected {
-                let Some(file) = self.files.iter().find(|f| f.relative == selection.path) else {
-                    return Err(Error::invalid(
-                        "An import selection is no longer available. Inspect the files again.",
-                    ));
-                };
+                let file = self
+                    .files
+                    .iter()
+                    .find(|f| f.relative == selection.path)
+                    .ok_or_else(|| {
+                        Error::invalid(
+                            "An import selection is no longer available. Inspect the files again.",
+                        )
+                    })?;
                 if selection
                     .sheet
                     .as_ref()
-                    .is_some_and(|s| !file.sheets.contains(s))
+                    .is_some_and(|sheet| !file.sheets.contains(sheet))
                 {
                     return Err(Error::invalid(
                         "A selected workbook sheet is no longer available",
@@ -428,60 +562,156 @@ impl Plan {
                     .any(|s| s.path == file.relative && s.sheet.as_deref() == sheet)
             })
         };
-        let mut sources = Vec::new();
-        let mut texts = Vec::new();
-        for file in &self.files {
-            check_cancellation(cancellation)?;
-            if workbook(&file.format) {
-                let mut book = calamine::open_workbook_auto(&file.path).map_err(import_error)?;
+        let mut units = Vec::new();
+        let mut texts = std::collections::BTreeMap::<String, Vec<usize>>::new();
+        for (index, file) in self.files.iter().enumerate() {
+            if TEXT_EXTENSIONS.contains(&file.format.as_str()) {
+                if chosen(file, None) {
+                    let group = if self.sample_import {
+                        self.archive_prefixes
+                            .iter()
+                            .find(|prefix| file.relative.starts_with(prefix.as_str()))
+                            .map(|prefix| prefix.trim_end_matches('/').to_owned())
+                            .unwrap_or_else(|| file.relative.clone())
+                    } else {
+                        self.inspection.text_name.clone()
+                    };
+                    texts.entry(group).or_default().push(index);
+                }
+            } else if workbook(&file.format) && !file.sheets.is_empty() {
                 for sheet in &file.sheets {
-                    if !chosen(file, Some(sheet)) {
-                        continue;
+                    if chosen(file, Some(sheet)) {
+                        units.push(ImportUnit {
+                            source: file.relative.clone(),
+                            sheet: Some(sheet.clone()),
+                            files: vec![index],
+                        });
                     }
-                    let range = book.worksheet_range(sheet).map_err(import_error)?;
-                    let output = self
-                        .temporary
-                        .path()
-                        .join(format!("table-{}.parquet", sources.len()));
-                    readers::spreadsheet(range, &output, cancellation).map_err(|e| {
-                        import_error(format!("{} [{sheet}]: {}", file.relative, e.message))
-                    })?;
-                    sources.push(readers::parquet_source(
-                        format!("{}_{sheet}", stem(&file.relative)),
-                        &output,
-                        Default::default(),
-                    ));
                 }
             } else if chosen(file, None) {
-                if TEXT_EXTENSIONS.contains(&file.format.as_str()) {
-                    texts.push(file);
+                units.push(ImportUnit {
+                    source: file.relative.clone(),
+                    sheet: None,
+                    files: vec![index],
+                });
+            }
+        }
+        for (source, files) in texts {
+            units.push(ImportUnit {
+                source,
+                sheet: None,
+                files,
+            });
+        }
+        Ok(units)
+    }
+    pub(super) fn pdf_input(&self, unit: &ImportUnit) -> Option<(PathBuf, String, PathBuf)> {
+        let file = &self.files[unit.files[0]];
+        (file.format == "pdf"
+            && !self
+                .inspection
+                .report
+                .items
+                .iter()
+                .any(|item| item.source == unit.source && item.error.is_some()))
+        .then(|| {
+            (
+                file.path.clone(),
+                file.relative.clone(),
+                self.temporary.path().to_owned(),
+            )
+        })
+    }
+    pub(super) fn prepare_unit(
+        &mut self,
+        unit: &ImportUnit,
+        cancellation: &CancellationToken,
+    ) -> Result<PreparedSource> {
+        check_cancellation(cancellation)?;
+        let file = &self.files[unit.files[0]];
+        if let Some(error) = self
+            .inspection
+            .report
+            .items
+            .iter()
+            .find(|item| {
+                item.source == unit.source
+                    || unit
+                        .files
+                        .iter()
+                        .any(|index| self.files[*index].relative == item.source)
+            })
+            .and_then(|item| {
+                item.error.clone().map(|error| Error {
+                    message: format!("{}: {}", item.source, error.message),
+                    ..error
+                })
+            })
+        {
+            return Err(error);
+        }
+        let output = self.temporary.path().join(format!(
+            "unit-{}-{}.parquet",
+            unit.files[0],
+            unit.sheet
+                .as_deref()
+                .unwrap_or("data")
+                .chars()
+                .filter(|c| c.is_alphanumeric())
+                .collect::<String>()
+        ));
+        if TEXT_EXTENSIONS.contains(&file.format.as_str()) {
+            let files = unit
+                .files
+                .iter()
+                .map(|i| &self.files[*i])
+                .collect::<Vec<_>>();
+            if readers::texts(&files, &output, &mut self.inspection.skipped, cancellation)? == 0 {
+                return Err(Error::invalid("No readable text files"));
+            }
+            return Ok(readers::parquet_source(
+                if self.sample_import {
+                    stem(&unit.source)
                 } else {
-                    sources.push(readers::table(
-                        file,
-                        self.temporary.path(),
-                        sources.len(),
-                        cancellation,
-                    )?);
-                }
-            }
-        }
-        if !texts.is_empty() {
-            let output = self.temporary.path().join("texts.parquet");
-            let count =
-                readers::texts(&texts, &output, &mut self.inspection.skipped, cancellation)?;
-            if count > 0 {
-                sources.push(readers::parquet_source(
-                    self.inspection.text_name.clone(),
-                    &output,
-                    Default::default(),
-                ));
-            }
-        }
-        if sources.is_empty() {
-            return Err(Error::invalid(
-                "The selection contains no supported input with readable data",
+                    self.inspection.text_name.clone()
+                },
+                &output,
+                None,
             ));
         }
-        Ok(sources)
+        if let Some(sheet) = &unit.sheet {
+            let mut book = calamine::open_workbook_auto(&file.path).map_err(import_error)?;
+            let range = book.worksheet_range(sheet).map_err(import_error)?;
+            readers::spreadsheet(range, &output, cancellation)?;
+            return Ok(readers::parquet_source(
+                format!("{}_{}", stem(&file.relative), sheet),
+                &output,
+                None,
+            ));
+        }
+        if file.format == "pdf" {
+            return Err(Error::new(
+                "ocr_unavailable",
+                "PDF import requires PaddleOCR",
+            ));
+        }
+        readers::table(file, self.temporary.path(), unit.files[0], cancellation)
     }
+    #[cfg(test)]
+    pub(super) fn prepare(
+        &mut self,
+        selected: Option<&[FileImportSelection]>,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<PreparedSource>> {
+        self.units(selected)?
+            .iter()
+            .map(|unit| self.prepare_unit(unit, cancellation))
+            .collect()
+    }
+}
+#[derive(Clone)]
+pub(super) struct ImportUnit {
+    pub source: String,
+    pub sheet: Option<String>,
+    files: Vec<usize>,
 }

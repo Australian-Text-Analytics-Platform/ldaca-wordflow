@@ -7,7 +7,7 @@ paths and do not select an application identity or modify the process environmen
 
 | Category | Browser path beneath `DATA_DIR/<id>` | Ownership |
 | --- | --- | --- |
-| Config | `config/` | `preferences.json`, nonsecret `ai-providers.json` |
+| Config | `config/` | `preferences.json`, nonsecret `ai-providers.json`, private `credentials.json` |
 | Data | `state/` | Durable application state |
 | Local data | `local/` | Host-local persistent state, worker socket and lock |
 | Cache | `cache/` | HF hub trees, Lindera, UDPipe, ICU, language assets, reusable token/embedding databases |
@@ -70,7 +70,10 @@ Moving staging to a different filesystem does not relax this requirement.
 
 Theme is `light-2026` or `dark-2026`. Sidebar width is 160–400 pixels; right panel
 ratio is 0.15–0.8 and project graph ratio is 0.2–0.8. Ratios must be finite.
-Recent desktop import paths retain at most ten entries. Project settings,
+Recent import references retain at most ten entries per host: absolute desktop paths
+and server-relative data-library names in the browser. Removing a recent entry
+changes history only. Browser uploads remain in the data library until explicitly
+deleted through Project & Data. Project settings,
 analyses and drafts retain their project/runtime owners. Desktop updater state
 remains separately owned by `updater-settings.json` in the resolved app data directory.
 Hidden tools use current tool IDs; Data Loader cannot be hidden. Guidance
@@ -100,27 +103,39 @@ manually resized; sidebar section ratios likewise reset on reload.
 
 ## Credentials and model caches
 
-Desktop and single-user server keys support explicit session-only or OS credential
-storage. Provider keys retain the `<host-identity>.ai.providers` namespace. Session credentials disappear
-when the host stops. Multi-user worker metadata accepts
-only `none` or `browser` credential ownership. Browser provider keys use
-`wordflow-provider-credentials:v1:<account-UUID>` localStorage entries containing
-`{"version":1,"connections":{"<connection-UUID>":"<key>"}}`. The credentials
-belong to that browser profile and account; clearing browser storage removes them.
-LDaCA access tokens are entered inline in Data Loader and retained only in window
-memory. They are never written to preferences, localStorage, host credential
-stores or project files. No legacy credentials migrate automatically.
+PaddleOCR uses the shared build-time `PADDLEOCR_ACCESS_TOKEN`, compiled only into
+native Rust. It never enters frontend assets, project files, preferences, task
+reports or logs. Local direnv loads ignored `.envrc.local`; release jobs receive
+GitHub Secrets. Rotation requires rebuilding and redistributing packages. This
+distributed credential is extractable from native binaries and cannot enforce
+per-installation quotas. Provider responses govern the shared account allowance.
+See the [release setup](../runbooks/desktop-runtime.md#paddleocr-release-credential).
 
-Model discovery and inference supply keys in operation headers
-`x-wordflow-ai-provider` and `x-wordflow-ai-key`. A request-scoped Rust adapter
-retains the key only for that operation, including its accepted task lifetime.
-Keys are excluded from provider metadata, stored analysis requests, project
-files, logs, cache keys and frontend query persistence. Logout revokes only the
-presented session, clears active browser memory by leaving the application, and
-retains account-partitioned browser keys for a subsequent sign-in.
-LDaCA search, browse and import receive the window token explicitly in their
-operation body. Public collections also work without a token. Frontend mutation
-variables and query keys never contain Portal tokens.
+PDF originals belong to project-private BLOB storage with managed provenance
+ownership, not host caches. Moving a project needs no external original path.
+The per-tab/window cloud-upload acknowledgment uses
+`wordflow.pdf-cloud-consent.v1` in sessionStorage and is not a credential.
+
+User-entered AI keys and LDaCA access tokens default to **This window**. A window
+credential lives in renderer memory and clears when the window reloads or signs
+out. **Save for this user** writes the actual secret to an atomically replaced
+`config/credentials.json` under the host user or authenticated account root.
+The file follows the platform's private file permissions. Ordinary preferences
+and connection metadata endpoints return only credential status and ownership.
+Deleting or changing a credential does not affect already accepted operations.
+
+Legacy desktop or single-user keys in the OS credential store and legacy
+account-partitioned browser keys remain usable until explicitly changed or
+removed. A successful move removes the older copy. Browser key lookup uses
+`wordflow-provider-credentials:v1:<account-UUID>` for the legacy mode only.
+
+Window AI keys accompany model discovery and inference in the operation headers
+`x-wordflow-ai-provider` and `x-wordflow-ai-key`. The Rust request adapter retains
+the key for the accepted operation. Saved keys resolve inside the owning host.
+Portal operations use an explicitly supplied window token or resolve the saved
+token inside the host. Public collections work without a credential. Secrets
+are excluded from project files, stored analysis requests, logs and frontend
+query and mutation caches.
 
 ## Storage inspection
 

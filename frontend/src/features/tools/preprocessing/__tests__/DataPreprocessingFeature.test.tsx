@@ -4,7 +4,7 @@ import { useProjectPreview } from '@/features/project/previewState';
 import { useSelectionStore } from '@/stores/selectionStore';
 import { ToolInputScope, useInputDestinations } from '@/features/tools/common/inputDestinations';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Field, Int64, Utf8, tableFromArrays } from 'apache-arrow';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -373,4 +373,69 @@ it('hands unfinished SQL to the editor and previews a corrected expression', asy
   mocks.parse.mockResolvedValue({ kind: 'sql', sql: 'lower("Body")' });
   expect(build.getByLabelText('DuckDB expression')).toHaveValue('lower("Body")');
   expect(mocks.parse).not.toHaveBeenCalled();
+});
+
+describe('Join shared-column defaults', () => {
+  const projectNodes = [
+    { ...nodes[0]!, table_name: 'Tweets', document_column: null },
+    { ...nodes[0]!, table_name: 'Candidates', document_column: null },
+  ];
+  const schema = (names: string[]) => names.map((name) => ({ name, field: new Field(name, new Utf8()) }));
+  beforeEach(() => {
+    usePreprocessingInputs.setState({ join: { left: null, right: null } });
+    mocks.schema.mockImplementation(async (_base, target) => schema(
+      target.name === 'Tweets' ? ['tweet_id', 'username', 'party'] : ['party', 'username'],
+    ));
+  });
+  it('waits for both schemas and selects the first shared column in left-column order', async () => {
+    let finishRight!: (value: ReturnType<typeof schema>) => void;
+    const rightSchema = new Promise<ReturnType<typeof schema>>((resolve) => { finishRight = resolve; });
+    mocks.schema.mockImplementation(async (_base, target) => target.name === 'Tweets'
+      ? schema(['tweet_id', 'username', 'party']) : rightSchema);
+    usePreprocessingInputs.getState().setJoin('left', { node_id: 'Tweets', column: 'tweet_id' });
+    usePreprocessingInputs.getState().setJoin('right', { node_id: 'Candidates', column: 'party' });
+    mount(projectNodes);
+    const join = await tab('Join');
+    await waitFor(() => expect(join.getByRole('combobox', { name: 'Left column:' })).toHaveTextContent('tweet_id'));
+    await act(async () => { finishRight(schema(['party', 'username'])); });
+    await waitFor(() => expect(join.getByRole('combobox', { name: 'Left column:' })).toHaveTextContent('username'));
+    expect(join.getByRole('combobox', { name: 'Right column:' })).toHaveTextContent('username');
+    expect(usePreprocessingInputs.getState().join).toEqual({
+      left: { node_id: 'Tweets', column: 'username' },
+      right: { node_id: 'Candidates', column: 'username' },
+    });
+  });
+  it('preserves an explicit column choice even when it equals the initial default', async () => {
+    usePreprocessingInputs.getState().setJoin('left', { node_id: 'Tweets', column: 'tweet_id' });
+    const view = mount(projectNodes);
+    const join = await tab('Join');
+    const selector = await join.findByRole('combobox', { name: 'Left column:' });
+    await waitFor(() => expect(selector).toHaveTextContent('tweet_id'));
+    await userEvent.click(selector);
+    await userEvent.click(screen.getByRole('option', { name: 'tweet_id', exact: true }));
+    expect(usePreprocessingInputs.getState().join.left?.columnManuallySelected).toBe(true);
+    act(() => usePreprocessingInputs.getState().setJoin('right', { node_id: 'Candidates', column: 'party' }));
+    await waitFor(() => expect(join.getByRole('combobox', { name: 'Right column:' })).toHaveTextContent('party'));
+    expect(selector).toHaveTextContent('tweet_id');
+    view.unmount();
+    mount(projectNodes);
+    const restored = await tab('Join');
+    await waitFor(() => expect(restored.getByRole('combobox', { name: 'Right column:' })).toHaveTextContent('party'));
+    expect(restored.getByRole('combobox', { name: 'Left column:' })).toHaveTextContent('tweet_id');
+    const leftControls = within(restored.getByRole('group', { name: 'Left input controls' }));
+    await userEvent.click(leftControls.getByRole('button', { name: 'Clear all' }));
+    await userEvent.click(leftControls.getByRole('button', { name: 'Add data block' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Tweets', exact: true }));
+    await waitFor(() => expect(restored.getByRole('combobox', { name: 'Left column:' })).toHaveTextContent('username'));
+    expect(restored.getByRole('combobox', { name: 'Right column:' })).toHaveTextContent('username');
+  });
+  it('keeps independent defaults when there is no shared column name', async () => {
+    mocks.schema.mockImplementation(async (_base, target) => schema(target.name === 'Tweets' ? ['tweet_id'] : ['party']));
+    usePreprocessingInputs.getState().setJoin('left', { node_id: 'Tweets', column: 'tweet_id' });
+    usePreprocessingInputs.getState().setJoin('right', { node_id: 'Candidates', column: 'party' });
+    mount(projectNodes);
+    const join = await tab('Join');
+    await waitFor(() => expect(join.getByRole('combobox', { name: 'Right column:' })).toHaveTextContent('party'));
+    expect(join.getByRole('combobox', { name: 'Left column:' })).toHaveTextContent('tweet_id');
+  });
 });

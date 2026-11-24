@@ -30,6 +30,17 @@ export type ConcordancePreviewRequest = Omit<
   'search'
 > & { search: ConcordanceSearch };
 
+function wireSearch(search: ConcordanceSearch) {
+  const { regex, ignore_punctuation, left_context, right_context, ...visible } = search;
+  return {
+    ...visible,
+    ...(regex ? { regex } : {}),
+    ...(ignore_punctuation === (search.mode === 'text') ? {} : { ignore_punctuation }),
+    ...(left_context === 10 ? {} : { left_context }),
+    ...(right_context === 10 ? {} : { right_context }),
+  };
+}
+
 export type ConcordancePublishSource = components['schemas']['PublishSource'];
 
 export async function runConcordance(
@@ -41,7 +52,7 @@ export async function runConcordance(
     await (
       await request(base, '/api/project/tabs/{id}/concordance', 'post', {
         path: { id: tabId },
-        body: input,
+        body: { ...input, search: wireSearch(input.search) },
       })
     ).json(),
     'concordance',
@@ -71,7 +82,7 @@ export async function previewConcordance(
   return documentMatchPage(
     await request(base, '/api/project/tabs/{id}/concordance/preview', 'post', {
       path: { id },
-      body: input,
+      body: { ...input, search: wireSearch(input.search) },
       signal,
     }),
   );

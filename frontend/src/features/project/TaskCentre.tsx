@@ -1,3 +1,4 @@
+import { ImportReport } from './ImportReport';
 import { TaskRows } from '@/components/layout/sidebar/TaskRows';
 import type { NativeTask } from '@/features/project/tasksApi';
 import type { Tab } from '@/features/tools/common/analysisApi';
@@ -23,7 +24,15 @@ export function TaskCentre({
   openTab?: (tab: Tab) => void;
   showSucceeded?: boolean;
 }) {
-  const visibleTasks = showSucceeded ? tasks : tasks.filter((task) => task.state !== 'succeeded');
+  const visibleTasks = showSucceeded
+    ? tasks
+    : tasks.filter(
+        (task) =>
+          task.state !== 'succeeded' ||
+          task.import_report?.items.some(
+            (item) => item.outcome === 'failed' || item.outcome === 'not_started',
+          ),
+      );
   return (
     <div className="space-y-2">
       {reconnecting && (
@@ -67,6 +76,9 @@ export function TaskCentre({
                 },
         }))}
       />
+      {visibleTasks.map((task) => (
+        <ImportReport key={task.id} task={task} />
+      ))}
     </div>
   );
 }

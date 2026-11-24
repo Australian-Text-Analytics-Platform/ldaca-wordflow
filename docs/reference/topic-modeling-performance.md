@@ -7,6 +7,25 @@ context require memory proportional to the fitted data. See
 [native analysis ownership](../architecture/backend/native-analyses.md#topic-modelling)
 and [API contracts](native-project-api.md#topic-modelling).
 
+## Large retained results, 24 November 2026
+
+A local synthetic fixture opened the native chart component with 2,238 topics,
+selected topic 2,237, switched to 100 topics and returned to the full count.
+Measurements start after fixture modules load and end after the chart signals
+readiness and paints. The fixture uses production React and a Vite serving
+environment on Apple Silicon.
+
+| Browser | Initial chart | Selection | 100 topics | Full count again |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium headless | 572 ms | 167 ms | 83 ms | 378 ms |
+| Safari (WebKit) | 608 ms | 82 ms | 148 ms | 385 ms |
+
+The result controls keep the full topic range. The chart derives positions from
+native coordinates. The separate `benchmark_large_retained_topic_result` Rust
+test measures saved result queries using a synthetic retained hierarchy. In the
+local debug build, the full map took 6.4 ms and its word projection took 5.9 ms.
+The 100-topic cut took 67.3 ms for the map and 6.5 ms for words.
+
 ## Local measurements, 26 September 2026
 
 The native debug benchmark ran on the local Apple Silicon macOS host with the

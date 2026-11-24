@@ -56,11 +56,11 @@ export async function withResearchFile(
   const previousRecents = (await getTestPreferences()).recentDataFiles;
   try {
     await $('button[aria-label="Data Loader"]').click();
-    await $('[role="tab"]=Local files').click();
+    await $('[role="tab"]=Files').click();
     const input = $('input[aria-label="Data file path"]');
     if (await input.isExisting()) {
       await input.setValue(path);
-      await $('button=Choose files…').click();
+      await $('button=Drop data files or folders here, or click to select').click();
     } else {
       await $('[data-project-file-drop="loader"]').execute((element, filePath) => {
         const dataTransfer = new DataTransfer();
@@ -138,4 +138,11 @@ export async function setResearchTheme(dark: boolean) {
   if (((await toggle.getAttribute('aria-checked')) === 'true') !== dark) await toggle.click();
   await browser.keys('Escape');
   await $('[role="dialog"]').waitForExist({ reverse: true });
+}
+
+/** Open or close the shared disclosure without toggling an already restored section. */
+export async function setAdvanced(scope: ChainablePromiseElement, open: boolean) {
+  const trigger = scope.$('button=Advanced');
+  if (await trigger.getAttribute('aria-expanded') !== String(open)) await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', String(open));
 }

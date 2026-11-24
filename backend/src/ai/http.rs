@@ -100,12 +100,13 @@ async fn models(
     }
     if let Some((revision, models)) = config.0.models.lock().await.get(&id)
         && !config.0.browser_owned
+        && connection.credential_mode != CredentialMode::Window
         && *revision == connection.revision
     {
         return Ok(Json(models.clone()));
     }
     let values = discover(&config.0.client, &connection, key.as_deref()).await?;
-    if !config.0.browser_owned {
+    if !config.0.browser_owned && connection.credential_mode != CredentialMode::Window {
         config
             .0
             .models

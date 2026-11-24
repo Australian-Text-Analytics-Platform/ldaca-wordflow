@@ -22,9 +22,9 @@ impl Database {
         let object = name.into().resolve(&self.conn)?;
         let relation = object.relation;
         let (limit, offset, order) = if let Some(page) = page {
-            if page.page == 0 || !(1..=1000).contains(&page.page_size) {
+            if page.page == 0 || page.page_size == 0 {
                 return Err(Error::invalid(
-                    "Page must be positive and page size must be between 1 and 1000",
+                    "Page must be positive and page size must be positive",
                 ));
             }
             let offset = (page.page - 1)
@@ -43,7 +43,7 @@ impl Database {
                 })
                 .collect::<Vec<_>>();
             (
-                page.page_size + 1,
+                page.page_size.saturating_add(1),
                 offset,
                 if order.is_empty() {
                     String::new()

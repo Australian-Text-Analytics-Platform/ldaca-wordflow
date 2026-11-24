@@ -91,9 +91,9 @@ file.
 ### Packages
 
 - `backend/`: native project lifecycle, SQL, graph metadata and imports.
-- `ldaca-rs/`: reusable text algorithms, model inference and ONI/RO-Crate data access.
+- `wordflow-rs/`: reusable text algorithms, model inference and ONI/RO-Crate data access.
 - `frontend/`: React interface and Tauri desktop host.
-- [polars-text](https://github.com/Australian-Text-Analytics-Platform/polars-text): independent Polars/Python adapter over `ldaca-rs`.
+- [polars-text](https://github.com/Australian-Text-Analytics-Platform/polars-text): independent Polars/Python adapter over `wordflow-rs`.
 - `ldaca-analytics-sample-data/`: remote sample data.
 - `ldaca-wordflow-docs/`: published user-documentation mirror.
 - [archive/](archive/README.md): retired Python backend and associated infrastructure,
@@ -115,7 +115,8 @@ vp run build:desktop:mac   # Regular macOS application bundle
 Rust/Cargo is required. The active application does not need a Python environment
 or a Data Root. The browser preview uses the native project interface; the old
 FastAPI server workflow is archived. The optional `polars-text` adapter is
-developed in its own repository and resolves `ldaca-rs` from a locked Git dependency.
+developed in its own repository. Its locked Git dependency retains the earlier
+`ldaca-rs` package name until the adapter upgrades to the renamed `wordflow-rs` core.
 
 See the [engineering index](docs/index.md),
 [development instructions](docs/runbooks/development.md), and

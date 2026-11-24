@@ -124,7 +124,7 @@ async fn inspect_caches(
             paths
                 .into_iter()
                 .map(|(cache, path)| {
-                    ldaca_rs::text_cache_size(&path)
+                    wordflow_rs::text_cache_size(&path)
                         .map(|bytes| ReusableCacheSize { cache, bytes })
                         .map_err(cache_error)
                 })
@@ -144,15 +144,16 @@ async fn clear_cache(
     axum::extract::Path(cache): axum::extract::Path<ReusableCache>,
 ) -> crate::error::Result<Json<ReusableCacheSize>> {
     let path = cache.path(&locations)?;
-    let bytes =
-        tokio::task::spawn_blocking(move || ldaca_rs::clear_text_cache(&path).map_err(cache_error))
-            .await??
-            .ok_or_else(|| {
-                crate::Error::new(
-                    "cache_busy",
-                    "This cache is in use. Wait for active analyses to finish, then retry.",
-                )
-            })?;
+    let bytes = tokio::task::spawn_blocking(move || {
+        wordflow_rs::clear_text_cache(&path).map_err(cache_error)
+    })
+    .await??
+    .ok_or_else(|| {
+        crate::Error::new(
+            "cache_busy",
+            "This cache is in use. Wait for active analyses to finish, then retry.",
+        )
+    })?;
     Ok(Json(ReusableCacheSize { cache, bytes }))
 }
 

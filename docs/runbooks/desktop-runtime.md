@@ -21,12 +21,12 @@ releases keep the production identity. Raw `tauri dev` does not load this
 override automatically. Restart an already-running development app once to
 pick up the new identity.
 
-The root Cargo development profile optimizes `ldaca-rs`, `wordflow-backend` and
+The root Cargo development profile optimizes `wordflow-rs`, `wordflow-backend` and
 external dependencies at level 3. This covers both numerical libraries and
 generic analysis code instantiated by their callers. The Tauri shell and other
 workspace crates keep their normal development optimization settings. Debug
 assertions, integer overflow checks, incremental compilation, Vite hot reload and
-the webview inspector remain enabled. The existing `ldaca-rs` setting omits its
+the webview inspector remain enabled. The existing `wordflow-rs` setting omits its
 debug information; other crates retain their normal development debug settings.
 These profile settings also apply to default `cargo test` builds through Cargo's
 test-profile inheritance, on macOS and Windows.
@@ -405,3 +405,24 @@ It downloads the pinned resource by default. `WORDFLOW_ICU_SOURCE` selects an
 explicit source file and fails if that file cannot be read; the helper does not
 read the home directory's DuckDB cache.
 Verify Windows/Linux separately on their target hosts.
+## PaddleOCR release credential
+
+Local development uses the root `.envrc`, which loads ignored `.envrc.local`.
+Put `export PADDLEOCR_ACCESS_TOKEN=...` in that ignored local secret file and allow
+direnv locally. Never commit the value or paste it into build logs. Tests and
+ordinary development builds work without a credential and report OCR unavailable.
+
+Set repository GitHub Secret `PADDLEOCR_ACCESS_TOKEN` for reusable desktop and
+standalone-server release jobs. Production packaging checks presence before
+building. Native Rust embeds the value; its build script watches the environment
+input so a changed secret recompiles the crate. Frontend assets never receive it.
+No authorization header is attached to JSONL result downloads or their redirects.
+
+Before live acceptance, reconfirm `PaddleOCR-VL-1.6`, the service location and this
+account's stated shared allowance of 5,000 documents/day. Do not substitute a
+public page allowance or display an unobservable global remainder. Use a small,
+non-sensitive PDF after session consent. Verify the original and highlight after
+Save As and reopen. Production credential rotation requires a rebuilt release;
+the distributed native token remains extractable. Build the final uninstrumented
+release in the isolated account/VM required below. Local mock tests do not certify
+live provider availability or signed release behavior.

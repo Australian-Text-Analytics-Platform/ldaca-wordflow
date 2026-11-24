@@ -32,6 +32,14 @@ it('switches graph projections, retains preview and canvas state, and clones wit
   await expect(browser.$$('.react-flow__node')).toBeElementsArrayOfSize(4);
   await expect(role('status', { name: '0 of 4 selected', exact: true })).toExist();
   await expect(browser.$$('.react-flow__edge')).toBeElementsArrayOfSize(2);
+  for (let attempt = 0; attempt < 6 && !(await objectCard('other', 'extra').$('[data-testid="custom-node-card"]').isExisting()); attempt++) {
+    await role('button', { name: 'Zoom in', exact: true }).click();
+  }
+  await expect(objectCard('data', 'visible_raw')).toHaveText(expect.stringContaining('Rows & Columns: 1 × 2'));
+  await expect(objectCard('data', 'visible')).toHaveText(expect.stringContaining('Rows & Columns: 1 × 2'));
+  await expect(objectCard('other', 'extra')).toHaveText(expect.stringContaining('Rows & Columns: 1 × 1'));
+  await expect(objectCard('other', 'dependent')).toHaveText(expect.stringContaining('Rows & Columns: 1 × 1'));
+
   await objectCard('other', 'extra').click();
   await expect(role('status', { name: '1 of 4 selected', exact: true })).toExist();
   await expect(role('button', { name: 'Deselect visible', exact: true })).toExist();

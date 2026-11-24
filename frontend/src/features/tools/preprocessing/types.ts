@@ -90,7 +90,7 @@ export interface PreviewPagination {
 
 export type PreviewRow = Record<string, unknown>;
 
-export type JoinType = 'inner' | 'left' | 'right' | 'full' | 'semi' | 'anti' | 'cross';
+export type JoinType = 'inner' | 'left' | 'right' | 'full' | 'cross';
 
 export interface ConcatPreviewRequestPayload {
   projectBase: string;
@@ -120,15 +120,5 @@ export const JOIN_TYPE_OPTIONS: { value: JoinType; label: string; description: s
     value: 'full',
     label: 'Full',
     description: 'All rows from both data blocks; missing matches become nulls.',
-  },
-  {
-    value: 'semi',
-    label: 'Keep matches',
-    description: 'Rows from the left data block that have at least one match in the right.',
-  },
-  {
-    value: 'anti',
-    label: 'Keep non-matches',
-    description: 'Rows from the left data block that do not match anything in the right.',
   },
 ];

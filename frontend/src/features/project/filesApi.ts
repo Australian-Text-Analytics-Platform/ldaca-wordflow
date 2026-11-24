@@ -44,32 +44,63 @@ function isOniSearchResult(value: unknown): value is OniSearchResult {
   return true;
 }
 
+export async function portalCredentialStatus(base: string, signal?: AbortSignal) {
+  return (await request(base, '/api/project/ldaca/credential', 'get', { signal })).json();
+}
+
+export async function savePortalCredential(base: string, token: string | null) {
+  return (await request(base, '/api/project/ldaca/credential', 'put', { body: { token } })).json();
+}
+
 export async function searchLdaca(
   base: string,
-  method: 'keyword' | 'identifier',
   query: string,
   token?: string,
 ): Promise<OniSearchResult[]> {
-  const response = await request(base, '/api/project/ldaca/search', 'post', {
-    body: {
-      method,
-      query,
-      token: token === '' ? undefined : token,
-    },
-  });
-  const { items } = await response.json();
-  if (!items.every(isOniSearchResult)) throw new Error('Unsupported LDaCA search response');
-  return items;
+  const results = await Promise.all(
+    (['identifier', 'keyword'] as const).map(async (method) => {
+      const response = await request(base, '/api/project/ldaca/search', 'post', {
+        body: { method, query, token: token === '' ? undefined : token },
+      });
+      const { items } = await response.json();
+      if (!items.every(isOniSearchResult)) throw new Error('Unsupported LDaCA search response');
+      return items;
+    }),
+  );
+  return [...new Map(results.flat().map((record) => [record.id, record])).values()];
 }
 
-export async function browseLdaca(base: string, token?: string, signal?: AbortSignal) {
+export type OniCollectionPage = Omit<components['schemas']['LdacaBrowseResponse'], 'items'> & {
+  items: OniSearchResult[];
+};
+
+export async function browseLdaca(
+  base: string,
+  token?: string,
+  offset = 0,
+  signal?: AbortSignal,
+): Promise<OniCollectionPage> {
   const response = await request(base, '/api/project/ldaca/browse', 'post', {
-    body: { token: token || undefined },
+    body: { token: token || undefined, offset },
     signal,
   });
-  const { items } = await response.json();
-  if (!items.every(isOniSearchResult)) throw new Error('Unsupported LDaCA catalogue response');
-  return items;
+  const page = await response.json();
+  if (!page.items.every(isOniSearchResult)) throw new Error('Unsupported LDaCA catalogue response');
+  return { ...page, items: page.items };
+}
+
+export async function ldacaSize(
+  base: string,
+  identifier: string,
+  token?: string,
+  signal?: AbortSignal,
+): Promise<components['schemas']['LdacaSizeResponse']> {
+  return (
+    await request(base, '/api/project/ldaca/size', 'post', {
+      body: { identifier, token: token || undefined },
+      signal,
+    })
+  ).json();
 }
 
 export type SampleCatalogue = components['schemas']['SampleSnapshot'];
@@ -120,21 +151,45 @@ export async function saveStopwords(
   });
 }
 
-export type SampleImportRequest = components['schemas']['SampleImport'];
+type SampleImportRequest = components['schemas']['SampleImport'];
 
-export async function importSamples(base: string, input: SampleImportRequest) {
-  return (await request(base, '/api/project/samples/import', 'post', { body: input })).json();
-}
-
-export async function importLdaca(
+export async function prepareSamples(
   base: string,
-  identifier: string,
-  token?: string,
-  metadataOnly = false,
+  input: components['schemas']['SampleSelection'],
+) {
+  return (await request(base, '/api/project/samples/prepare', 'post', { body: input })).json();
+}
+export async function discardSamples(base: string, preparation: string) {
+  await request(base, '/api/project/samples/discard', 'post', {
+    body: { preparation },
+    keepalive: true,
+  });
+}
+export async function sampleReadme(
+  base: string,
+  commit: string,
+  path: string,
+  signal?: AbortSignal,
 ) {
   return (
+    await request(base, '/api/project/samples/readme', 'post', { body: { commit, path }, signal })
+  ).json();
+}
+export async function importSamples(
+  base: string,
+  input: SampleImportRequest,
+  onTask?: (id: string) => void,
+) {
+  const response = await request(base, '/api/project/samples/import', 'post', { body: input });
+  const id = response.headers.get('x-wordflow-task-id');
+  if (id) onTask?.(id);
+  return response.json();
+}
+
+export async function importLdaca(base: string, identifier: string, token?: string) {
+  return (
     await request(base, '/api/project/ldaca/import', 'post', {
-      body: { identifier, token, metadata_only: metadataOnly },
+      body: { identifier, token },
     })
   ).json();
 }
@@ -196,8 +251,12 @@ export async function inspectFileImport(
 export async function importFiles(
   base: string,
   input: FileImportRequest,
+  onTask?: (id: string) => void,
 ): Promise<FileImportResult> {
-  return (await request(base, '/api/project/import/files', 'post', { body: input })).json();
+  const response = await request(base, '/api/project/import/files', 'post', { body: input });
+  const id = response.headers.get('x-wordflow-task-id');
+  if (id) onTask?.(id);
+  return response.json();
 }
 
 export function needsFileImportSelection(plan: FileImportPlan): boolean {

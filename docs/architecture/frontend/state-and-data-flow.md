@@ -33,9 +33,10 @@ Desktop document windows discover their own runtime URL through IPC.
 
 Host preferences and provider metadata remain outside project state. The host
 adapter loads preferences before rendering and distributes confirmed updates.
-Credentials follow the [application storage contract](../../reference/application-storage.md):
-operation headers carry provider keys, and the LDaCA token remains in window
-memory. Neither enters stored analysis requests or Query keys.
+Credentials follow the
+[application storage contract](../../reference/application-storage.md).
+Window credentials travel with the operation. Saved credentials resolve in
+the owning host. Secrets stay out of stored analysis requests and Query keys.
 
 ## Tabs, Run and Preview
 

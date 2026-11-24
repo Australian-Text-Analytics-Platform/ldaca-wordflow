@@ -110,11 +110,41 @@ on runtime close. The [task API](../../reference/native-project-api.md#tasks)
 provides bounded latest-state delivery without a replay log or polling.
 Local, sample and LDaCA imports, Default-mode console execution, Materialize and
 Clone submit one task per invocation. Import tasks own catalogue lookup, downloads,
-conversion and the final database commit; conversion uses the context's tracked
+conversion and independent output commits; conversion uses the context's tracked
 blocking worker. LDaCA Parquet staging also completes before acquiring database
 permission; import rechecks the write boundary afterward. Existing HTTP requests await their typed results and identify
 accepted tasks in response headers. Progress reports stages without guessing a
 percentage. Automatic reads, previews, persistence bookkeeping and other edits remain ordinary operations.
+Import summaries retain item outcomes, created table names and structured failures,
+including all-failed and cancelled batches. Earlier committed outputs survive a
+later failure. This report follows the same runtime-only retention as task history.
+
+## Embedded original sources
+
+Format 3 adds private `wordflow.source_files` BLOBs keyed by SHA-256 and
+`wordflow.source_references` links from qualified relations and provenance field
+paths. The first successful PDF import upgrades format 1/2 transactionally and
+preserves publication support. Opening an older project does not upgrade it;
+failed PDF publication rolls back the upgrade and new bytes.
+
+Original bytes, block rows, registrations, Arrow annotations and ownership links
+commit together. Arrow annotation propagation also propagates source ownership
+through clones, mapped columns, materialization and saved private relations.
+Stacked provenance fields own the union of their sources. Renames move ownership;
+removing/replacing a provenance field or dropping its relation releases ownership.
+Commit maintenance removes stale links and then unowned BLOBs, without reference
+counters or document-row scans. Hidden raw Tables and private relations remain
+owners independently of visible Views. Originals are unrelated to analysis artifacts.
+Adding an owner and collecting an unowned source both change a private UUID
+`ownership_stamp` without changing its BLOB, so concurrent operations conflict at DuckDB's normal write
+boundary. A new owner and deletion cannot commit a dangling link. Unrelated
+sources keep ordinary concurrent execution; conflicts are not retried.
+
+PaddleOCR preparation owns temporary snapshots, streaming HTTP requests, JSONL
+downloads and normalization outside database write leases. Re-import always
+repeats OCR; only stored original bytes deduplicate. No OCR cache or resumable
+job state survives preparation. See the [import contract](../../reference/native-project-api.md#pdf-imports-and-originals)
+for consent, provider failures and authenticated source retrieval.
 Data/project HTTP exports own a task through staging; native exports own one task through
 destination-adjacent staging, database export, sync and final installation.
 [Native exports](native-exports.md) defines shared inspection, snapshot and portable project behavior.
@@ -241,10 +271,20 @@ persisted. View dependency enforcement is disabled so the selected view can be
 redefined independently; downstream query failures remain visible.
 
 
-## Remote sample scans
+## Downloaded samples
 
-The sample adapter owns GitHub catalogue requests and revision resolution; the
-project worker owns transactional remote-view creation. DuckDB autoinstalls and
+The sample adapter owns catalogue resolution, pinned streamed downloads and
+README retrieval. Each runtime owns opaque preparation handles and their temporary
+files. Publication consumes a handle and delegates to the ordinary file importer
+with stable archive-member names and direct embedded Table publication. Dismissal,
+completion and project close release preparations. Existing annotations and PDF
+source ownership commit with the Table through the shared publication transaction.
+No new sample View depends on the network after import. See the
+[sample API contract](../../reference/native-project-api.md#sample-datasets).
+
+## Existing remote sample scans
+
+Older sample Views retain their pinned remote scans. DuckDB autoinstalls and
 autoloads its official, signature-verified `httpfs` extension on the first remote
 scan. Its normal per-user extension cache is outside the project. Startup and
 local imports do not require the extension or network access. Subsequent

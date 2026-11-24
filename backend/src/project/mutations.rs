@@ -465,10 +465,8 @@ impl Database {
             .remove(0))
     }
     pub(super) fn create_views(&mut self, request: CreateViews) -> Result<Vec<String>> {
-        if request.views.is_empty() || request.views.len() > 50 {
-            return Err(Error::invalid(
-                "Create between 1 and 50 Data Blocks at once",
-            ));
+        if request.views.is_empty() {
+            return Err(Error::invalid("Create at least one Data Block"));
         }
         let tx = self.conn.transaction()?;
         let mut scope = ChangeScope::resource(Resource::Graph);
@@ -555,8 +553,8 @@ fn transform_columns(
     fields: &[(String, String)],
     requested: &[ColumnExpression],
 ) -> Result<()> {
-    if requested.is_empty() || requested.len() > 50 {
-        return Err(Error::invalid("Change between 1 and 50 columns at once"));
+    if requested.is_empty() {
+        return Err(Error::invalid("Change at least one column"));
     }
     let relation = &object.relation;
     let mut resolved: Vec<(String, String, bool)> = Vec::new();
@@ -955,14 +953,17 @@ mod mutation_tests {
                 .unwrap(),
             0
         );
-        assert!(
+        assert_eq!(
             db.create_views(CreateViews {
                 views: (0..51)
                     .map(|n| view(&format!("group_{n}"), "SELECT 1 AS value"))
                     .collect()
             })
-            .is_err()
+            .unwrap()
+            .len(),
+            51
         );
+        assert!(changes.try_recv().is_ok());
         assert_eq!(
             db.create_views(CreateViews {
                 views: vec![

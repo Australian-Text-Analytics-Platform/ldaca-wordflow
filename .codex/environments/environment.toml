@@ -8,4 +8,4 @@ script = ""
 [[actions]]
 name = "Start Frontend"
 icon = "run"
-command = "npm run dev"
+command = "pnpm run dev:frontend"

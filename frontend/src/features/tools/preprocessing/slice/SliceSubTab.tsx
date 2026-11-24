@@ -1,3 +1,7 @@
+import {
+  AdvancedParameters,
+  useAdvancedParameters,
+} from '@/features/tools/common/components/AdvancedParameters';
 import type { ReactNode } from 'react';
 import { AlertCircle, Loader2, Plus, Shuffle } from 'lucide-react';
 
@@ -51,6 +55,17 @@ function SliceSubTabContent(props: SliceSubTabComponentProps) {
     showActivityTag,
   } = useSliceSubTab(props);
 
+  const advanced = useAdvancedParameters({
+    configured: form.noRandomSeed || form.randomSeedInput !== '0',
+    error:
+      form.mode === 'random_sample' &&
+      !form.noRandomSeed &&
+      (form.randomSeedInput.trim() === '' ||
+        !Number.isInteger(Number(form.randomSeedInput)) ||
+        Number(form.randomSeedInput) < 0)
+        ? 'Enter a valid random seed in Advanced.'
+        : undefined,
+  });
   return (
     <div className="space-y-4">
       <Card>
@@ -155,42 +170,44 @@ function SliceSubTabContent(props: SliceSubTabComponentProps) {
                     <p className="text-label-secondary text-error">{form.sampleSizeHint}</p>
                   )}
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="sample-random-seed">Random seed</Label>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      id="sample-random-seed"
-                      type="number"
-                      min={0}
-                      step="1"
-                      value={form.randomSeedInput}
-                      onChange={(event) => {
-                        form.setRandomSeedInput(event.target.value);
-                      }}
-                      disabled={!hasSelection || form.noRandomSeed}
-                      placeholder={form.noRandomSeed ? 'No seed' : 'Seed'}
-                      className="w-28"
-                    />
-                    <Checkbox
-                      id="no-random-seed"
-                      checked={form.noRandomSeed}
-                      onCheckedChange={(checked) => {
-                        form.setNoRandomSeed(checked === true);
-                      }}
-                      disabled={!hasSelection}
-                    />
-                    <Label
-                      htmlFor="no-random-seed"
-                      className="text-body font-normal text-description whitespace-nowrap"
-                    >
-                      No Random Seed
-                    </Label>
+                <AdvancedParameters {...advanced} className="col-span-full">
+                  <div className="space-y-2">
+                    <Label htmlFor="sample-random-seed">Random seed</Label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id="sample-random-seed"
+                        type="number"
+                        min={0}
+                        step="1"
+                        value={form.randomSeedInput}
+                        onChange={(event) => {
+                          form.setRandomSeedInput(event.target.value);
+                        }}
+                        disabled={!hasSelection || form.noRandomSeed}
+                        placeholder={form.noRandomSeed ? 'No seed' : 'Seed'}
+                        className="w-28"
+                      />
+                      <Checkbox
+                        id="no-random-seed"
+                        checked={form.noRandomSeed}
+                        onCheckedChange={(checked) => {
+                          form.setNoRandomSeed(checked === true);
+                        }}
+                        disabled={!hasSelection}
+                      />
+                      <Label
+                        htmlFor="no-random-seed"
+                        className="text-body font-normal text-description whitespace-nowrap"
+                      >
+                        No Random Seed
+                      </Label>
+                    </div>
+                    <p className="text-label-secondary text-description">
+                      Seeded parallel sampling can vary. Preview and Apply run separately.
+                      Materialise the resulting View from the graph menu to keep a fixed sample.
+                    </p>
                   </div>
-                  <p className="text-label-secondary text-description">
-                    Seeded parallel sampling can vary. Preview and Apply run separately. Materialise
-                    the resulting View from the graph menu to keep a fixed sample.
-                  </p>
-                </div>
+                </AdvancedParameters>
               </div>
             </TabsContent>
           </Tabs>
@@ -257,6 +274,7 @@ function SliceSubTabContent(props: SliceSubTabComponentProps) {
       </Card>
 
       <PreviewTable
+        base={props.projectBase ?? undefined}
         title={
           <span className="flex items-center gap-2">
             Preview output rows

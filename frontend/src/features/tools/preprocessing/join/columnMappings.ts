@@ -10,12 +10,6 @@ export function joinColumnMappings(
   rightKey: string | undefined,
   outputColumns: string[],
 ): ColumnMapping[] {
-  if (kind === 'semi' || kind === 'anti')
-    return left.map((column, index) => ({
-      ...column,
-      output: outputColumns[index] ?? column.output,
-    }));
-
   const merged = kind !== 'cross' && leftKey === rightKey;
   const mappings = [
     ...left,

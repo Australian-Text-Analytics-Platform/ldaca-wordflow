@@ -2,11 +2,11 @@
 use super::*;
 
 /// Native v1 files remain untouched until their first independently owned live publication.
-fn publication_format(conn: &Connection) -> Result<()> {
+pub(super) fn publication_format(conn: &Connection) -> Result<()> {
     let version: i32 = conn.query_row("SELECT schema_version FROM wordflow.project", [], |r| {
         r.get(0)
     })?;
-    if version == 2 {
+    if matches!(version, 2 | 3) {
         return Ok(());
     }
     if version != 1 {
@@ -468,9 +468,9 @@ pub(crate) struct SavedSort {
 }
 
 pub(super) fn page_offset(page: u64, size: u64) -> Result<u64> {
-    if page == 0 || !(1..=1000).contains(&size) {
+    if page == 0 || size == 0 {
         return Err(Error::invalid(
-            "Page must be positive and page size between 1 and 1000",
+            "Page must be positive and page size must be positive",
         ));
     }
     (page - 1)
@@ -550,7 +550,7 @@ pub(super) fn capture_documents(
             })
             .transpose()?
             .unwrap_or_default();
-        format!("{order} LIMIT {} OFFSET {offset}", size + 1)
+        format!("{order} LIMIT {} OFFSET {offset}", size.saturating_add(1))
     } else {
         String::new()
     };

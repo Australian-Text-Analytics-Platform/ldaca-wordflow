@@ -11,7 +11,7 @@ export interface WorkflowHint {
 const lessons: Record<Exclude<ToolId, 'annotation'>, [string, string, string, string]> = {
   'data-loader': [
     'Use the files tab for your own files, Samples to try the app, or LDaCA to browse research collections.',
-    'Click Import beside a file to add a copy of its data to this project. Importing it again adds another copy. Drop a file onto the graph to upload and import it in one step.',
+    'Choose files… or drop files onto Data Loader or the graph. Wordflow imports them immediately. Collections and workbooks may ask you to choose their contents first.',
     'Each imported dataset becomes a Data Block in Explorer and the Project Graph. Select a Data Block to see its rows and columns.',
     'Choose Data Builder to filter or reshape your data, or choose an analysis tool. Your changes are stored in the project; name an Untitled desktop project with Save.',
   ],
@@ -114,11 +114,7 @@ const titles: Record<ToolId, [string, string, string, string]> = {
     'Use your exported files',
   ],
 };
-export function hintsFor(
-  tool: ToolId,
-  annotationMode: 'manual' | 'ai' = 'manual',
-  hasFileLibrary = true,
-): WorkflowHint[] {
+export function hintsFor(tool: ToolId, annotationMode: 'manual' | 'ai' = 'manual'): WorkflowHint[] {
   const annotationLessons =
     annotationMode === 'ai'
       ? [
@@ -141,10 +137,7 @@ export function hintsFor(
       tool === 'annotation' && stage === 'action' && annotationMode === 'ai'
         ? 'Preview AI labels'
         : titles[tool][index as 0 | 1 | 2 | 3],
-    body:
-      tool === 'data-loader' && stage === 'action' && !hasFileLibrary
-        ? 'Choose files… or drop files onto Data Loader or the graph. Wordflow imports them immediately. Each import adds a new Data Block; importing a file again adds another copy.'
-        : (tool === 'annotation' ? annotationLessons : lessons[tool])[index as 0 | 1 | 2 | 3]!,
+    body: (tool === 'annotation' ? annotationLessons : lessons[tool])[index as 0 | 1 | 2 | 3]!,
   }));
 }
 export function nextHint(
@@ -154,11 +147,10 @@ export function nextHint(
   paused: boolean,
   enabled: boolean,
   annotationMode?: 'manual' | 'ai',
-  hasFileLibrary = true,
 ) {
   return paused || !enabled
     ? undefined
-    : hintsFor(tool, annotationMode, hasFileLibrary).find(
+    : hintsFor(tool, annotationMode).find(
         (hint) => eligible.has(hint.stage) && (acknowledgments[hint.id] ?? 0) < hint.version,
       );
 }

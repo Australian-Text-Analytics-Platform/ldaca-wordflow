@@ -12,7 +12,7 @@ shortcut still downloads a single Data Block.
 
 Add Data Blocks through the searchable picker, **Add all**, **Use graph selection**,
 or a Data Block's **+** button. Remove individual cards or use **Clear all**.
-The picker normally shows visible Data Blocks. Enable **Include hidden and other
+The picker normally shows visible Data Blocks. Open **Advanced** and enable **Include hidden and other
 schema objects** when needed. Add all respects the picker's search and scope.
 
 <h3 id="help-export-format">Format</h3>

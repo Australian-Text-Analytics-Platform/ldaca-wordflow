@@ -67,7 +67,7 @@ it('SQL cells persist, format, paginate captured writes and remain independent o
   await expect(text(/statements? completed/, {}, console)).not.toExist();
 });
 
-it('Live previews are read only, truncate output and do not execute persisted cells on mount', async () => {
+it('Live previews are read only, retain all returned rows and do not execute persisted cells on mount', async () => {
   await projectApi.executeSql(base, [
     { sql: "INSERT INTO wordflow.sql_cells VALUES (uuid(),0,'SELECT 1','live')" },
   ], { all: true });
@@ -79,10 +79,9 @@ it('Live previews are read only, truncate output and do not execute persisted ce
   await expect(editor).toBeDisplayed();
   await expect(text(/statement completed/, {}, console)).not.toExist();
   await editor.setValue('SELECT range AS n FROM range(50001)');
-  await expect(text(/Showing the first 50,000 rows/, {}, console)).toBeDisplayed();
-  await role('link', { name: '2500', exact: true }, console).click();
-  await expect(role('cell', { name: '50000', exact: true }, console)).not.toExist();
-  await expect(role('cell', { name: '49999', exact: true }, console)).toBeDisplayed();
+  await expect(text('1 statement completed · 50,001 displayed rows', {}, console)).toBeDisplayed();
+  await role('link', { name: '2501', exact: true }, console).click();
+  await expect(role('cell', { name: '50000', exact: true }, console)).toBeDisplayed();
   await editor.setValue('SELECT (');
   await expect(text('Waiting for one complete query', {}, console)).toBeDisplayed();
   await expect(text(/Outdated result/, {}, console)).toBeDisplayed();

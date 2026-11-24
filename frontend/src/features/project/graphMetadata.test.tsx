@@ -1,6 +1,9 @@
+import * as projectApi from '@/features/project/api';
 import type { ProjectNode } from '@/features/project/api';
+import { tableFromArrays } from 'apache-arrow';
+import { refreshProjectQueries } from './projectChanges';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentType, ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test';
 import ProjectGraph from './ProjectGraph';
@@ -32,10 +35,14 @@ vi.mock('./graph-view/components/ProjectGraphView', () => ({
 }));
 beforeEach(() => {
   state.zoom = 1;
-  state.count.mockReset();
-  vi.stubGlobal('fetch', state.count);
+  state.count.mockReset().mockResolvedValue(tableFromArrays({ row_count: [3n] }));
+  vi.spyOn(projectApi, 'querySql').mockImplementation(state.count);
+  vi.stubGlobal('fetch', vi.fn());
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 function mount(node: Partial<ProjectNode> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const props = {
@@ -76,18 +83,55 @@ function mount(node: Partial<ProjectNode> = {}) {
   );
   return { ...render(ui), client, ui, props };
 }
-it('shows only columns and never queries data on expanded hover, focus, or Preview', () => {
-  const { props } = mount();
+it('caches exact dimensions across hover, focus, graph metadata refresh and remounts', async () => {
+  const { props, client, ui, unmount } = mount();
   const card = screen.getByTestId('custom-node-card');
-  expect(card).toHaveTextContent('Columns: 2');
-  expect(card).not.toHaveTextContent('Shape');
+  expect(card).toHaveTextContent('Rows & Columns: … × 2');
+  await screen.findByText('Rows & Columns: 3 × 2');
   fireEvent.mouseEnter(card);
   fireEvent.mouseLeave(card);
   fireEvent.mouseEnter(card);
   fireEvent.focus(card);
   fireEvent.click(screen.getByRole('button', { name: 'Preview data' }));
   expect(props.onPreview).toHaveBeenCalledWith('documents');
+  await act(() => refreshProjectQueries(client, 'http://project', { resources: ['graph'] }));
+  await act(() =>
+    refreshProjectQueries(client, 'http://project', {
+      objects: [{ schema: 'data', name: 'unrelated' }],
+    }),
+  );
+  unmount();
+  render(ui);
+  await screen.findByText('Rows & Columns: 3 × 2');
+  expect(state.count).toHaveBeenCalledOnce();
   expect(fetch).not.toHaveBeenCalled();
+});
+it('refreshes dimensions after changes to the underlying object', async () => {
+  const { client } = mount();
+  await screen.findByText('Rows & Columns: 3 × 2');
+  state.count.mockResolvedValueOnce(tableFromArrays({ row_count: [4n] }));
+  await act(() =>
+    refreshProjectQueries(client, 'http://project', {
+      objects: [{ schema: 'data', name: 'documents' }],
+    }),
+  );
+  await screen.findByText('Rows & Columns: 4 × 2');
+  expect(state.count).toHaveBeenCalledTimes(2);
+});
+it('retains unavailable counts without retrying on remount and recovers after an object change', async () => {
+  state.count.mockRejectedValueOnce(new Error('Broken View'));
+  const { client, ui, unmount } = mount({ kind: 'view' });
+  await screen.findByText('Rows & Columns: Unavailable × 2');
+  unmount();
+  render(ui);
+  expect(state.count).toHaveBeenCalledOnce();
+  await act(() =>
+    refreshProjectQueries(client, 'http://project', {
+      objects: [{ schema: 'data', name: 'documents' }],
+    }),
+  );
+  await screen.findByText('Rows & Columns: 3 × 2');
+  expect(state.count).toHaveBeenCalledTimes(2);
 });
 it('does not query data on compact hover and retains keyboard Preview access', () => {
   state.zoom = 0.4;
@@ -98,6 +142,7 @@ it('does not query data on compact hover and retains keyboard Preview access', (
   fireEvent.click(screen.getByRole('button', { name: 'Preview data' }));
   expect(props.onPreview).toHaveBeenCalledWith('documents');
   expect(fetch).not.toHaveBeenCalled();
+  expect(state.count).not.toHaveBeenCalled();
 });
 it('retains unavailable objects and their diagnostic without inventing a count', () => {
   mount({
@@ -105,7 +150,23 @@ it('retains unavailable objects and their diagnostic without inventing a count',
     column_count: null,
     diagnostic: { code: 'missing_object', message: 'Registered object is missing' },
   });
-  expect(screen.getByTestId('custom-node-card')).toHaveTextContent('Columns: Unavailable');
+  expect(screen.getByTestId('custom-node-card')).toHaveTextContent(
+    'Rows & Columns: Unavailable × Unavailable',
+  );
   expect(screen.getByText('Registered object is missing')).toBeVisible();
+  expect(state.count).not.toHaveBeenCalled();
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it('retries an unavailable count after its object changes while the card is unmounted', async () => {
+  state.count.mockRejectedValueOnce(new Error('Broken View'));
+  const { client, ui, unmount } = mount({ kind: 'view' });
+  await screen.findByText('Rows & Columns: Unavailable × 2');
+  unmount();
+  await refreshProjectQueries(client, 'http://project', {
+    objects: [{ schema: 'data', name: 'documents' }],
+  });
+  render(ui);
+  await screen.findByText('Rows & Columns: 3 × 2');
+  expect(state.count).toHaveBeenCalledTimes(2);
 });

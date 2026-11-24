@@ -375,7 +375,7 @@ impl Preview {
         request: PreviewRequest,
         tab: Uuid,
     ) -> Result<Self> {
-        if request.page == 0 || ![10, 20, 50, 100].contains(&request.page_size) {
+        if request.page == 0 || request.page_size == 0 {
             return Err(Error::invalid("Choose a valid Preview page and page size"));
         }
         let relation = request.request.validate(&db.conn, tab, false)?;
@@ -394,7 +394,7 @@ impl Preview {
         let mut statement = tx.prepare(&format!(
             "SELECT *{identity} FROM {} LIMIT {} OFFSET {offset}",
             relation.sql(),
-            request.page_size + 1
+            request.page_size.saturating_add(1)
         ))?;
         let data = statement.query_arrow([])?;
         let raw_schema = data.get_schema();

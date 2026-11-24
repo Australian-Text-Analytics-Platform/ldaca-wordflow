@@ -15,11 +15,17 @@ import {
   type Node,
   type NodeProps,
   type ReactFlowInstance,
+  useStore,
 } from '@xyflow/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { GraphConnectionPreview } from './GraphConnectionPreview';
 import { useGraphState, type GraphMode } from './graphState';
+import { resizeGraphViewport } from './graphViewport';
 import { reportProjectError } from './projectErrors';
+import { useQuery } from '@tanstack/react-query';
+import { rowCountQuery } from './projectQueries';
+import { COMPACT_NODE_ZOOM_THRESHOLD } from './graph-view/graphNodeModel';
 
 function layoutTopology(topology: string) {
   const { nodes, edges } = JSON.parse(topology) as {
@@ -34,9 +40,22 @@ type NativeNodeData = CustomNodeData & {
   diagnostic?: string;
 };
 function NativeNode(props: NodeProps<Node<NativeNodeData>>) {
+  const expanded = useStore((state) => state.transform[2] >= COMPACT_NODE_ZOOM_THRESHOLD);
+  const missing = props.data.node.kind === 'missing';
+  const count = useQuery({
+    ...rowCountQuery(props.data.base, props.data.target ?? props.id),
+    enabled: expanded && !missing,
+  });
   return (
     <CustomNodeView
       {...props}
+      data={{
+        ...props.data,
+        node: {
+          ...props.data.node,
+          rowCount: missing || count.isError ? null : count.isFetching ? undefined : count.data,
+        },
+      }}
       diagnostic={props.data.diagnostic}
       onExport={(format) =>
         filesApi.exportNode(props.data.base, props.data.target ?? props.id, format)
@@ -104,6 +123,16 @@ export default function ProjectGraph({
 }) {
   const flow = useRef<ReactFlowInstance | null>(null);
   const container = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const host = container.current;
+    if (!host) return;
+    const observer = new ResizeObserver(() => {
+      // ResizeObserver runs before paint; commit the camera in that same frame.
+      if (flow.current) flushSync(() => resizeGraphViewport(mode, host, flow.current!));
+    });
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [mode]);
   const [connection, setConnection] = useState<ConnectionPick | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
   const anchor = graph.nodes.find((node) => node.table_name === connection?.anchor);
@@ -288,8 +317,9 @@ export default function ProjectGraph({
     <div
       ref={container}
       tabIndex={-1}
-      className="relative h-full min-h-0 data-[file-hover=true]:outline-2 data-[file-hover=true]:outline-focus data-[file-hover=true]:-outline-offset-2"
+      className="drop-guide relative h-full min-h-0 data-[file-hover=true]:outline-2 data-[file-hover=true]:outline-focus data-[file-hover=true]:-outline-offset-2"
       data-project-file-drop="graph"
+      data-file-drop-guide="Drop files to import"
       aria-label="Data Block graph"
     >
       <ProjectGraphView
@@ -390,6 +420,7 @@ export default function ProjectGraph({
           },
           handleInit: (instance) => {
             flow.current = instance;
+            if (container.current) resizeGraphViewport(mode, container.current, instance);
             if (nodes.length && !fitted.current) {
               void instance.fitView({ padding: 0.2, minZoom: 0.35 });
               fitted.current = true;

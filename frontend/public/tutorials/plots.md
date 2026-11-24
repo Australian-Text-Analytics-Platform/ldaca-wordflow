@@ -8,6 +8,8 @@ Explore a Table or View with **Trends**, **Compare**, **Scatter**, **Heatmap** o
 **Sankey**. Each mode has independent named tabs. Entering an empty mode creates
 its first tab; closing its last tab leaves the empty state until you enter again.
 
+Trends keeps axis, interval, measure and grouping visible. **Advanced** holds Every, timezone (for timezone-aware timestamps), and numeric interval origin. Scatter keeps X/Y, colour and bubble size visible and places Row label under **Advanced**. Compare, Heatmap and Sankey need no Advanced section.
+
 <h2 id="plots-parameters">Choose data and Run</h2>
 
 Use **Add data block** to select one Table or View. Prepare joins, reshaping and
@@ -16,7 +18,7 @@ There is no Preview. Run saves the submitted settings and replaces previous
 output; cancellation or failure retains the submitted settings without output.
 The progress card and Task Centre show the same task.
 
-- **Trends:** choose a date/time, numeric or category axis and up to three grouping columns.
+- **Trends:** choose a date/time, numeric or category axis and any distinct grouping columns.
   Category axes follow the native ENUM order, including empty and blank labels.
   Count rows is the default; Sum, Mean and Median use a numeric value column.
   Date intervals default to daily, with Monday weeks. Custom intervals use a
@@ -63,7 +65,7 @@ or descending-total order and Horizontal/Vertical orientation. Long category nam
 initially use horizontal bars. Category labels wrap instead of being skipped;
 large charts use local scrolling and category zoom to keep labels readable.
 Charts with more than 1,000 eligible groups show a display-capacity error while
-retaining their complete saved rows. Trends also retains its 100,000-value grid limit.
+retaining their complete saved rows.
 
 Heatmap identifies the measure and both category columns. Blank cells have no
 usable measurement or no observations; zero remains a measured value. Selected
@@ -74,13 +76,22 @@ Scatter uses translucent bubbles to reduce overlap. Its size key names the size
 column and largest bubble value; hiding a group does not rescale the remaining
 bubbles.
 
-**Normalise to 100%** is a Results option for eligible Trends/Compare charts. The
-Trends chart shows this toggle only when at least two eligible groups remain. It starts off. The denominator includes every group passing the minimum, even hidden groups. Hiding
-one group leaves its share undisplayed. A zero total has no percentage.
+For Trends **Count rows**, **Show as** offers **Row count** and **Composition (% of
+period)**. Composition includes all eligible groups, including hidden groups.
+For rates, turn on **Advanced**, choose a **Reference Data Block** with the same
+axis column and run the plot. **% of reference rows** uses the reference row
+count. **Per million words** also needs a reference text column and tokeniser.
+If a group column is absent from the reference, the chart explains which groups
+share a denominator. A period with reference text and no matches shows zero.
+A period without a positive denominator has a gap. Saved results retain their
+reference totals. The existing **Normalise to 100%** option remains on other
+eligible plots.
 
 Click plotted observations to toggle selection. Shift adds; Trends Shift-click
 extends across intervals. **Select range** enables dragging: drag replaces the
-selection and Shift-drag adds. Arrow keys inspect points, Enter/Space selects,
+selection and Shift-drag adds. In Trends, the band spans the plot height and selects
+every interval between its x-axis bounds, regardless of point height. Point clicks
+still toggle selection while range mode is active. Arrow keys inspect points, Enter/Space selects,
 Shift extends, and Escape leaves range mode. Active drag modes are highlighted.
 Scatter and Heatmap also offer **Zoom area**: drag a rectangle to focus that region
 without changing the selection. Zoom in/out, Reset zoom and sliders remain available.
@@ -120,9 +131,13 @@ but never removes a Data Block previously added to the project.
 
 ## Large charts
 
-Saved data remains complete. Charts support up to 100,000 plotted values and 500 series, or 5,000 Sankey links. If a projection exceeds that budget, use wider intervals, fewer groups, case merging or a higher minimum group size where available. Otherwise refine the input in Data Builder and Run again. Wordflow does not silently sample or truncate your chart. Very large charts may take several seconds to render or zoom.
+Saved data remains complete. Charts have no application point, series or link cap.
+Wordflow does not silently sample or truncate your chart. For a more manageable
+chart, choose wider intervals, fewer groups or a higher minimum group size, or
+refine the input in Data Builder. Available memory and browser rendering capacity
+still determine what can be displayed.
 
-Calendar groups form a responsive grid with the same date range and scale. Hover a date to inspect it in every group, or focus the chart and use left/right for days, up/down for weeks and Home/End for the range. Inspection does not select rows. Dense Trends markers hide automatically; lines and all observations remain. Wide Heatmaps and Sankey diagrams scroll inside the chart area. Downloads retain the viewport and selection but omit interactive controls.
+Calendar groups form a responsive grid with the same date range and scale. Hover a date to inspect it in every group, or focus the chart and use left/right for days, up/down for weeks and Home/End for the range. Inspection does not select rows. Trends lines and areas use ECharts’ default markers and hover styling; the chart keeps every observation. Wide Heatmaps and Sankey diagrams scroll inside the chart area. Downloads retain the viewport and selection but omit interactive controls.
 
 
-DATE inputs offer day or larger periods. Axis labels use readable period-aware dates. Trends' range slider shows original row-count volume on a separate hidden scale, independently of normalised values, sums, means or medians. The first legend group appears at the top of stacked charts. Selected line/area intervals have shaded bands and larger outlined markers. Figure captions describe the chart and legend without publication instructions or overall row/point totals.
+DATE inputs offer day or larger periods. Axis labels use readable period-aware dates. Trends' range slider shows original row-count volume on a separate hidden scale, independently of normalised values, sums, means or medians. The first legend group appears at the top of stacked charts. Selected line/area intervals have shaded bands and filled dots in their series colour; unselected dots remain hollow. Selection does not change marker sizes or hover styling. Figure captions describe the chart and legend without publication instructions or overall row/point totals.

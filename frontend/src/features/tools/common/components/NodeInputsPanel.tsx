@@ -65,6 +65,7 @@ export interface NodeInputsPanelProps {
   showColumnPicker?: boolean;
   columnLabel?: ReactNode | ((args: NodeSelectionRenderArgs) => ReactNode);
   title?: string;
+  headerActions?: ReactNode;
   /** Optional compact header anchor for Contextual Hints. */
   guidanceTarget?: string;
   emptyMessage?: React.ReactNode;
@@ -105,6 +106,7 @@ export function NodeInputsPanel({
   onRemoveNode,
   onClear,
   onColumnChange,
+  headerActions,
   defaultPalette = VIZ_PALETTE,
   nodeColors,
   onNodeColorChange,
@@ -208,24 +210,38 @@ export function NodeInputsPanel({
     title,
     (targets) => onAddNodes(targets.map(identifyInput)),
     disabled,
+    (target) => canAddMore && availableNodes.some((node) => node.id === identifyInput(target)),
   );
-  const [dragOver, setDragOver] = useState(false);
+  const { dragged, hovered, destinations, selection } = useInputDestinations();
+  const [dragOver, setDragOver] = useState<typeof dragged>(null);
+  const acceptsDrag = Boolean(
+    dragged && canAddMore &&
+    destinations.some((item) => item.id === destination && item.base === dragged.base) &&
+    availableNodes.some((node) => node.id === identifyInput(dragged.target)),
+  );
+
+  const acceptsSelection = Boolean(
+    selection && canAddMore && !disabled &&
+    destinations.some((item) => item.id === destination && item.base === selection.base && item.tool === selection.tool) &&
+    selection.targets.every((target) => availableNodes.some((node) => node.id === identifyInput(target))),
+  );
 
   return (
     <div
-      className="@container/node-inputs relative flex flex-col gap-2 data-[input-drag-over=true]:outline data-[input-drag-over=true]:outline-2 data-[input-drag-over=true]:outline-focus"
+      className="drop-guide @container/node-inputs relative flex flex-col gap-2 data-[input-drag-over=true]:outline data-[input-drag-over=true]:outline-2 data-[input-drag-over=true]:outline-focus"
+      data-drop-guide={!disabled && (acceptsDrag || acceptsSelection) ? 'Add data block here' : undefined}
       data-input-destination={destination}
-      data-input-drag-over={dragOver && !disabled}
+      data-input-drag-over={((dragOver !== null && dragOver === dragged) || hovered === destination) && !disabled && acceptsDrag}
       onDragOver={(event) => {
         if (
           !disabled &&
           event.dataTransfer.types.includes(DATA_BLOCK_TRANSFER) &&
-          useInputDestinations.getState().destinations.some((item) => item.id === destination)
+          useInputDestinations.getState().canDrop(destination)
         ) {
           event.preventDefault();
           event.dataTransfer.dropEffect = 'copy';
-          setDragOver(true);
-        }
+          setDragOver(useInputDestinations.getState().dragged);
+        } else setDragOver(null);
       }}
       onDragLeave={(event) => {
         if (
@@ -234,18 +250,28 @@ export function NodeInputsPanel({
             event.currentTarget.contains(event.relatedTarget)
           )
         )
-          setDragOver(false);
+          setDragOver(null);
       }}
       onDrop={(event) => {
-        if (!event.dataTransfer.types.includes(DATA_BLOCK_TRANSFER)) return;
+        if (!event.dataTransfer.types.includes(DATA_BLOCK_TRANSFER) || disabled) return;
+        const accepted = useInputDestinations
+          .getState()
+          .drop(destination, event.dataTransfer.getData(DATA_BLOCK_TRANSFER));
+        if (!accepted) return;
         event.preventDefault();
-        setDragOver(false);
-        if (!disabled)
-          useInputDestinations
-            .getState()
-            .drop(destination, event.dataTransfer.getData(DATA_BLOCK_TRANSFER));
+        setDragOver(null);
+        useInputDestinations.setState({ dragged: null, hovered: null });
       }}
     >
+      {acceptsSelection && (
+        <button
+          type="button"
+          data-input-choice={destination}
+          aria-label={`Add data block here: ${title}`}
+          className="absolute inset-0 z-50 cursor-pointer rounded-[inherit] focus-visible:outline-none"
+          onClick={() => { useInputDestinations.getState().choose(destination); }}
+        />
+      )}
       <div
         data-guidance={guidanceTarget}
         data-guidance-stage={!disabled ? 'setup' : undefined}
@@ -260,7 +286,7 @@ export function NodeInputsPanel({
         </div>
         <div
           data-testid="node-inputs-actions"
-          className="ml-auto flex flex-wrap items-center justify-end gap-1.5 @max-[430px]/node-inputs:ml-0 @max-[430px]/node-inputs:basis-full @max-[430px]/node-inputs:justify-start"
+          className="ml-auto flex flex-wrap items-center justify-end gap-1.5"
         >
           {selectionItems.length > 0 && (
             <Button
@@ -355,6 +381,7 @@ export function NodeInputsPanel({
               </div>
             </PopoverContent>
           </Popover>
+          {headerActions}
         </div>
       </div>
 

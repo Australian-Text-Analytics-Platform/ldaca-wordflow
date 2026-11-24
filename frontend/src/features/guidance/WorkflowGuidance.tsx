@@ -10,7 +10,6 @@ import { patchPreferences, usePreferences } from '@/features/preferences/prefere
 import type { ToolId } from '@/features/tools/toolIds';
 import { useModalLayerStore } from './modalLayerStore';
 import { nextHint, type HintStage, type WorkflowHint } from './registry';
-import { useServer } from '@/features/server/context';
 function visible(element: HTMLElement) {
   const box = element.getBoundingClientRect();
   return (
@@ -28,7 +27,6 @@ export function WorkflowGuidance({ tool, blocked }: { tool: ToolId; blocked: boo
   return <GuidanceVisit key={tool} tool={tool} blocked={blocked} />;
 }
 function GuidanceVisit({ tool, blocked }: { tool: ToolId; blocked: boolean }) {
-  const hasFileLibrary = useServer() !== null;
   const { guidance } = usePreferences();
   const modals = useModalLayerStore((state) => state.count);
   const mutations = useIsMutating();
@@ -144,7 +142,6 @@ function GuidanceVisit({ tool, blocked }: { tool: ToolId; blocked: boolean }) {
     paused,
     guidance.enabled,
     annotationMode,
-    hasFileLibrary,
   );
   const target = hint ? targets[hint.stage]?.anchor : undefined;
   const owner = hint ? targets[hint.stage]?.owner : undefined;

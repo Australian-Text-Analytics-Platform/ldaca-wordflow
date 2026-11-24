@@ -28,22 +28,23 @@ export async function directInputsAndBuilder(
   await $('#preprocessing-tab-join').click();
   await browser.keys('Enter');
   await add();
-  const chooser = $('[role="dialog"]');
-  await expect(chooser.$('h2=Add to input')).toBeDisplayed();
+  const chooser = () => $('[data-input-choice]');
+  await expect(chooser()).toBeDisplayed();
+  await expect($('[role="dialog"]')).not.toExist();
   await browser.keys('Escape');
-  await expect(chooser).not.toExist();
+  await expect(chooser()).not.toExist();
   await add();
-  await chooser.$('button=Left input').click();
-  await expect(chooser).not.toExist();
+  await $('button[aria-label="Add data block here: Left input"]').click();
+  await expect(chooser()).not.toExist();
   await expect($('label=Left input (1/1)')).toBeDisplayed();
   await add();
   if (destinationActivation === 'keyboard') {
-    await (await chooser.$('button=Right input').getElement()).execute(el => el.focus());
+    await (await $('button[aria-label="Add data block here: Right input"]').getElement()).execute(el => el.focus());
     await browser.keys('Enter');
   } else {
-    await chooser.$('button=Right input').click();
+    await $('button[aria-label="Add data block here: Right input"]').click();
   }
-  await expect(chooser).not.toExist();
+  await expect(chooser()).not.toExist();
   await expect($('label=Right input (1/1)')).toBeDisplayed();
   await $('#preprocessing-tab-build').click();
   await browser.keys('Enter');

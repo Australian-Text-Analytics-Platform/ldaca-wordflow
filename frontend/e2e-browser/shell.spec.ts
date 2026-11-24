@@ -13,7 +13,7 @@ it('fits Tools, resizes from its visible height and keeps bundled Help anchors b
     await expect(role('button', { name, exact: true })).toHaveText(short);
   }
   await expect(role('heading', { name: 'Data Loader', exact: true })).toBeDisplayed();
-  await expect(role('heading', { name: 'Editor', exact: true })).toExist();
+  await expect(role('heading', { name: 'Data Graph', exact: true })).toExist();
   const tools = testId('sidebar-section-tools');
   const dimensions = await tools.execute((element) => ({
     height: element.getBoundingClientRect().height,

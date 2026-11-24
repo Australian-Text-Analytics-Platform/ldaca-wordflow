@@ -1,3 +1,7 @@
+import {
+  AdvancedParameters,
+  useAdvancedParameters,
+} from '@/features/tools/common/components/AdvancedParameters';
 import type { ReactNode } from 'react';
 import { Layers, Loader2, Plus } from 'lucide-react';
 
@@ -29,6 +33,7 @@ export function ConcatSubTab(props: ConcatSubTabComponentProps) {
   const { renderNodeInputsPanel } = props;
   const { form, statusMessage, preview, apply, showActivityTag } = useConcatSubTab(props);
 
+  const advanced = useAdvancedParameters({ configured: form.deduplicate });
   return (
     <div className="space-y-4">
       <Card>
@@ -61,21 +66,23 @@ export function ConcatSubTab(props: ConcatSubTabComponentProps) {
             </div>
           </div>
 
-          <label className="flex items-center gap-2 text-body">
-            <Checkbox
-              id="concat-deduplicate"
-              checked={form.deduplicate}
-              onCheckedChange={(checked) => {
-                form.setDeduplicate(checked === true);
-              }}
-            />
-            <span>Remove identical complete rows after stacking</span>
-            <HelpIcon
-              targetKey="preprocessing.concat.deduplicate"
-              label="Deduplicate stacked rows"
-              tooltip="Use UNION BY NAME to remove duplicate result rows."
-            />
-          </label>
+          <AdvancedParameters {...advanced}>
+            <label className="flex items-center gap-2 text-body">
+              <Checkbox
+                id="concat-deduplicate"
+                checked={form.deduplicate}
+                onCheckedChange={(checked) => {
+                  form.setDeduplicate(checked === true);
+                }}
+              />
+              <span>Remove identical complete rows after stacking</span>
+              <HelpIcon
+                targetKey="preprocessing.concat.deduplicate"
+                label="Deduplicate stacked rows"
+                tooltip="Use UNION BY NAME to remove duplicate result rows."
+              />
+            </label>
+          </AdvancedParameters>
         </CardContent>
         <CardFooter
           data-guidance-stage={!apply.disabled ? 'followup' : undefined}
@@ -126,6 +133,7 @@ export function ConcatSubTab(props: ConcatSubTabComponentProps) {
       </Card>
 
       <PreviewTable
+        base={props.projectBase ?? undefined}
         title={
           <span className="flex items-center gap-2">
             Preview concat output

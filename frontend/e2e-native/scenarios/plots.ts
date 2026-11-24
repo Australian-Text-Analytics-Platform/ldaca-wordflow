@@ -66,7 +66,7 @@ export async function plotsScenario(base: string, prefix: string) {
     });
     await browser.keys(Key.Enter);
     await expect(preparedTab).toHaveAttribute('aria-selected', 'true');
-    await panel.$('[aria-label="Plot results"] svg').waitForExist();
+    await panel.$('[data-testid="plot-chart"] :is(svg,canvas)').waitForExist();
     await expect(panel.$('button=Run')).toHaveAttribute('aria-disabled', 'true');
     if (mode === 'trends') {
       for (const [index, column] of [
@@ -328,8 +328,12 @@ export async function plotsProjectionBenchmark(base: string) {
     await browser.waitUntil(
       async () =>
         browser.execute(
-          (n) => document.querySelectorAll('[aria-label="Plot results"] svg path').length >= n,
-          item.marks,
+          (n, mode) => {
+            if (mode !== 'trends') return document.querySelectorAll('[aria-label="Plot results"] svg path').length >= n;
+            const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="plot-chart"] canvas');
+            return !!canvas && canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data.some((value, index) => index % 4 === 3 && value > 0);
+          },
+          item.marks, item.mode,
         ),
       { timeout: 90000 },
     );

@@ -1,3 +1,10 @@
+import { useNavigationHistory } from './useNavigationHistory';
+import { useProjectPreview } from './previewState';
+import { plotModes } from '@/features/tools/plots/plotState';
+import type { NavigationLocation } from './navigationHistory';
+import { AnalysisQuickAccess } from './AnalysisQuickAccess';
+import { openAnalysisTab } from './openAnalysisTab';
+import { useEditingNavigation } from '@/features/table-editing/useEditingNavigation';
 import { DesktopNavigationHeaderView } from '@/components/layout/DesktopNavigationHeaderView';
 import { Button } from '@/components/ui/button';
 import { projectStatus } from '@/features/project/api';
@@ -24,6 +31,7 @@ import { useNativeHelp } from '@/features/desktop-help/useNativeHelp';
 /** The native host initializes and owns the document, including Save and Close. */
 export default function DocumentSession({ base }: { base: string }) {
   useNativeHelp();
+  const navigate = useEditingNavigation();
   const cache = useQueryClient();
   const server = useServer();
   const [activeTool, setActiveTool] = useState<ProjectTool>('data-loader');
@@ -65,6 +73,26 @@ export default function DocumentSession({ base }: { base: string }) {
     enabled: false,
   });
   const activeTab = tabs.data?.find((tab) => tab.id === activeTabId) ?? tabs.data?.[0];
+  const analysisTool = [
+    'token-frequency',
+    'concordance',
+    'annotation',
+    'topic-modeling',
+    'quotation',
+    'plots',
+  ].includes(activeTool);
+  const current: NavigationLocation = {
+    tool: activeTool,
+    ...(analysisTool ? { kind, tabId: activeTabId ?? activeTab?.id } : {}),
+  };
+  const history = useNavigationHistory(base, current, tabs.data, (target, tab) => {
+    if (tab) setActiveTool(openAnalysisTab(base, tab));
+    else {
+      const mode = plotModes.find((mode) => mode === target.kind);
+      if (target.tool === 'plots' && mode) usePlotMode.getState().setMode(base, mode);
+      setActiveTool(target.tool);
+    }
+  });
   const section = TOOL_DEFINITIONS.find((tool) => tool.id === activeTool);
   const project = useQuery({
     queryKey: ['native', base, 'project'],
@@ -97,30 +125,44 @@ export default function DocumentSession({ base }: { base: string }) {
       });
     };
   }, [base, cache]);
+  const projectName = project.data?.path
+    ? project.data.title
+    : (server?.status.project?.title ?? project.data?.title ?? 'Untitled');
+  const location =
+    project.data && section
+      ? [
+          section.label,
+          ...(activeTool === 'plots' ? [plotLabels[plotMode]] : []),
+          ...((activeTool === 'token-frequency' ||
+            activeTool === 'concordance' ||
+            activeTool === 'quotation' ||
+            activeTool === 'annotation' ||
+            activeTool === 'topic-modeling' ||
+            activeTool === 'plots') &&
+          activeTab
+            ? [activeTab.name]
+            : []),
+        ]
+      : [];
   return (
     <div className="relative flex h-full flex-col text-foreground">
       <DesktopNavigationHeaderView
-        projectName={
-          project.data?.path
-            ? project.data.title
-            : (server?.status.project?.title ?? project.data?.title ?? 'Untitled')
-        }
-        location={
-          project.data && section
-            ? [
-                section.label,
-                ...(activeTool === 'plots' ? [plotLabels[plotMode]] : []),
-                ...((activeTool === 'token-frequency' ||
-                  activeTool === 'concordance' ||
-                  activeTool === 'quotation' ||
-                  activeTool === 'annotation' ||
-                  activeTool === 'topic-modeling' ||
-                  activeTool === 'plots') &&
-                activeTab
-                  ? [activeTab.name]
-                  : []),
-              ]
-            : []
+        history={history}
+        projectName={projectName}
+        location={location}
+        quickAccess={
+          <AnalysisQuickAccess
+            base={base}
+            available={Boolean(project.data)}
+            label={[projectName, ...location].join(' ▸ ')}
+            onSelect={(target) =>
+              navigate(() => {
+                if (target.type === 'tab') setActiveTool(openAnalysisTab(base, target.tab));
+                else if (target.type === 'tool') setActiveTool(target.tool);
+                else useProjectPreview.getState().open(target.name);
+              })
+            }
+          />
         }
         hasNativeTrafficLights={isMacOSDesktop()}
         tools={

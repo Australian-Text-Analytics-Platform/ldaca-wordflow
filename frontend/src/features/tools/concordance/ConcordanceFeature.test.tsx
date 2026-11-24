@@ -330,6 +330,7 @@ it('keeps Text options when changing modes and restores Preview fields and docum
   vi.mocked(concordanceApi.previewConcordance).mockResolvedValue({ ...page, documentCount: 20 });
   mount();
   await waitFor(() => expect(previewButton()).toHaveAttribute('aria-disabled', 'false'));
+  fireEvent.click(screen.getByRole('button', { name: 'Advanced', exact: true }));
   fireEvent.click(screen.getByRole('checkbox', { name: 'Regex', exact: true }));
   fireEvent.click(screen.getByRole('button', { name: 'Tokens', exact: true }));
   expect(screen.getByText(/Match exact tokens/)).toBeInTheDocument();

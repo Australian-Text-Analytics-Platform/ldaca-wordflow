@@ -31,7 +31,7 @@ impl TopicModel {
         texts: &[String],
         request: &TopicAdjustment,
         cache: Option<&std::path::Path>,
-        assets: Option<&ldaca_rs::model_assets::ModelAssets>,
+        assets: Option<&wordflow_rs::model_assets::ModelAssets>,
         cancellation: &CancellationToken,
     ) -> Result<Self> {
         if self

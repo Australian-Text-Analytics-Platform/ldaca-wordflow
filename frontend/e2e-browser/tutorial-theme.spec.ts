@@ -7,8 +7,8 @@ for (const theme of ['light-2026', 'dark-2026']) {
   it(`tutorial Markdown remains readable in ${theme}`, async () => {
     await setTestPreferences({ theme });
     await browser.url('/');
-    await expect(role('heading', { name: 'Editor', exact: true })).toBeDisplayed();
-    await role('button', { name: 'Editor help', exact: true }).click();
+    await expect(role('heading', { name: 'Data Graph', exact: true })).toBeDisplayed();
+    await role('button', { name: 'Data Graph help', exact: true }).click();
     const tutorial = role('dialog', { name: 'Help', exact: true });
     const markdown = tutorial.$('.prose');
     await expect(markdown.$('h2')).toExist();

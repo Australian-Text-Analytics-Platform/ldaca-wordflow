@@ -6,7 +6,7 @@ import { applicationCacheDirectory, TEST_IDENTITY } from '../../scripts/app-envi
 
 // The native extractor owns the pinned model identity; do not maintain another inventory.
 export async function quotationModel() {
-  const source = await readFile(new URL('../../ldaca-rs/src/quotation/mod.rs', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../../wordflow-rs/src/quotation/mod.rs', import.meta.url), 'utf8');
   const constant = (name) => {
     const value = source.match(new RegExp(`pub const ${name}: &str = "([^"]+)";`))?.[1];
     if (!value) throw new Error(`Cannot read native Quotation constant ${name}`);

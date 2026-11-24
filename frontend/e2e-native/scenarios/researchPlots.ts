@@ -1,5 +1,6 @@
 import { browser, $, expect } from '@wdio/globals';
 import { Key } from 'webdriverio';
+import { visibleTrendsSeries } from './plotPixels';
 import * as plotsApi from '@/features/tools/plots/api';
 import * as projectApi from '@/features/project/api';
 import * as objectsApi from '@/features/project/objects';
@@ -14,6 +15,7 @@ import {
   runResearchAnalysis,
   researchScreenshot,
   setResearchTheme,
+  setAdvanced,
   type SurveyRow,
 } from './researchData';
 
@@ -78,6 +80,7 @@ export async function researchPlotScenario(
     const choose = (label: string, value: string) => chooseColumn(label, value, panel);
     if (mode === 'trends') {
       await choose('Axis', 'recorded_at');
+      await setAdvanced(panel, true);
       await expect(panel.$('[aria-label="Timezone"]')).toHaveText('UTC');
       await panel.$('button[aria-label="Add group"]').click();
       await choose('Group 1', 'topic');
@@ -94,6 +97,7 @@ export async function researchPlotScenario(
         ['Bubble size', 'weight'],
         ['Row label', 'label'],
       ]) {
+        if (label === 'Row label') await setAdvanced(panel, true);
         if (label && column) await choose(label, column);
       }
     } else if (mode === 'heatmap') {
@@ -109,7 +113,7 @@ export async function researchPlotScenario(
     const id = await runResearchAnalysis(base, mode, panel);
     const results = panel.$('[aria-label="Plot results"]');
     const chart = results.$('[data-testid="plot-chart"]');
-    await chart.$('svg').waitForExist();
+    await chart.$(':is(svg,canvas)').waitForExist();
     await expect(results).toHaveText(expect.stringContaining('480 rows'));
     const data = await plotsApi.queryPlot(base, id, mode, { uncased: false, minimum_rows: 0 });
     const rows = data.toArray() as Record<string, unknown>[];
@@ -177,25 +181,14 @@ export async function researchPlotScenario(
     }
     await researchScreenshot(`${prefix}-${mode}-normal`, results);
     if (mode === 'trends' || mode === 'compare') {
-      const connectingLines = async () =>
-        chart.execute(
-          (element) =>
-            [...element.querySelectorAll('path')].filter(
-              (path) =>
-                path.getAttribute('fill') === 'none' &&
-                path.getAttribute('stroke-width') === '2' &&
-                (path.getAttribute('d') ?? '').includes('C') &&
-                !(path.getAttribute('d') ?? '').includes('NaN') &&
-                !['transparent', 'none'].includes(path.getAttribute('stroke') ?? 'none'),
-            ).length,
-        );
-      if (mode === 'trends') expect(await connectingLines()).toBe(8);
+      const visibleSeries = () => visibleTrendsSeries(results);
+      if (mode === 'trends') expect(await visibleSeries()).toBe(8);
       const legend = results.$('button[aria-pressed="true"]');
       await legend.click();
       await expect(results.$('button[aria-pressed="false"]')).toExist();
-      if (mode === 'trends') expect(await connectingLines()).toBe(7);
+      if (mode === 'trends') expect(await visibleSeries()).toBe(7);
       await results.$('button[aria-pressed="false"]').click();
-      if (mode === 'trends') expect(await connectingLines()).toBe(8);
+      if (mode === 'trends') expect(await visibleSeries()).toBe(8);
       await results.$('label=Normalise to 100%').click();
       await expect(results).toHaveText(expect.stringContaining('including hidden groups'));
     }

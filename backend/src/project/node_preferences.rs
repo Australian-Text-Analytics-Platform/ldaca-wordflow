@@ -71,7 +71,7 @@ impl Database {
             }
             NodePreference::Tokenizer { column, value } => {
                 if let Some(value) = value {
-                    if !ldaca_rs::text::TOKENIZER_MODELS
+                    if !wordflow_rs::text::TOKENIZER_MODELS
                         .iter()
                         .any(|model| model.model_id == value)
                     {
@@ -115,7 +115,7 @@ mod tests {
             },
         )
         .unwrap();
-        let model = ldaca_rs::text::TOKENIZER_MODELS[0].model_id;
+        let model = wordflow_rs::text::TOKENIZER_MODELS[0].model_id;
         db.set_node_preference(
             "documents",
             NodePreference::Tokenizer {

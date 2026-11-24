@@ -30,11 +30,12 @@ struct Shared {
     shutdown: CancellationToken,
     client: reqwest::Client,
     ai: crate::AiConfiguration,
-    portal: Mutex<Option<ldaca_rs::data::Client>>,
+    portal: Mutex<Option<wordflow_rs::data::Client>>,
     icu_path: Mutex<Option<PathBuf>>,
     icu_cache: Mutex<Option<Arc<crate::icu::Cache>>>,
     language_cache: Mutex<Option<Arc<crate::language_assets::Cache>>>,
     embedding_cache: Mutex<Option<PathBuf>>,
+    samples: crate::samples::Preparations,
     topic_previews: Mutex<HashMap<Uuid, std::sync::Weak<topic_preview::Preview>>>,
     topic_preview_admission: AsyncMutex<()>,
     topic_adjustments: Mutex<HashMap<Uuid, (Uuid, CancellationToken)>>,
@@ -145,6 +146,7 @@ impl ProjectRuntime {
                 icu_cache: Mutex::new(None),
                 language_cache: Mutex::new(None),
                 embedding_cache: Mutex::new(None),
+                samples: crate::samples::Preparations::default(),
                 topic_previews: Mutex::new(HashMap::new()),
                 topic_preview_admission: AsyncMutex::new(()),
                 topic_adjustments: Mutex::new(HashMap::new()),
@@ -167,9 +169,9 @@ impl ProjectRuntime {
         *locked(&self.shared.storage)? = Some(paths);
         Ok(())
     }
-    fn model_assets(&self) -> Result<Option<ldaca_rs::model_assets::ModelAssets>> {
+    fn model_assets(&self) -> Result<Option<wordflow_rs::model_assets::ModelAssets>> {
         Ok(locked(&self.shared.storage)?.as_ref().map(|paths| {
-            ldaca_rs::model_assets::ModelAssets {
+            wordflow_rs::model_assets::ModelAssets {
                 huggingface: paths.cache.join("huggingface"),
                 lindera: paths.cache.join("lindera"),
                 temporary: paths.temporary.clone(),
@@ -178,6 +180,9 @@ impl ProjectRuntime {
     }
     pub fn storage_directories(&self) -> Result<Option<wordflow_storage::AppDirectories>> {
         Ok(locked(&self.shared.storage)?.clone())
+    }
+    pub(crate) fn sample_preparations(&self) -> &crate::samples::Preparations {
+        &self.shared.samples
     }
     pub fn temporary_directory(&self) -> Result<PathBuf> {
         Ok(locked(&self.shared.storage)?
@@ -198,7 +203,7 @@ impl ProjectRuntime {
         Ok(paths
             .cache
             .join("udpipe")
-            .join(ldaca_rs::quotation::MODEL_FILENAME))
+            .join(wordflow_rs::quotation::MODEL_FILENAME))
     }
     /// Explicit host override, primarily for offline deployments and tests.
     pub fn set_icu_path(&self, path: PathBuf) -> Result<()> {
@@ -271,7 +276,7 @@ impl ProjectRuntime {
     pub fn client(&self) -> &reqwest::Client {
         &self.shared.client
     }
-    pub(crate) fn portal_client(&self, token: Option<&str>) -> Result<ldaca_rs::data::Client> {
+    pub(crate) fn portal_client(&self, token: Option<&str>) -> Result<wordflow_rs::data::Client> {
         let mut portal = self
             .shared
             .portal
@@ -279,7 +284,7 @@ impl ProjectRuntime {
             .map_err(|_| Error::new("worker_failed", "Portal client lock poisoned"))?;
         if portal.is_none() {
             *portal = Some(
-                ldaca_rs::data::Client::new(None, ldaca_rs::data::ClientOptions::default())
+                wordflow_rs::data::Client::new(None, wordflow_rs::data::ClientOptions::default())
                     .map_err(|e| Error::new("portal_error", e.to_string()))?,
             );
         }
@@ -472,7 +477,7 @@ impl ProjectRuntime {
         })
         .await
     }
-    async fn with_project<T: Send + 'static>(
+    pub(super) async fn with_project<T: Send + 'static>(
         &self,
         f: impl FnOnce(&mut Database) -> Result<T> + Send + 'static,
     ) -> Result<T> {
@@ -768,7 +773,7 @@ impl ProjectRuntime {
                         "SET GLOBAL extension_directory = ?",
                         params![paths.cache.join("duckdb-extensions").to_string_lossy()],
                     )?;
-                    project.database.model_assets = Some(ldaca_rs::model_assets::ModelAssets {
+                    project.database.model_assets = Some(wordflow_rs::model_assets::ModelAssets {
                         huggingface: paths.cache.join("huggingface"),
                         lindera: paths.cache.join("lindera"),
                         temporary: paths.temporary.clone(),
@@ -1125,6 +1130,7 @@ impl ProjectRuntime {
                                     .close()
                                     .map_err(|(_, e)| Error::from(e))?;
                             }
+                            worker.shared.samples.clear();
                             worker.shared.tasks.close();
                             Ok(())
                         })
@@ -1182,14 +1188,25 @@ mod tests {
         }
     }
 
-    fn staged(table: &ldaca_rs::data::Table) -> tempfile::TempDir {
+    fn staged(krate: &wordflow_rs::data::RoCrate) -> tempfile::TempDir {
         let directory = tempfile::tempdir().unwrap();
-        table
-            .write(
-                &directory.path().join("import.parquet"),
-                ldaca_rs::data::table::ExportFormat::Parquet,
-            )
-            .unwrap();
+        let document = serde_json::from_value(serde_json::json!({"file_id":"source","path":"source.txt","name":"source","encoding_format":"text/plain"})).unwrap();
+        super::ldaca_import::stage_member(
+            directory.path(),
+            0,
+            "source",
+            krate,
+            &[document],
+            &wordflow_rs::data::client::DownloadedTexts {
+                texts: [("source.txt".into(), "Café 猫".into())]
+                    .into_iter()
+                    .collect(),
+                replaced_paths: vec![],
+                bytes: 9,
+            },
+            "source",
+        )
+        .unwrap();
         directory
     }
     #[tokio::test]
@@ -1271,83 +1288,58 @@ mod tests {
         reopened.close().await.unwrap();
     }
     #[tokio::test]
-    async fn sample_imports_create_views_or_offline_tables_atomically() {
-        for as_views in [true, false] {
-            let directory = tempfile::tempdir().unwrap();
-            let path = directory.path().join("samples.wfpj");
-            let input = directory.path().join("sample.parquet");
-            let input_url = input.to_string_lossy().into_owned();
-            let project = runtime();
-            project.create(Some(path.clone())).await.unwrap();
+    async fn sample_imports_embed_offline_tables_and_reopen_without_downloads() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("samples.wfpj");
+        let input = directory.path().join("sample.csv");
+        std::fs::write(&input, "value\n12\n").unwrap();
+        let project = runtime();
+        project.create(Some(path.clone())).await.unwrap();
+        let request = imports::FileImportRequest {
+            paths: vec![input.clone()],
+            root: None,
+            selected: None,
+            cloud_upload_acknowledged: false,
+        };
+        assert_eq!(
             project
-                .sql(batch(&format!(
-                    "COPY (SELECT 12 AS value) TO '{}' (FORMAT PARQUET)",
-                    input_url.replace('\'', "''")
-                )))
+                .import_sample_files(request.clone())
                 .await
-                .unwrap();
-            let names = project
-                .import_samples(vec![("sample".into(), input_url.clone())], as_views)
+                .unwrap()
+                .table_names,
+            ["sample"]
+        );
+        assert_eq!(
+            project
+                .import_sample_files(request)
                 .await
-                .unwrap();
-            let copies = project
-                .import_samples(vec![("sample".into(), input_url.clone())], as_views)
-                .await
-                .unwrap();
-            assert_eq!(names, ["sample"]);
-            assert_ne!(names, copies);
-            assert!(
-                project
-                    .import_samples(
-                        vec![
-                            ("should_rollback".into(), input_url),
-                            (
-                                "missing".into(),
-                                directory
-                                    .path()
-                                    .join("missing.parquet")
-                                    .to_string_lossy()
-                                    .into_owned()
-                            ),
-                        ],
-                        as_views
-                    )
-                    .await
-                    .is_err()
-            );
-            assert_eq!(project.graph().await.unwrap().nodes.len(), 2);
-            project.close().await.unwrap();
-            if !as_views {
-                std::fs::remove_file(input).unwrap();
-            }
-            let reopened = runtime();
-            reopened.open(path).await.unwrap();
-            reopened
-                .with_project(move |project| {
-                    let catalogue = if as_views {
-                        "duckdb_views()"
-                    } else {
-                        "duckdb_tables()"
-                    };
-                    let objects: i64 = project.conn.query_row(
-                        &format!("SELECT count(*) FROM {catalogue} WHERE schema_name='data'"),
-                        [],
-                        |row| row.get(0),
-                    )?;
-                    assert_eq!(objects, 2);
-                    let value: i64 =
-                        project
-                            .conn
-                            .query_row("SELECT value FROM data.sample", [], |row| row.get(0))?;
-                    assert_eq!(value, 12);
-                    Ok(())
-                })
-                .await
-                .unwrap();
-            reopened.close().await.unwrap();
-        }
+                .unwrap()
+                .table_names,
+            ["sample_2"]
+        );
+        project.close().await.unwrap();
+        std::fs::remove_file(input).unwrap();
+        let reopened = runtime();
+        reopened.open(path).await.unwrap();
+        reopened
+            .with_project(|project| {
+                let objects: i64 = project.conn.query_row(
+                    "SELECT count(*) FROM duckdb_tables() WHERE schema_name='data'",
+                    [],
+                    |row| row.get(0),
+                )?;
+                assert_eq!(objects, 2);
+                let value: i64 =
+                    project
+                        .conn
+                        .query_row("SELECT value FROM data.sample", [], |row| row.get(0))?;
+                assert_eq!(value, 12);
+                Ok(())
+            })
+            .await
+            .unwrap();
+        reopened.close().await.unwrap();
     }
-
     #[tokio::test]
     async fn imports_remain_available_while_an_unrelated_table_is_edited() {
         let project = runtime();
@@ -1403,18 +1395,16 @@ mod tests {
     async fn merged_data_sdk_import_embeds_values_and_allocates_node_names() {
         let project = runtime();
         project.create(None).await.unwrap();
-        let krate = ldaca_rs::data::RoCrate::from_value(serde_json::json!({"@graph": [
+        let krate = wordflow_rs::data::RoCrate::from_value(serde_json::json!({"@graph": [
             {"@id": "source", "@type": "Document", "text": "Café 猫"}
         ]}))
         .unwrap();
-        let mut tables = krate.select_tables(&["Document".into()]).unwrap();
-        let table = tables.tables.shift_remove("Document").unwrap();
         let first = project
-            .import_ldaca(staged(&table), "Imported docs".into())
+            .import_ldaca(staged(&krate), "Imported docs".into())
             .await
             .unwrap();
         let second = project
-            .import_ldaca(staged(&table), "Imported docs".into())
+            .import_ldaca(staged(&krate), "Imported docs".into())
             .await
             .unwrap();
         assert_ne!(first, second);
@@ -1767,6 +1757,68 @@ mod ldaca_import_tests {
     use tower::ServiceExt;
 
     #[tokio::test]
+    async fn collection_size_reads_metadata_once_per_crate_without_downloading_files() {
+        let reads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = reads.clone();
+        let portal = axum::Router::new()
+            .route("/api/object/meta", get(move |Query(query): Query<HashMap<String, String>>, headers: axum::http::HeaderMap| {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                async move {
+                    assert_eq!(headers["authorization"], "Bearer fixture-token");
+                    let graph = match query["id"].as_str() {
+                        "collection" => json!([{"@id":"./","@type":"RepositoryCollection"}, {"@id":"guide.pdf","@type":"File","contentSize":"100"}]),
+                        "first" => json!([{"@id":"data.parquet","@type":"File","contentSize":[{"@value":"200"}]}]),
+                        "second" => json!([{"@id":"data.parquet","@type":"File"}]),
+                        _ => panic!("unexpected metadata request"),
+                    };
+                    Json(json!({"@graph":graph}))
+                }
+            }))
+            .route("/api/search/index/items", post(|| async {
+                Json(json!({"hits":{"total":{"value":4},"hits":[
+                    {"_source":{"@id":"first"}}, {"_source":{"@id":"first"}},
+                    {"_source":{"@id":"second"}}, {"_source":{"@id":"collection"}}
+                ]}}))
+            }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let options = wordflow_rs::data::ClientOptions {
+            base_url: format!("http://{}/api", listener.local_addr().unwrap()),
+            ..Default::default()
+        };
+        let task = tokio::spawn(async move {
+            axum::serve(listener, portal).await.unwrap();
+        });
+        let shutdown = CancellationToken::new();
+        let runtime = ProjectRuntime::new(shutdown.clone());
+        *runtime.shared.portal.lock().unwrap() =
+            Some(wordflow_rs::data::Client::new(None, options).unwrap());
+        let response = crate::router(vec![], shutdown, runtime)
+            .oneshot(
+                axum::http::Request::post("/api/project/ldaca/size")
+                    .header("content-type", "application/json")
+                    .body(axum::body::Body::from(
+                        json!({"identifier":"collection","token":"fixture-token"}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        let body: Value = serde_json::from_slice(
+            &axum::body::to_bytes(response.into_body(), 1024)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            body,
+            json!({"known_bytes":300,"file_count":3,"missing_sizes":1})
+        );
+        assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 3);
+        task.abort();
+    }
+
+    #[tokio::test]
     async fn member_csv_imports_are_atomic_access_aware_and_report_encoding() {
         let broken = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let failures = broken.clone();
@@ -1777,7 +1829,7 @@ mod ldaca_import_tests {
                 else if id == "csv" { json!([
                     {"@id":"./","@type":"RepositoryObject","name":"Conversation","ldac:mainText":{"@id":"speech.csv"},"ldac:speaker":{"@id":"speaker"}},
                     {"@id":"speaker","@type":"Person","name":"José"},
-                    {"@id":"speech.csv","@type":"File","encodingFormat":"text/csv"},
+                    {"@id":"speech.csv","@type":"File","encodingFormat":"text/csv","contentSize":100},
                     {"@id":"denied.txt","@type":"File","encodingFormat":"text/plain","_access":{"hasAccess":false}}
                 ]) } else { json!([
                     {"@id":"./","@type":"RepositoryObject","ldac:indexableText":{"@id":"plain.txt"}},
@@ -1798,9 +1850,8 @@ mod ldaca_import_tests {
                 }
             }));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let options = ldaca_rs::data::ClientOptions {
+        let options = wordflow_rs::data::ClientOptions {
             base_url: format!("http://{}/api", listener.local_addr().unwrap()),
-            max_documents: 3,
             ..Default::default()
         };
         let task = tokio::spawn(async move {
@@ -1809,7 +1860,15 @@ mod ldaca_import_tests {
         let shutdown = CancellationToken::new();
         let runtime = ProjectRuntime::new(shutdown.clone());
         *runtime.shared.portal.lock().unwrap() =
-            Some(ldaca_rs::data::Client::new(None, options).unwrap());
+            Some(wordflow_rs::data::Client::new(None, options).unwrap());
+        let progress_messages = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let messages = progress_messages.clone();
+        runtime
+            .shared
+            .tasks
+            .observe_progress(Arc::new(move |_, progress| {
+                messages.lock().unwrap().push(progress.message.clone());
+            }));
         runtime.create(None).await.unwrap();
         for should_fail in [false, true] {
             broken.store(should_fail, std::sync::atomic::Ordering::SeqCst);
@@ -1848,8 +1907,11 @@ mod ldaca_import_tests {
                     let name = query::quote(&name);
                     let rows: u64 = project.conn.query_row(&format!("SELECT count(*) FROM data.{name}"),[],|row|row.get(0))?;
                     assert_eq!(rows,3);
-                    let speaker: String = project.conn.query_row(&format!("SELECT \"item_ldac:speaker_name\" FROM data.{name} WHERE utterance='Café, 猫'"),[],|row|row.get(0))?;
-                    assert_eq!(speaker,"José"); Ok(())
+                    let speaker: String = project.conn.query_row(&format!("SELECT \"speaker_name\" FROM data.{name} WHERE utterance='Café, 猫'"),[],|row|row.get(0))?;
+                    assert_eq!(speaker,"José");
+                    let documents:u64=project.conn.query_row(&format!("SELECT count(document) FROM data.{name}"),[],|row|row.get(0))?;
+                    assert_eq!(documents,3);
+                    Ok(())
                 }).await.unwrap();
             }
         }
@@ -1858,6 +1920,18 @@ mod ldaca_import_tests {
             .await
             .unwrap();
         assert_eq!(nodes, 1);
+        {
+            let messages = progress_messages.lock().unwrap();
+            assert!(
+                messages
+                    .iter()
+                    .any(|message| message.contains("1/1 files") && message.contains(" / 100 B"))
+            );
+            assert!(
+                messages.iter().any(|message| message.contains("1/1 files")
+                    && message.contains("total size unknown"))
+            );
+        }
         runtime.close().await.unwrap();
         task.abort();
     }

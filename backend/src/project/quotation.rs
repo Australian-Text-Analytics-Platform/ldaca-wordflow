@@ -2,7 +2,7 @@
 use super::analyses::*;
 use super::document_matches::*;
 use super::*;
-use ldaca_rs::quotation::{QuotationExtractor, Quote};
+use wordflow_rs::quotation::{QuotationExtractor, Quote};
 mod execution;
 pub(crate) use execution::QuotationPartial;
 pub(in crate::project) use execution::partial;
@@ -609,7 +609,7 @@ pub(super) async fn prepare_model(
     cancellation: CancellationToken,
     path: PathBuf,
 ) -> Result<Arc<Vec<u8>>> {
-    use ldaca_rs::quotation::{MODEL_URL, is_pinned_model};
+    use wordflow_rs::quotation::{MODEL_URL, is_pinned_model};
     let existing = match tokio::fs::read(&path).await {
         Ok(bytes) => Some(bytes),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -618,14 +618,11 @@ pub(super) async fn prepare_model(
     let bytes = if let Some(bytes) = existing.filter(|bytes| is_pinned_model(bytes)) {
         bytes
     } else {
-        let mut response = tokio::select! {_=cancellation.cancelled()=>return Err(Error::new("cancelled","Quotation preparation cancelled")),response=client.get(MODEL_URL).timeout(std::time::Duration::from_secs(120)).send()=>response.map_err(quote_error)?.error_for_status().map_err(quote_error)?};
+        let mut response = tokio::select! {_=cancellation.cancelled()=>return Err(Error::new("cancelled","Quotation preparation cancelled")),response=client.get(MODEL_URL).send()=>response.map_err(quote_error)?.error_for_status().map_err(quote_error)?};
         let mut bytes = Vec::new();
         loop {
             let chunk = tokio::select! {_=cancellation.cancelled()=>return Err(Error::new("cancelled","Quotation preparation cancelled")),chunk=response.chunk()=>chunk.map_err(quote_error)?};
             let Some(chunk) = chunk else { break };
-            if bytes.len() + chunk.len() > 32 * 1024 * 1024 {
-                return Err(Error::invalid("Quotation model exceeds its size limit"));
-            }
             bytes.extend_from_slice(&chunk);
         }
         if !is_pinned_model(&bytes) {
@@ -707,7 +704,7 @@ mod tests {
         let path = std::env::var("WORDFLOW_TEST_UDPIPE_MODEL")
             .expect("provision the pinned model for this test");
         let bytes = std::fs::read(path).unwrap();
-        assert!(ldaca_rs::quotation::is_pinned_model(&bytes));
+        assert!(wordflow_rs::quotation::is_pinned_model(&bytes));
         QuotationExtractor::from_bytes(&bytes).unwrap()
     }
     fn setup() -> (Project, Uuid, QuotationRequest) {

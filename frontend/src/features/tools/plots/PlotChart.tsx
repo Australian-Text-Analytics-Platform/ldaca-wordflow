@@ -12,10 +12,9 @@ import {
   GraphicComponent,
 } from 'echarts/components';
 import { useActiveTheme } from '@/features/theme/themeRuntime';
-import { SVGRenderer } from 'echarts/renderers';
+import { CanvasRenderer, SVGRenderer } from 'echarts/renderers';
 import { Button } from '@/components/ui/button';
 import { chartWheelZoom } from '../common/chartWheelZoom';
-import { updatePlotMarkers } from './plotRendering';
 import type { PlotPoint } from './plotModel';
 register([
   BarChart,
@@ -32,8 +31,10 @@ register([
   AriaComponent,
   GraphicComponent,
   SVGRenderer,
+  CanvasRenderer,
 ]);
 interface Props {
+  renderer?: 'canvas' | 'svg';
   option: EChartsCoreOption;
   points: PlotPoint[];
   height: number;
@@ -46,6 +47,7 @@ interface Props {
   onSelect: (keys: string[], add: boolean, range: boolean) => void;
 }
 export function PlotChart({
+  renderer = 'svg',
   option,
   points,
   height,
@@ -87,12 +89,17 @@ export function PlotChart({
   useEffect(() => {
     const element = host.current;
     if (!element) return;
-    const instance = init(element, undefined, { renderer: 'svg' });
+    const instance = init(element, undefined, { renderer });
     chart.current = instance;
     const removeWheel = chartWheelZoom(element, instance);
+    let moved = false;
     instance.on('click', (event) => {
       const data = event.data as { selectionKey?: string } | null;
-      if (data?.selectionKey && !interactionRef.current)
+      if (
+        data?.selectionKey &&
+        interactionRef.current !== 'zoom' &&
+        (!interactionRef.current || !moved)
+      )
         callbacks.current.onSelect(
           [data.selectionKey],
           Boolean(
@@ -113,7 +120,8 @@ export function PlotChart({
         }) => {
           if (
             event.target ||
-            interactionRef.current ||
+            interactionRef.current === 'zoom' ||
+            (interactionRef.current === 'select' && moved) ||
             !callbacks.current.intervals ||
             !callbacks.current.cartesian ||
             !instance.containPixel({ gridIndex: 0 }, [event.offsetX, event.offsetY])
@@ -148,10 +156,9 @@ export function PlotChart({
       const options = instance.getOption().dataZoom as { start: number; end: number }[] | undefined;
       zoom.current = options?.map(({ start, end }) => ({ start, end })) ?? [];
       updateViewport();
-      updatePlotMarkers(instance);
     });
     let start: number[] | null = null;
-    let moved = false;
+    let plotBounds: { left: number; right: number; top: number; bottom: number } | null = null;
     let startPixel: [number, number] | null = null;
     const coordinates = (event: { offsetX: number; offsetY: number }) =>
       instance.convertFromPixel({ gridIndex: 0 }, [event.offsetX, event.offsetY]);
@@ -163,6 +170,23 @@ export function PlotChart({
       ) {
         start = coordinates(event);
         startPixel = [event.offsetX, event.offsetY];
+        // Use the laid-out grid, including axis-label padding, through the public hit-test API.
+        const edge = (limit: number, inside: number, axis: 0 | 1) => {
+          let outside = limit;
+          while (Math.abs(inside - outside) > 0.5) {
+            const middle = (inside + outside) / 2;
+            const pixel = axis === 0 ? [middle, event.offsetY] : [event.offsetX, middle];
+            if (instance.containPixel({ gridIndex: 0 }, pixel)) inside = middle;
+            else outside = middle;
+          }
+          return inside;
+        };
+        plotBounds = {
+          left: edge(0, event.offsetX, 0),
+          right: edge(instance.getWidth(), event.offsetX, 0),
+          top: edge(0, event.offsetY, 1),
+          bottom: edge(instance.getHeight(), event.offsetY, 1),
+        };
         moved = false;
       }
     });
@@ -206,13 +230,19 @@ export function PlotChart({
             : null,
         );
       }
-      if (start && startPixel) {
+      if (start && startPixel && plotBounds && interactionRef.current) {
         moved = true;
+        const x = Math.max(plotBounds.left, Math.min(plotBounds.right, event.offsetX));
+        const y = Math.max(plotBounds.top, Math.min(plotBounds.bottom, event.offsetY));
+        const band = interactionRef.current === 'select' && !callbacks.current.rectangular;
+        const horizontal = callbacks.current.horizontal;
         setDrag({
-          left: Math.min(startPixel[0], event.offsetX),
-          top: Math.min(startPixel[1], event.offsetY),
-          width: Math.abs(event.offsetX - startPixel[0]),
-          height: Math.abs(event.offsetY - startPixel[1]),
+          left: band && horizontal ? plotBounds.left : Math.min(startPixel[0], x),
+          top: band && !horizontal ? plotBounds.top : Math.min(startPixel[1], y),
+          width:
+            band && horizontal ? plotBounds.right - plotBounds.left : Math.abs(x - startPixel[0]),
+          height:
+            band && !horizontal ? plotBounds.bottom - plotBounds.top : Math.abs(y - startPixel[1]),
         });
       }
     });
@@ -221,11 +251,17 @@ export function PlotChart({
       .on(
         'mouseup',
         (event: { offsetX: number; offsetY: number; event?: { shiftKey?: boolean } }) => {
-          if (!start) return;
+          if (!start || !interactionRef.current) {
+            start = null;
+            startPixel = null;
+            plotBounds = null;
+            return;
+          }
           const end = coordinates(event),
             begin = start;
           start = null;
           startPixel = null;
+          plotBounds = null;
           setDrag(null);
           if (!moved || begin[0] === undefined || end[0] === undefined) return;
           const left = Math.min(begin[0], end[0]),
@@ -272,7 +308,6 @@ export function PlotChart({
           instance.getHeight() !== element.clientHeight
         )
           instance.resize();
-        updatePlotMarkers(instance);
       });
     });
     resize.observe(element);
@@ -283,7 +318,7 @@ export function PlotChart({
       instance.dispose();
       chart.current = null;
     };
-  }, []);
+  }, [renderer]);
   useEffect(() => {
     const instance = chart.current;
     if (!instance) return;
@@ -394,8 +429,7 @@ export function PlotChart({
     savedZoom.forEach((value, dataZoomIndex) => {
       instance.dispatchAction({ type: 'dataZoom', dataZoomIndex, ...value });
     });
-    updatePlotMarkers(instance);
-  }, [option, interaction, theme]);
+  }, [option, interaction, theme, renderer]);
   const zoomBy = (factor: number) => {
     const current = zoom.current[0] ?? { start: 0, end: 100 };
     const center = (current.start + current.end) / 2,
@@ -496,6 +530,7 @@ export function PlotChart({
           {drag && (
             <div
               aria-hidden
+              data-testid="plot-drag-selection"
               className="pointer-events-none absolute z-10 border border-focus bg-focus/10"
               style={drag}
             />
@@ -556,6 +591,8 @@ export function PlotChart({
                 return;
               }
               if (event.key === 'Escape') {
+                interactionRef.current = null;
+                setDrag(null);
                 setInteraction(null);
                 setInspection(null);
                 return;
@@ -602,7 +639,6 @@ export function PlotChart({
                       });
                   });
                 }
-                if (chart.current) updatePlotMarkers(chart.current);
                 if (event.shiftKey && points[next]) onSelect([points[next].key], true, false);
               } else if ((event.key === 'Enter' || event.key === ' ') && current) {
                 event.preventDefault();

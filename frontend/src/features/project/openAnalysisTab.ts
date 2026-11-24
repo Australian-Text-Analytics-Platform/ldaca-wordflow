@@ -7,7 +7,7 @@ import { useFrequencyState } from '@/features/tools/token-frequency/frequencySta
 import { useTopicState } from '@/features/tools/topic-modeling/topicState';
 import type { ToolId } from '@/features/tools/toolIds';
 
-/** Task navigation selects the feature's existing draft and tab interaction owner. */
+/** Shared analysis navigation selects the feature's existing draft and tab interaction owner. */
 export function openAnalysisTab(base: string, tab: Tab): ToolId {
   switch (tab.kind) {
     case 'frequency':

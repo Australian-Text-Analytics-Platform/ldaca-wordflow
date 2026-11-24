@@ -62,7 +62,8 @@ fn paused_run(
                         )
                     })
                     .await?;
-                let tokenizer = ldaca_rs::text::Tokenizer::load("native:plain_words_en").unwrap();
+                let tokenizer =
+                    wordflow_rs::text::Tokenizer::load("native:plain_words_en").unwrap();
                 worker
                     .with_writable_project(move |database| {
                         database.run_frequency(

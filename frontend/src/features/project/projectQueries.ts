@@ -12,3 +12,32 @@ export function schemaQuery(base: string, target: objectsApi.DataTarget, reportE
     meta: { ...objectDependencies({ schema, name }), reportError },
   });
 }
+
+/** Exact dimensions are expensive for Views: retain one count until its object changes. */
+export function rowCountQuery(base: string, target: objectsApi.DataTarget) {
+  const object = objectsApi.objectRef(target);
+  return queryOptions({
+    queryKey: ['native', base, 'row-count', object.schema, object.name],
+    queryFn: async ({ signal }) => {
+      try {
+        const table = await projectApi.querySql(
+          base,
+          [{ sql: `SELECT count(*) AS row_count FROM ${objectsApi.objectSql(object)}` }],
+          signal,
+        );
+        const value = table.getChild('row_count')?.get(0);
+        return value === null || value === undefined ? null : String(value);
+      } catch (error) {
+        if (signal.aborted) throw error;
+        // Cache unavailable results too. Object invalidation retries them, even after remounting.
+        return null;
+      }
+    },
+    meta: { ...objectDependencies(object), reportError: false },
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+}

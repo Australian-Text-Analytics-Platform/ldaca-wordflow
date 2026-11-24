@@ -29,17 +29,23 @@ const DialogOverlay = ({
   />
 );
 
-/** Centered modal content wrapper used by panels and document modals. */
+/** Shared modal content, centered by default or covering the titlebar search for quick access. */
 const DialogContent = ({
   className,
   children,
   onInteractOutside,
   showCloseButton = true,
+  placement = 'center',
+  overlayClassName,
   ref,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & { showCloseButton?: boolean }) => (
+}: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  showCloseButton?: boolean;
+  placement?: 'center' | 'quick-access';
+  overlayClassName?: string;
+}) => (
   <DialogPortal>
-    <DialogOverlay />
+    <DialogOverlay className={overlayClassName} />
     <ModalLayerRegistration>
       <DialogPrimitive.Content
         ref={ref}
@@ -52,6 +58,8 @@ const DialogContent = ({
         }}
         className={cn(
           'fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg origin-center translate-x-[-50%] translate-y-[-50%] gap-3 rounded-lg border border-[var(--vscode-widget-border)] bg-widget p-4 text-widget-foreground shadow-[var(--vscode-shadow-lg)] duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+          placement === 'quick-access' &&
+            'top-1 max-w-[600px] w-[calc(100vw-24px)] translate-y-0 origin-top p-2 gap-2 rounded-md',
           className,
         )}
         {...props}

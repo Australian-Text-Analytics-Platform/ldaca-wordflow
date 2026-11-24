@@ -28,16 +28,36 @@ use controls::{apply_thinking, thinking_budget};
 pub struct Inference {
     pub provider: Uuid,
     pub model: String,
+    #[serde(default)]
     pub prompt: String,
     pub temperature: Option<f64>,
     #[serde(default)]
     pub reasoning: Reasoning,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<Thinking>,
+    #[serde(default = "default_batch_size")]
     pub batch_size: usize,
+    #[serde(default = "default_retries")]
     pub retries: usize,
+    #[serde(default, deserialize_with = "explicit_concurrency")]
     pub concurrency: usize,
 }
+fn default_batch_size() -> usize {
+    20
+}
+fn default_retries() -> usize {
+    2
+}
+fn explicit_concurrency<'de, D: serde::Deserializer<'de>>(
+    value: D,
+) -> std::result::Result<usize, D::Error> {
+    let value = usize::deserialize(value)?;
+    if value == 0 {
+        return Err(serde::de::Error::custom("Concurrency must be positive"));
+    }
+    Ok(value)
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, utoipa::ToSchema)]
 pub struct Label {
     pub code: String,
@@ -70,8 +90,9 @@ impl AiConfiguration {
     pub async fn prepare_inference(
         &self,
         client: &reqwest::Client,
-        config: Inference,
+        mut config: Inference,
     ) -> Result<PreparedInference> {
+        self.apply_inference_defaults(&mut config).await?;
         if config.model.trim().is_empty()
             || !(1..=100).contains(&config.batch_size)
             || config.retries > 10

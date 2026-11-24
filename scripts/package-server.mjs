@@ -17,7 +17,7 @@ await rm(stage, { recursive: true, force: true });
 await mkdir(stage, { recursive: false });
 await cp(path.join('target', target, 'release', exe), path.join(stage, exe));
 await mkdir(path.join(stage, 'licenses'));
-for (const [source, name] of [['frontend/src-tauri/resources/icu/LICENSE-ICU.txt','ICU.txt'], ['frontend/src-tauri/resources/icu/LICENSE-DuckDB.txt','DuckDB.txt'], ['ldaca-rs/LICENSE','Wordflow.txt'], ['ldaca-rs/vendor/udpipe/LICENSE','UDPipe.txt'], ['ldaca-rs/src/quotation/LICENSE','Quotation.txt'], ['frontend/public/models/LICENSE.language-detector.txt','Language-detector.txt']]) await cp(source,path.join(stage,'licenses',name));
+for (const [source, name] of [['frontend/src-tauri/resources/icu/LICENSE-ICU.txt','ICU.txt'], ['frontend/src-tauri/resources/icu/LICENSE-DuckDB.txt','DuckDB.txt'], ['wordflow-rs/LICENSE','Wordflow.txt'], ['wordflow-rs/vendor/udpipe/LICENSE','UDPipe.txt'], ['wordflow-rs/src/quotation/LICENSE','Quotation.txt'], ['frontend/public/models/LICENSE.language-detector.txt','Language-detector.txt']]) await cp(source,path.join(stage,'licenses',name));
 // Audit actual linkage. Unexpected non-system libraries fail packaging instead of shipping a runner-only dependency.
 if (target.endsWith('apple-darwin')) {
   const listing = execFileSync('otool',['-L',path.join(stage,exe)],{encoding:'utf8'});

@@ -15,9 +15,12 @@ impl ProjectRuntime {
     pub(crate) async fn submit_annotation(
         &self,
         tab: Uuid,
-        request: Request,
+        mut request: Request,
     ) -> Result<crate::TaskHandle<analyses::Analysis>> {
         self.ensure_writable().await?;
+        self.ai()
+            .apply_inference_defaults(&mut request.inference)
+            .await?;
         let selected = request.clone();
         let title = self
             .with_project(move |p| {
@@ -115,8 +118,11 @@ impl ProjectRuntime {
     pub(crate) async fn annotation_preview(
         &self,
         tab: Uuid,
-        input: PreviewRequest,
+        mut input: PreviewRequest,
     ) -> Result<tempfile::NamedTempFile> {
+        self.ai()
+            .apply_inference_defaults(&mut input.request.inference)
+            .await?;
         let operation = self.operation()?;
         let work = operation.work.clone();
         let _request = work.cancellation.clone().drop_guard();

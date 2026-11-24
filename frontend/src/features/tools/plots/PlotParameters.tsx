@@ -1,3 +1,4 @@
+import { AdvancedParameters, useAdvancedParameters } from '../common/components/AdvancedParameters';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -11,18 +12,53 @@ import { DataType } from 'apache-arrow';
 import { Plus, X } from 'lucide-react';
 import HelpIcon from '@/components/help/HelpIcon';
 import { NodeColumnSelector } from '../common/components/NodeColumnSelector';
+export function usePlotAdvanced(r: plotsApi.PlotRequest) {
+  const timeStep =
+    'axis' in r &&
+    r.interval.type === 'time' &&
+    ['second', 'minute', 'hour', 'day', 'week'].includes(r.interval.unit);
+  return useAdvancedParameters({
+    configured:
+      'x' in r
+        ? Boolean(r.label)
+        : 'axis' in r &&
+          (Boolean(r.reference) ||
+            (r.interval.type === 'numeric'
+              ? r.interval.origin != null
+              : r.interval.type === 'time' &&
+                ((timeStep && r.interval.step !== 1) || r.timezone !== 'UTC'))),
+    identity: 'axis' in r ? 'trends' : 'x' in r ? 'scatter' : 'other',
+    modeSwitch: 'axis' in r,
+    error:
+      'axis' in r &&
+      r.interval.type === 'time' &&
+      timeStep &&
+      (!Number.isInteger(r.interval.step) || r.interval.step < 1)
+        ? 'Every must be a whole number of at least 1.'
+        : 'axis' in r &&
+            r.interval.type === 'numeric' &&
+            r.interval.origin != null &&
+            !Number.isFinite(Number(r.interval.origin))
+          ? 'Interval origin must be a number or left blank.'
+          : undefined,
+  });
+}
 export function PlotParameters({
   base,
   active,
   draft: r,
   fields,
   onChange,
+  advancedMode,
+  referenceControls,
 }: {
   base: string;
   active: boolean;
   draft: plotsApi.PlotRequest;
   fields: ArrowField[];
   onChange: (r: plotsApi.PlotRequest) => void;
+  advancedMode?: ReturnType<typeof usePlotAdvanced>;
+  referenceControls?: React.ReactNode;
 }) {
   const all = fields.map((f) => f.name);
   const numeric = fields
@@ -43,6 +79,9 @@ export function PlotParameters({
     enabled: active && aware,
     staleTime: Infinity,
   });
+  const localAdvanced = usePlotAdvanced(r);
+  const advanced = advancedMode ?? localAdvanced;
+  const hasAdvanced = 'x' in r || 'axis' in r;
   const groups = 'groups' in r ? r.groups.filter((name) => all.includes(name)) : [];
   const distinct = useQuery({
     queryKey: [
@@ -155,20 +194,6 @@ export function PlotParameters({
                   }}
                 />
               </label>
-              <label>
-                Origin (blank = minimum)
-                <Input
-                  aria-label="Interval origin"
-                  value={r.interval.origin ?? ''}
-                  onChange={(e) => {
-                    if (r.interval.type === 'numeric')
-                      onChange({
-                        ...r,
-                        interval: { ...r.interval, origin: e.target.value || null },
-                      });
-                  }}
-                />
-              </label>
             </>
           ) : r.interval.type === 'time' ? (
             <>
@@ -194,42 +219,6 @@ export function PlotParameters({
                   }}
                 />
               </label>
-              {['second', 'minute', 'hour', 'day', 'week'].includes(r.interval.unit) && (
-                <label>
-                  Every
-                  <Input
-                    type="number"
-                    aria-label="Interval step"
-                    min={1}
-                    value={r.interval.step}
-                    onChange={(e) => {
-                      if (r.interval.type === 'time')
-                        onChange({
-                          ...r,
-                          interval: { ...r.interval, step: Number(e.target.value) },
-                        });
-                    }}
-                  />
-                </label>
-              )}
-              {aware && (
-                <label>
-                  Timezone
-                  <SearchableSelect
-                    ariaLabel="Timezone"
-                    value={r.timezone}
-                    options={(zones.data ?? ['UTC']).map((value) => ({ value }))}
-                    onChange={(timezone) => {
-                      onChange({ ...r, timezone });
-                    }}
-                  />
-                  {zones.isError && (
-                    <span role="alert">
-                      Timezone catalogue unavailable. Retry after provisioning ICU.
-                    </span>
-                  )}
-                </label>
-              )}
             </>
           ) : (
             <p>Categories follow the column’s native order.</p>
@@ -253,7 +242,6 @@ export function PlotParameters({
                 variant="ghost"
                 size="sm"
                 aria-label="Add group"
-                disabled={r.groups.length >= 3}
                 onClick={() => {
                   onChange({ ...r, groups: [...r.groups, ''] });
                 }}
@@ -355,15 +343,6 @@ export function PlotParameters({
             numeric,
             true,
           )}
-          {column(
-            'Row label',
-            r.label,
-            (label) => {
-              onChange({ ...r, label: label || null });
-            },
-            all,
-            true,
-          )}
         </>
       )}
       {'row' in r && (
@@ -400,6 +379,82 @@ export function PlotParameters({
         </>
       )}
       {!('axis' in r) && measure}
+      {hasAdvanced && (
+        <AdvancedParameters {...advanced} className="col-span-full">
+          {referenceControls}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
+            {'axis' in r && r.interval.type === 'numeric' && (
+              <label>
+                Origin (blank = minimum)
+                <Input
+                  aria-label="Interval origin"
+                  value={r.interval.origin ?? ''}
+                  onChange={(e) => {
+                    if (r.interval.type === 'numeric')
+                      onChange({
+                        ...r,
+                        interval: { ...r.interval, origin: e.target.value || null },
+                      });
+                  }}
+                />
+              </label>
+            )}
+            {'axis' in r && r.interval.type === 'time' && (
+              <>
+                {['second', 'minute', 'hour', 'day', 'week'].includes(r.interval.unit) && (
+                  <label>
+                    Every
+                    <Input
+                      type="number"
+                      aria-label="Interval step"
+                      min={1}
+                      value={r.interval.step}
+                      onChange={(e) => {
+                        if (r.interval.type === 'time')
+                          onChange({
+                            ...r,
+                            interval: { ...r.interval, step: Number(e.target.value) },
+                          });
+                      }}
+                    />
+                  </label>
+                )}
+                {aware && (
+                  <label>
+                    Timezone
+                    <SearchableSelect
+                      ariaLabel="Timezone"
+                      value={r.timezone}
+                      options={(zones.data ?? ['UTC']).map((value) => ({ value }))}
+                      onChange={(timezone) => {
+                        onChange({ ...r, timezone });
+                      }}
+                    />
+                    {zones.isError && (
+                      <span role="alert">
+                        Timezone catalogue unavailable. Retry after provisioning ICU.
+                      </span>
+                    )}
+                  </label>
+                )}
+              </>
+            )}
+            {'x' in r && (
+              <>
+                {column(
+                  'Row label',
+                  r.label,
+                  (label) => {
+                    onChange({ ...r, label: label || null });
+                  },
+                  all,
+                  true,
+                )}
+              </>
+            )}
+          </div>
+        </AdvancedParameters>
+      )}
     </div>
   );
 }

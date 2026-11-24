@@ -12,7 +12,7 @@ changing that package.
 - `frontend/`: React 19, Vite+, TypeScript, and the Tauri desktop shell
 - [polars-text](https://github.com/Australian-Text-Analytics-Platform/polars-text): independent Polars expression adapter
 - Retired serialized Polars-plan utilities are available in repository history.
-- `ldaca-rs/`: ONI data access and Arrow-based RO-Crate conversion
+- `wordflow-rs/`: ONI data access and Arrow-based RO-Crate conversion
 - `ldaca-analytics-sample-data/`: canonical remote sample-data repository
 - `docs/`: current engineering knowledge and operational procedures
 - `specs/`: active and archived change records

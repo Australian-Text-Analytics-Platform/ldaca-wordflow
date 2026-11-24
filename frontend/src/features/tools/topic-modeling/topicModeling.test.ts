@@ -34,6 +34,20 @@ describe('Topic Modelling presentation contracts', () => {
     expect(restored.issues[0]?.value).toBe(saved);
     expect(matchesAnalysisRequest('topic-modeling', restored.request, status)).toBe(false);
   });
+  it('builds and selects a bubble in a retained view with more than 2,200 topics', () => {
+    const topics = Array.from({ length: 2238 }, (_, id) =>
+      topic(id, id % 53, Math.floor(id / 53), [1, 0]),
+    );
+    const start = performance.now();
+    const bubbles = buildTopicBubbleModels({
+      ...options,
+      topics,
+      selectedTopicIds: new Set([2237]),
+    });
+    console.info(`Large Topic view presentation: ${(performance.now() - start).toFixed(1)} ms`);
+    expect(bubbles).toHaveLength(2238);
+    expect(bubbles.find((bubble) => bubble.id === 2237)?.selected).toBe(true);
+  });
   it('uses one scale for both axes and preserves coordinates when a topic has zero memberships', () => {
     const topics = [topic(0, 0, 0, [1, 0]), topic(1, 10, 5, [4, 0]), topic(2, 20, 10, [0, 0])];
     const positions = normalizeTopicPositions(topics);

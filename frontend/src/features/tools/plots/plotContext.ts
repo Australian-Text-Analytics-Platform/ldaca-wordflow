@@ -1,6 +1,12 @@
 import type { PlotMode, PlotRequest, PlotSelection } from '@/features/tools/plots/api';
 import { showValue } from '../common/analysisValue';
-import { categoryLabel, plotMeasure, type PlotDisplay, type PlotRow } from './plotModel';
+import {
+  categoryLabel,
+  plotMeasure,
+  trendScales,
+  type PlotDisplay,
+  type PlotRow,
+} from './plotModel';
 import { plotLabels } from './plotState';
 
 export function plotSelectionKeys(mode: PlotMode, selection: PlotSelection): string[] {
@@ -85,7 +91,7 @@ export function plotExportContext(
         : '';
   const context = [
     `${plotLabels[mode]} · ${request.source.name}${presentation}`,
-    plotMeasure(request),
+    display.trendScale ? trendScales[display.trendScale] : plotMeasure(request),
   ];
   if ('axis' in request) {
     const interval = request.interval;

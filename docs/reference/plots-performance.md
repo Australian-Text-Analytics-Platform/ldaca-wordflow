@@ -1,20 +1,10 @@
 # Plots display capacity
 
-Plots retains the complete typed source snapshot. Display budgets apply only to
-chart projections; they never truncate or sample saved data. A rejected
-projection leaves the refinement controls available and chart export disabled.
-Trends checks its interval grid before expanding or sorting it.
-
-The initial SVG display budgets are **100,000 plotted values**, **500 series**,
-and **5,000 Sankey links**. A point, interval/group value, bar segment or Heatmap
-cell counts as one plotted value. These are upper operational budgets, not a
-promise of smooth interaction at every combination of limits. More modest
-projections remain preferable for everyday exploration.
-
-Users can increase Trends interval width, reduce grouping, merge case variants,
-or increase minimum rows per group. For modes without a suitable result-level
-refinement, prepare a narrower input in Preprocessing and Run again. Original-row
-publication remains independent of the display budget.
+Plots retain the complete typed source snapshot and return complete chart
+projections without application point, group, interval-grid or Sankey-link caps.
+User-selected filters, interval widths and minimum-group settings still apply.
+The browser and machine determine practical rendering capacity. The measurements
+below describe tested workloads, not enforced ceilings.
 
 ## Local measurements, 25 September 2026
 
@@ -22,7 +12,9 @@ Controlled synthetic fixtures ran through the native DuckDB backend and ECharts
 SVG rendering on the local Apple Silicon macOS host. Chrome 153 and the actual
 Tauri WebKit 605.1.15 webview were measured separately at the normal three-pane
 layout. Timings include driver overhead and are indicative, not isolated
-microbenchmarks. The reproducible scenarios live in
+microbenchmarks. These historical SVG timings predate the Canvas renderer used
+by live Trends lines and areas. Rerun the scenarios for current Trends timings.
+The reproducible scenarios live in
 `frontend/e2e-native/scenarios/plots.ts`; enable `PLOTS_BENCHMARK=1` and
 `PLOTS_PROJECTION_BENCHMARK=1` when running the Plots browser/native suites.
 

@@ -5,6 +5,16 @@ import path from 'node:path';
 import test from 'node:test';
 import { verifyLanguageAssets } from './sync-language-assets.mjs';
 test('release inputs exclude optional language binaries', async () => { await verifyLanguageAssets(); });
+test('only the bundled PDF codec names are exempt from the optional-model rule', async () => {
+  const directory=await mkdtemp(path.join(os.tmpdir(),'wordflow-pdf-assets-'));
+  try {
+    await mkdir(path.join(directory,'pdfjs/wasm'),{recursive:true});
+    await writeFile(path.join(directory,'pdfjs/wasm/jbig2.wasm'),'codec');
+    await verifyLanguageAssets(directory);
+    await writeFile(path.join(directory,'pdfjs/wasm/language-model.wasm'),'model');
+    await assert.rejects(verifyLanguageAssets(directory),/must be downloaded/);
+  } finally {await rm(directory,{recursive:true,force:true});}
+});
 test('guard catches accidentally restored bundled models', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'wordflow-assets-'));
   try {

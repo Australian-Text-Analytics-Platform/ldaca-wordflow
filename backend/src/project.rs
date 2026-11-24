@@ -143,7 +143,7 @@ struct Database {
     conn: Connection,
     cancellation: CancellationToken,
     changes: changes::Notifications,
-    model_assets: Option<ldaca_rs::model_assets::ModelAssets>,
+    model_assets: Option<wordflow_rs::model_assets::ModelAssets>,
 }
 impl Database {
     fn new(conn: Connection, cancellation: CancellationToken) -> Result<Self> {
@@ -175,11 +175,19 @@ impl Database {
                     name,
                     statement,
                     arrow_schema: None,
+                    pdf: None,
                 })
                 .collect(),
         )
     }
     fn import_sources(&mut self, sources: Vec<imports::PreparedSource>) -> Result<Vec<String>> {
+        self.publish_sources(sources, false)
+    }
+    fn publish_sources(
+        &mut self,
+        sources: Vec<imports::PreparedSource>,
+        stored_tables: bool,
+    ) -> Result<Vec<String>> {
         for source in &sources {
             query::parse(&self.conn, &source.statement.sql)?;
         }
@@ -190,19 +198,27 @@ impl Database {
             name,
             statement: input,
             arrow_schema,
+            pdf,
         } in sources
         {
             if name.trim().is_empty() {
                 return Err(Error::invalid("Table name cannot be empty"));
             }
+            if let Some(pdf) = &pdf {
+                source_files::store(&tx, pdf)?;
+            }
             let name = unique_object_name(&tx, "data", &name, true, &names)?;
-            let raw = unique_object_name(
-                &tx,
-                "data",
-                &format!("{name}_raw"),
-                true,
-                std::slice::from_ref(&name),
-            )?;
+            let raw = if stored_tables {
+                name.clone()
+            } else {
+                unique_object_name(
+                    &tx,
+                    "data",
+                    &format!("{name}_raw"),
+                    true,
+                    std::slice::from_ref(&name),
+                )?
+            };
             execute_statements(
                 &tx,
                 &[SqlStatement {
@@ -216,15 +232,24 @@ impl Database {
                 None,
                 &self.cancellation,
             )?;
-            tx.execute_batch(&format!(
-                "CREATE VIEW data.{} AS SELECT * FROM data.{}",
-                query::quote(&name),
-                query::quote(&raw)
-            ))?;
-            tx.execute(
-                "INSERT INTO wordflow.nodes(table_name,visible) VALUES (?,false),(?,true)",
-                params![raw, name],
-            )?;
+            if stored_tables {
+                tx.execute("INSERT INTO wordflow.nodes(table_name) VALUES (?)", [&name])?;
+            } else {
+                tx.execute_batch(&format!(
+                    "CREATE VIEW data.{} AS SELECT * FROM data.{}",
+                    query::quote(&name),
+                    query::quote(&raw)
+                ))?;
+                tx.execute(
+                    "INSERT INTO wordflow.nodes(table_name,visible) VALUES (?,false),(?,true)",
+                    params![raw, name],
+                )?;
+            }
+            let owners = if stored_tables {
+                vec![name.clone()]
+            } else {
+                vec![raw.clone(), name.clone()]
+            };
             let annotations = if let Some(original) = arrow_schema {
                 let annotations = arrow_metadata::Annotations::from_schema(&original);
                 if annotations.0.is_empty() {
@@ -242,7 +267,7 @@ impl Database {
             } else {
                 Default::default()
             };
-            for relation_name in [&raw, &name] {
+            for relation_name in &owners {
                 annotations.store(
                     &tx,
                     &Relation {
@@ -251,9 +276,12 @@ impl Database {
                     },
                 )?;
             }
+            if pdf.is_some() {
+                tx.execute("UPDATE wordflow.nodes SET document_column='document' WHERE table_name IN (?,?)", params![raw, name])?;
+            }
             scope
                 .objects
-                .extend([raw, name.clone()].map(|name| Relation {
+                .extend(owners.into_iter().map(|name| Relation {
                     schema: "data".into(),
                     name,
                 }));
@@ -333,11 +361,8 @@ impl Database {
                 Error::invalid("SQL batch cannot be empty")
             });
         }
-        if batch
-            .max_rows
-            .is_some_and(|limit| !(1..=50_000).contains(&limit))
-        {
-            return Err(Error::invalid("max_rows must be between 1 and 50000"));
+        if batch.max_rows == Some(0) {
+            return Err(Error::invalid("max_rows must be positive"));
         }
         validate_statements(&statements)?;
         let mut file = match batch.response {
@@ -373,7 +398,7 @@ impl Database {
                 statements[0].sql = format!(
                     "SELECT * FROM ({}) LIMIT {}",
                     sql.trim_end_matches(';'),
-                    limit + 1
+                    limit.saturating_add(1)
                 );
             }
         }
@@ -982,15 +1007,19 @@ fn validate_project(conn: &Connection) -> Result<()> {
             |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i32>>(1)?)),
         )
         .map_err(|e| Error::new("invalid_project", e.to_string()))?;
-    if !matches!(header, (1, Some(1 | 2))) {
+    if !matches!(header, (1, Some(1..=3))) {
         return Err(Error::new(
             "invalid_project",
             "Unsupported or invalid Wordflow project format",
         ));
     }
-    if header.1 == Some(2) {
+    if matches!(header.1, Some(2 | 3)) {
         conn.prepare("SELECT node_name,relations,bindings FROM wordflow.publications LIMIT 0")
             .map_err(|e| Error::new("invalid_project", e.to_string()))?;
+    }
+    if header.1 == Some(3) {
+        conn.prepare("SELECT id,filename,media_type,byte_length,page_count,content,ownership_stamp FROM wordflow.source_files LIMIT 0")?;
+        conn.prepare("SELECT schema_name,relation_name,field_path,source_id FROM wordflow.source_references LIMIT 0")?;
     }
     for sql in [
         "SELECT singleton,description,created_at FROM wordflow.project LIMIT 0",
@@ -1044,9 +1073,12 @@ mod document_matches;
 pub mod exports;
 pub mod frequency;
 pub(crate) mod imports;
+pub(crate) mod ldaca_import;
+mod pdf;
 pub(crate) mod plots;
 pub(crate) mod quotation;
 pub(crate) mod result_downloads;
+pub(crate) mod source_files;
 pub(crate) mod topic_modeling;
 pub(crate) use analyses::*;
 use changes::{ChangeScope, PendingChange, Resource};

@@ -1671,7 +1671,9 @@
           "none",
           "session",
           "remembered",
-          "browser"
+          "browser",
+          "window",
+          "config"
         ],
         "type": "string"
       },
@@ -1737,6 +1739,38 @@
               }
             },
             "required": [
+              "action"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "window"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "config"
+                ],
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
               "action"
             ],
             "type": "object"
@@ -2455,6 +2489,9 @@
             },
             "type": "array"
           },
+          "report": {
+            "$ref": "#/components/schemas/ImportReport"
+          },
           "skipped": {
             "items": {
               "$ref": "#/components/schemas/SkippedImportFile"
@@ -2476,6 +2513,9 @@
       "FileImportRequest": {
         "additionalProperties": false,
         "properties": {
+          "cloud_upload_acknowledged": {
+            "type": "boolean"
+          },
           "paths": {
             "items": {
               "type": "string"
@@ -2506,6 +2546,9 @@
       },
       "FileImportResult": {
         "properties": {
+          "report": {
+            "$ref": "#/components/schemas/ImportReport"
+          },
           "skipped": {
             "items": {
               "$ref": "#/components/schemas/SkippedImportFile"
@@ -3010,6 +3053,67 @@
         ],
         "type": "object"
       },
+      "ImportItem": {
+        "properties": {
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Error"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ImportOutcome"
+          },
+          "sheet": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "table_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "outcome",
+          "table_names"
+        ],
+        "type": "object"
+      },
+      "ImportOutcome": {
+        "enum": [
+          "imported",
+          "failed",
+          "skipped",
+          "not_started"
+        ],
+        "type": "string"
+      },
+      "ImportReport": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ImportItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "ImportTables": {
         "additionalProperties": false,
         "properties": {
@@ -3073,11 +3177,7 @@
         },
         "required": [
           "provider",
-          "model",
-          "prompt",
-          "batch_size",
-          "retries",
-          "concurrency"
+          "model"
         ],
         "type": "object"
       },
@@ -3185,7 +3285,6 @@
             },
             "required": [
               "unit",
-              "step",
               "type"
             ],
             "type": "object"
@@ -3260,6 +3359,11 @@
       "LdacaBrowse": {
         "additionalProperties": false,
         "properties": {
+          "offset": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "token": {
             "type": [
               "string",
@@ -3269,14 +3373,29 @@
         },
         "type": "object"
       },
+      "LdacaBrowseResponse": {
+        "properties": {
+          "items": {
+            "items": {},
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "LdacaImport": {
         "additionalProperties": false,
         "properties": {
           "identifier": {
             "type": "string"
-          },
-          "metadata_only": {
-            "type": "boolean"
           },
           "token": {
             "type": [
@@ -3297,6 +3416,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "report": {
+            "$ref": "#/components/schemas/ImportReport"
           },
           "table_names": {
             "items": {
@@ -3339,6 +3461,31 @@
           "identifier"
         ],
         "type": "string"
+      },
+      "LdacaSizeResponse": {
+        "properties": {
+          "file_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "known_bytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missing_sizes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "known_bytes",
+          "file_count",
+          "missing_sizes"
+        ],
+        "type": "object"
       },
       "Library": {
         "enum": [
@@ -3737,6 +3884,26 @@
         },
         "type": "object"
       },
+      "PlotReferenceSnapshot": {
+        "properties": {
+          "rows": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "shared_groups": {
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "shared_groups"
+        ],
+        "type": "object"
+      },
       "PlotRequest": {
         "oneOf": [
           {
@@ -3795,6 +3962,16 @@
             "format": "int64",
             "minimum": 0,
             "type": "integer"
+          },
+          "reference": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlotReferenceSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "row_count": {
             "format": "int64",
@@ -3858,6 +4035,28 @@
               "type": "string"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PortalCredentialStatus": {
+        "properties": {
+          "saved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "saved"
+        ],
+        "type": "object"
+      },
+      "PortalCredentialUpdate": {
+        "properties": {
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "type": "object"
@@ -5157,18 +5356,119 @@
         "properties": {
           "path": {
             "type": "string"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "supported": {
+            "type": "boolean"
           }
         },
         "required": [
-          "path"
+          "path",
+          "size_bytes",
+          "supported"
+        ],
+        "type": "object"
+      },
+      "SampleHandle": {
+        "properties": {
+          "preparation": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "preparation"
         ],
         "type": "object"
       },
       "SampleImport": {
         "additionalProperties": false,
         "properties": {
-          "as_views": {
+          "cloud_upload_acknowledged": {
             "type": "boolean"
+          },
+          "preparation": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "selected": {
+            "items": {
+              "$ref": "#/components/schemas/FileImportSelection"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "preparation"
+        ],
+        "type": "object"
+      },
+      "SamplePreparation": {
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/FileImportPlan"
+          },
+          "report": {
+            "$ref": "#/components/schemas/ImportReport"
+          }
+        },
+        "required": [
+          "id",
+          "commit",
+          "plan",
+          "report"
+        ],
+        "type": "object"
+      },
+      "SampleReadme": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content",
+          "url"
+        ],
+        "type": "object"
+      },
+      "SampleReadmeRequest": {
+        "properties": {
+          "commit": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit",
+          "path"
+        ],
+        "type": "object"
+      },
+      "SampleSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "type": "string"
           },
           "file_paths": {
             "items": {
@@ -5178,26 +5478,8 @@
           }
         },
         "required": [
-          "file_paths",
-          "as_views"
-        ],
-        "type": "object"
-      },
-      "SampleImportResponse": {
-        "properties": {
-          "commit": {
-            "type": "string"
-          },
-          "table_names": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
           "commit",
-          "table_names"
+          "file_paths"
         ],
         "type": "object"
       },
@@ -5210,10 +5492,17 @@
             "properties": {
               "commit": {
                 "type": "string"
+              },
+              "readmes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               }
             },
             "required": [
-              "commit"
+              "commit",
+              "readmes"
             ],
             "type": "object"
           }
@@ -5435,6 +5724,9 @@
       "ServerImport": {
         "additionalProperties": false,
         "properties": {
+          "cloud_upload_acknowledged": {
+            "type": "boolean"
+          },
           "names": {
             "items": {
               "type": "string"
@@ -5618,6 +5910,37 @@
         "required": [
           "path",
           "reason"
+        ],
+        "type": "object"
+      },
+      "SourceFileInfo": {
+        "properties": {
+          "byte_length": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "page_count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "media_type",
+          "byte_length",
+          "page_count"
         ],
         "type": "object"
       },
@@ -5912,6 +6235,16 @@
       },
       "TableNames": {
         "properties": {
+          "report": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImportReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "table_names": {
             "items": {
               "type": "string"
@@ -6002,6 +6335,16 @@
           "id": {
             "format": "uuid",
             "type": "string"
+          },
+          "import_report": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImportReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "label": {
             "type": "string"
@@ -6850,7 +7193,10 @@
           },
           "max_segment_tokens": {
             "minimum": 0,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "maximum_topic_size": {
             "minimum": 0,
@@ -6887,9 +7233,7 @@
           "embedding_model",
           "tokenizer",
           "segmentation",
-          "max_segment_tokens",
-          "minimum_topic_size",
-          "seed"
+          "minimum_topic_size"
         ],
         "type": "object"
       },
@@ -7022,6 +7366,44 @@
         ],
         "type": "object"
       },
+      "TrendsReference": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/ObjectTarget"
+          },
+          "words": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrendsReferenceWords"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "type": "object"
+      },
+      "TrendsReferenceWords": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "tokenizer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "column",
+          "tokenizer"
+        ],
+        "type": "object"
+      },
       "TrendsRequest": {
         "additionalProperties": false,
         "properties": {
@@ -7039,6 +7421,16 @@
           },
           "measure": {
             "$ref": "#/components/schemas/Measure"
+          },
+          "reference": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrendsReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "source": {
             "$ref": "#/components/schemas/ObjectTarget"
@@ -7058,8 +7450,7 @@
           "axis",
           "groups",
           "measure",
-          "interval",
-          "timezone"
+          "interval"
         ],
         "type": "object"
       },
@@ -11794,11 +12185,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SearchResponse"
+                  "$ref": "#/components/schemas/LdacaBrowseResponse"
                 }
               }
             },
-            "description": "Collections"
+            "description": "Collection page"
           },
           "400": {
             "content": {
@@ -11814,6 +12205,64 @@
         "tags": [
           "ldaca"
         ]
+      }
+    },
+    "/api/project/ldaca/credential": {
+      "get": {
+        "operationId": "credential",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalCredentialStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "save_credential",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalCredentialUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalCredentialStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/project/ldaca/import": {
@@ -12063,6 +12512,46 @@
               }
             },
             "description": "Backend stopping"
+          }
+        },
+        "tags": [
+          "ldaca"
+        ]
+      }
+    },
+    "/api/project/ldaca/size": {
+      "post": {
+        "operationId": "ldaca_size",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LdacaImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LdacaSizeResponse"
+                }
+              }
+            },
+            "description": "Collection file sizes from metadata, without downloading files"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Portal error"
           }
         },
         "tags": [
@@ -15841,9 +16330,89 @@
                   "$ref": "#/components/schemas/SampleSnapshot"
                 }
               }
-            },
-            "description": "Success"
+            }
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid request or operation failed"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Origin not allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Operation conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal operation error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Backend stopping"
+          }
+        },
+        "tags": [
+          "samples"
+        ]
+      }
+    },
+    "/api/project/samples/discard": {
+      "post": {
+        "operationId": "samples_discard",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SampleHandle"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {},
           "400": {
             "content": {
               "application/json": {
@@ -15928,11 +16497,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SampleImportResponse"
+                  "$ref": "#/components/schemas/FileImportResult"
                 }
               }
             },
-            "description": "Success",
             "headers": {
               "x-wordflow-task-id": {
                 "description": "Accepted task identity",
@@ -16074,6 +16642,258 @@
         ]
       }
     },
+    "/api/project/samples/prepare": {
+      "post": {
+        "operationId": "samples_prepare",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SampleSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SamplePreparation"
+                }
+              }
+            },
+            "headers": {
+              "x-wordflow-task-id": {
+                "description": "Accepted task identity",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid request or operation failed",
+            "headers": {
+              "x-wordflow-task-id": {
+                "description": "Accepted task identity, including task failures",
+                "schema": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Origin not allowed",
+            "headers": {
+              "x-wordflow-task-id": {
+                "description": "Accepted task identity, including task failures",
+                "schema": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource unavailable",
+            "headers": {
+              "x-wordflow-task-id": {
+                "description": "Accepted task identity, including task failures",
+                "schema": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Operation conflict",
+            "headers": {
+              "x-wordflow-task-id": {
+                "description": "Accepted task identity, including task failures",
+                "schema": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal operation error",
+            "headers": {
+              "x-wordflow-task-id": {
+                "description": "Accepted task identity, including task failures",
+                "schema": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Backend stopping",
+            "headers": {
+              "x-wordflow-task-id": {
+                "description": "Accepted task identity, including task failures",
+                "schema": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "samples"
+        ]
+      }
+    },
+    "/api/project/samples/readme": {
+      "post": {
+        "operationId": "samples_readme",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SampleReadmeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampleReadme"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid request or operation failed"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Origin not allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Operation conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal operation error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Backend stopping"
+          }
+        },
+        "tags": [
+          "samples"
+        ]
+      }
+    },
     "/api/project/save": {
       "post": {
         "operationId": "api_save",
@@ -16157,6 +16977,82 @@
               }
             },
             "description": "Backend stopping"
+          }
+        },
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/project/sources/{source_id}": {
+      "get": {
+        "operationId": "source_file_info",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceFileInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/project/sources/{source_id}/content": {
+      "get": {
+        "operationId": "source_file_content",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "$ref": "#/components/schemas/Binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -20109,6 +21005,15 @@
                 }
               }
             }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         }
       }
@@ -20284,6 +21189,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "Reject an existing destination instead of adding a numeric suffix",
+            "in": "query",
+            "name": "reject_conflicts",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -20307,6 +21221,15 @@
             }
           },
           "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
             "content": {
               "application/json": {
                 "schema": {

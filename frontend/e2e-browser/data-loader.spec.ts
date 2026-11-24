@@ -1,5 +1,5 @@
 import { expectAppError } from './diagnostics';
-import { setTestPreferences } from './fixtures';
+import { clearResponseStubs, setTestPreferences } from './fixtures';
 import { browser, expect } from '@wdio/globals';
 import { it } from 'mocha';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
@@ -38,7 +38,7 @@ it('imports mixed ZIP contents atomically with selected workbook sheets and repo
   try {
     await browser.url('/');
     await label('Data file path').setValue(archive);
-    await role('button', { name: 'Choose files…' }).click();
+    await role('button', { name: 'Drop data files or folders here, or click to select' }).click();
     await expect(role('region', { name: 'Choose import contents' })).toBeDisplayed();
     await expect(role('checkbox', { name: 'First', exact: true })).toHaveAttribute('aria-checked', 'true');
     await expect(role('checkbox', { name: 'Second', exact: true })).toHaveAttribute('aria-checked', 'true');
@@ -61,7 +61,7 @@ it('imports mixed ZIP contents atomically with selected workbook sheets and repo
     await mkdir(folder);
     await writeFile(join(folder, 'note.txt'), 'one whole document');
     await label('Data file path').setValue(folder);
-    await role('button', { name: 'Choose files…' }).click();
+    await role('button', { name: 'Drop data files or folders here, or click to select' }).click();
     await expect(role('button', { name: 'Select texts', exact: true })).toBeDisplayed();
     await expect(role('region', { name: 'Choose import contents' })).not.toExist();
   } finally {
@@ -83,15 +83,16 @@ for (const theme of ['light-2026', 'dark-2026']) {
     await writeFile(tsvPath, 'id\ttext\n1\tResearch notes\n');
     try {
       await setTestPreferences({ theme, recentDataFiles: [jsonPath, tsvPath] });
-      await stubResponse('/api/project/samples', () => JSON.stringify({ commit: 'a'.repeat(40), collections: [{ id: 'sample', name: 'Example text collection', description: 'Text and accompanying metadata.', total_size_bytes: 32000, files: [{ path: 'sample/text.parquet' }, { path: 'sample/metadata.parquet' }] }] }));
-      await stubResponse('/api/project/ldaca/browse', () => JSON.stringify({ items: [{ id: 'example', title: 'Example research corpus', description: 'A collection description with source information available before importing.', license: 'CC BY 4.0', file_formats: ['text/plain'], access: ['Open'], collections: ['Research'], types: ['Dataset'], importable: true }] }));
+      await stubResponse('/api/project/samples', () => JSON.stringify({ commit: 'a'.repeat(40), schema_version: 1, readmes: [], collections: [{ id: 'sample', name: 'Example text collection', description: 'Text and accompanying metadata.', total_size_bytes: 32000, files: [{ path: 'sample/text.parquet', supported: true, size_bytes: 16000 }, { path: 'sample/metadata.parquet', supported: true, size_bytes: 16000 }] }] }));
+      await stubResponse('/api/project/ldaca/size', () => JSON.stringify({ known_bytes: 27686789, file_count: 1, missing_sizes: 0 }));
+      await stubResponse('/api/project/ldaca/browse', () => JSON.stringify({ total: 1, items: [{ id: 'example', title: 'Example research corpus', description: 'A collection description with source information available before importing.', license: 'CC BY 4.0', file_formats: ['text/plain'], access: ['Open'], collections: ['Research'], types: ['Dataset'], importable: true }] }));
       await stubResponse('/api/project/ldaca/search', () => JSON.stringify({ items: [{ id: 'example', title: 'Example research corpus', description: 'A collection description with source information available before importing.', license: 'CC BY 4.0', file_formats: ['text/plain'], access: ['Open'], collections: ['Research'], types: ['Dataset'], importable: true }] }));
       await browser.setWindowSize(1600, 1000);
       await browser.url('/');
-      await expect(role('tab', { name: 'Local files' })).toHaveAttribute('aria-selected', 'true');
+      await expect(role('tab', { name: 'Files' })).toHaveAttribute('aria-selected', 'true');
       await screenshot(`loader-empty-${theme}.png`);
       await label('Data file path').setValue(path);
-      await role('button', { name: 'Choose files…' }).click();
+      await role('button', { name: 'Drop data files or folders here, or click to select' }).click();
       await expect(role('button', { name: `Select ${name}`, exact: true })).toBeDisplayed();
       await expect(testId('local-import-file')).not.toExist();
       await expect(testId('project-data-overlay')).not.toExist();
@@ -100,18 +101,25 @@ for (const theme of ['light-2026', 'dark-2026']) {
       expect((await rect(recent)).height).toBeGreaterThan(48);
       await expect(recent.$('img')).toHaveAttribute('src', '/icons/material/table.svg');
       await role('tab', { name: 'Samples' }).click();
-      await checked(role('checkbox', { name: 'Example text collection', exact: true }), true);
+      await checked(role('checkbox', { name: 'sample', exact: true }), true);
       await screenshot(`loader-samples-${theme}.png`);
       await role('tab', { name: 'LDaCA', exact: true }).click();
       await role('textbox', { name: 'Search', exact: true }).setValue('example');
       await role('button', { name: 'Search', exact: true }).click();
       await expect(role('article', { name: 'Example research corpus' })).toBeDisplayed();
       await role('button', { name: 'Details', exact: true }).click();
+      await role('button', { name: 'Import Example research corpus', exact: true }).click();
+      await expect(role('dialog', { name: 'Import collection?', exact: true })).toHaveText(expect.stringContaining('Example research corpus'));
+      await expect(role('dialog')).toHaveText(expect.stringContaining('Total file size: 27.7 MB'));
+      await screenshot(`loader-ldaca-confirm-${theme}.png`);
+      await role('button', { name: 'Cancel', exact: true }).click();
+      await expect(role('dialog', { name: 'Import collection?', exact: true })).not.toExist();
+      await expect(role('button', { name: 'Import Example research corpus', exact: true })).toBeFocused();
       await screenshot(`loader-ldaca-${theme}.png`);
       await role('button', { name: 'Data Builder', exact: true }).click();
       await role('button', { name: 'Data Loader', exact: true }).click();
       await expect(role('textbox', { name: 'Search', exact: true })).toHaveValue('example');
-      await role('tab', { name: 'Local files' }).click();
+      await role('tab', { name: 'Files' }).click();
       await expect(recent).toBeDisplayed();
       await recent.click();
       await expect(role('button', {name:`Select ${name}_2`, exact:true})).toBeDisplayed();
@@ -134,8 +142,8 @@ for (const theme of ['light-2026', 'dark-2026']) {
       await screenshot(`loader-narrow-${theme}.png`);
       await expect(testId('project-data-overlay')).not.toExist();
       await role('tab', { name: 'Samples' }).click();
-      await expect(role('checkbox', { name: 'Example text collection', exact: true })).toHaveAttribute('aria-checked', 'true');
-      await expect(role('tab', { name: 'Local files' })).toBeEnabled();
+      await expect(role('checkbox', { name: 'sample', exact: true })).toHaveAttribute('aria-checked', 'true');
+      await expect(role('tab', { name: 'Files' })).toBeEnabled();
       await screenshot(`loader-samples-narrow-${theme}.png`);
       await press('ArrowRight', role('tab', { name: 'Samples' }));
       await expect(role('tab', { name: 'LDaCA', exact: true })).toHaveAttribute('aria-selected', 'true');
@@ -154,19 +162,68 @@ it('accepted import failures stay beside the source form once and Retry recovers
     expectAppError(/parquet/i);
     await browser.url('/');
     await label('Data file path').setValue(path);
-    await role('button', { name: 'Choose files…' }).click();
+    await role('button', { name: 'Drop data files or folders here, or click to select' }).click();
     const error = role('alert', { name: 'Could not import files', exact: true });
     await expect(error).toHaveText(expect.stringContaining('Parquet'));
-    await expect(role('button', { name: 'Retry' }, error)).toBeEnabled();
+    await expect(role('button', { name: 'Retry failed outputs' })).toBeEnabled();
     await expect(browser.$('[data-sonner-toast]')).not.toExist();
     expect(await projectApi.graph(baseUrl)).toMatchObject({ nodes: [] });
     await rm(path);
     await projectApi.runSqlScript(baseUrl, `COPY (SELECT 1 AS id, 'Recovered' AS document) TO '${path.replaceAll("'", "''")}' (FORMAT PARQUET)`, 'execute');
-    await role('button', { name: 'Retry' }, error).click();
+    await role('button', { name: 'Retry failed outputs' }).click();
     await expect(role('button', { name: 'Select retry', exact: true })).toBeDisplayed();
     await expect(error).not.toExist();
     await expect(browser.$('[data-sonner-toast]')).not.toExist();
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+
+it('LDaCA pages load independently and Previous restores cached collections after a timeout', async () => {
+  const items = Array.from({ length: 5 }, (_, i) => ({ id: `collection-${i}`, title: `Collection ${i}`, importable: i !== 4 }));
+  await stubResponse('/api/project/ldaca/size', () => JSON.stringify({ known_bytes: 27686789, file_count: 1, missing_sizes: 0 }));
+  await stubResponse('/api/project/ldaca/browse', () => JSON.stringify({ items, total: 17 }));
+  await browser.url(baseUrl);
+  await role('button', { name: 'Data Loader', exact: true }).click();
+  await role('tab', { name: 'LDaCA', exact: true }).click();
+  await expect(role('article', { name: 'Collection 0' })).toBeDisplayed();
+  await expect(role('article', { name: 'Collection 4' })).toBeDisplayed();
+  await expect(role('button', { name: 'Import Collection 4', exact: true })).toBeDisabled();
+  await expect(role('button', { name: 'Previous', exact: true })).toBeDisabled();
+  expect((await rect(role('button', { name: 'Next', exact: true }))).height).toBeGreaterThanOrEqual(40);
+  await screenshot('ldaca-first-page.png');
+  await clearResponseStubs();
+  await stubResponse('/api/project/ldaca/browse', () => JSON.stringify({ error: { code: 'portal_error', message: 'ONI request timed out' } }), 'application/json', 400);
+  expectAppError(/ONI request timed out/);
+  await role('button', { name: 'Next', exact: true }).click();
+  await expect(role('alert', { name: 'Could not load collections' })).toBeDisplayed();
+  await role('button', { name: 'Previous', exact: true }).click();
+  await expect(role('article', { name: 'Collection 0' })).toBeDisplayed();
+  await expect(role('alert', { name: 'Could not load collections' })).not.toExist();
+  const card = role('article', { name: 'Collection 0' });
+  const last = role('article', { name: 'Collection 4' });
+  expect((await rect(role('navigation', { name: 'Collection pages' }))).y).toBeGreaterThan((await rect(last)).y);
+  await expect(role('textbox', { name: 'Filter collections' })).not.toExist();
+  await expect(role('combobox', { name: 'Search by' })).not.toExist();
+  await expect(role('combobox', { name: 'Collection', exact: true })).not.toExist();
+  await stubResponse('/api/project/ldaca/size', () => JSON.stringify({ known_bytes: 27686789, file_count: 1, missing_sizes: 0 }));
+  let imports = 0;
+  await stubResponse('/api/project/ldaca/import', () => {
+    imports++;
+    return JSON.stringify({ table_names: ['documents'], replaced_paths: [] });
+  });
+  await role('button', { name: 'Details', exact: true }, card).click();
+  expect(imports).toBe(0);
+  await role('textbox', { name: 'Search', exact: true }).click();
+  const background = (await card.getCSSProperty('background-color')).value;
+  await card.moveTo();
+  expect((await card.getCSSProperty('background-color')).value).not.toEqual(background);
+  await screenshot('ldaca-card-hover.png');
+  const title = await rect(card.$('h3'));
+  await browser.action('pointer').move({ x: Math.round(title.x + 20), y: Math.round(title.y + title.height / 2) }).down().up().perform();
+  await expect(role('dialog', { name: 'Import collection?', exact: true })).toHaveText(expect.stringContaining('Total file size: 27.7 MB'));
+  expect(imports).toBe(0);
+  await role('button', { name: 'Import collection', exact: true }).click();
+  await browser.waitUntil(() => imports === 1);
 });

@@ -51,10 +51,14 @@ export function ResultColumnOrder({
               aria-label={`Order ${column.column}`}
               onDragStart={() => setDragged(key)}
               onDragEnd={() => setDragged(null)}
-              onDragOver={(event) => event.preventDefault()}
+              onDragOver={(event) => {
+                if (dragged !== null) event.preventDefault();
+              }}
               onDrop={(event) => {
+                if (dragged === null) return;
                 event.preventDefault();
-                if (dragged) move(dragged, index);
+                move(dragged, index);
+                setDragged(null);
               }}
               onKeyDown={(event) => {
                 if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {

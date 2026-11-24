@@ -1,5 +1,6 @@
-import { PanelRightClose } from 'lucide-react';
+import { PanelRightClose, Search } from 'lucide-react';
 import HelpIcon from '@/components/help/HelpIcon';
+import { Button } from '@/components/ui/button';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 
 /** Shared graph header. Document identity belongs to the titlebar and server project manager. */
@@ -27,12 +28,17 @@ export function ProjectControlsView({
           <PanelRightClose className="h-4 w-4" />
         </button>
       )}
-      <h3 className="text-body font-medium text-foreground">Editor</h3>
+      <h3 className="text-body font-medium text-foreground">Data Graph</h3>
       {onSelect && (
-        <div className="min-w-24 flex-1">
+        <div className="ml-auto">
           <SearchableSelect
-            ariaLabel="Choose Data Block"
-            placeholder="Choose Data Block"
+            ariaLabel="Find Data Block"
+            searchPlaceholder="Find Data Blocks…"
+            trigger={
+              <Button variant="ghost" size="icon" title="Find Data Block">
+                <Search aria-hidden="true" />
+              </Button>
+            }
             value={activeName}
             options={[...names]
               .sort((a, b) => a.localeCompare(b))
@@ -43,7 +49,7 @@ export function ProjectControlsView({
       )}
       <HelpIcon
         targetKey="ui.project-graph-view"
-        label="Editor help"
+        label="Data Graph help"
         className="h-5 w-5 text-description"
       />
     </div>

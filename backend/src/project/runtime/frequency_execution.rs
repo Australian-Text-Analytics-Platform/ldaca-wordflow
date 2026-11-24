@@ -41,9 +41,9 @@ impl ProjectRuntime {
                                 context.check_cancelled()?;
                                 match assets.as_ref() {
                                     Some(assets) => {
-                                        ldaca_rs::text::Tokenizer::load_in(model, assets)
+                                        wordflow_rs::text::Tokenizer::load_in(model, assets)
                                     }
-                                    None => ldaca_rs::text::Tokenizer::load(model),
+                                    None => wordflow_rs::text::Tokenizer::load(model),
                                 }
                                 .map_err(|error| Error::new("tokenizer_error", error.to_string()))
                             })

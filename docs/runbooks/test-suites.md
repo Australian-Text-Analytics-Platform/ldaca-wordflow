@@ -58,7 +58,7 @@ modules. `backend/tests/projects.rs` covers project persistence and
 `backend/tests/cli.rs` exercises the standalone executable. Use temporary DuckDB
 projects and local fixture files; do not point tests at a developer project.
 
-Native text and data tests live in `ldaca-rs`, with data fixtures under
+Native text and data tests live in `wordflow-rs`, with data fixtures under
 `tests/fixtures`. The core has no Python bindings. The independent
 [polars-text repository](https://github.com/Australian-Text-Analytics-Platform/polars-text)
 tests public Python calls, lazy execution, null handling and exact Series
@@ -182,7 +182,7 @@ The [development runbook](development.md) covers environment setup.
 | `backend` | `cargo fmt --check`, `cargo test --locked`, `cargo clippy --all-targets --all-features --locked -- -D warnings` |
 | `frontend/src-tauri` | `cargo fmt --check`, `cargo test --locked`, `cargo clippy --all-targets --all-features --locked -- -D warnings` |
 | Independent `polars-text` repository | `cargo test --locked`, `cargo clippy --all-targets --all-features --locked -- -D warnings`, `uvx ty check`, `uv run pytest -q -m 'not model and not network'` |
-| `ldaca-rs` | `cargo test --locked --all-features`, minimal/data/text feature checks, `cargo clippy --all-targets --all-features --locked -- -D warnings` |
+| `wordflow-rs` | `cargo test --locked --all-features`, minimal/data/text feature checks, `cargo clippy --all-targets --all-features --locked -- -D warnings` |
 | Repository root (frontend) | `pnpm -C frontend test`, `pnpm -C frontend lint`, `pnpm -C frontend typecheck:tooling`, `pnpm -C frontend build`, `pnpm -C frontend docs:check` |
 
 From the repository root, run browser checks with `pnpm test:e2e` or
@@ -244,7 +244,7 @@ root and removes it afterward. It downloads the official BERT tokenizer and the
 matching Lindera Jieba dictionary, then reloads both from that root. Run it explicitly:
 
 ```sh
-cargo test -p ldaca-rs --all-features --locked downloaded_tokenizers_reuse_host_cache -- --ignored
+cargo test -p wordflow-rs --all-features --locked downloaded_tokenizers_reuse_host_cache -- --ignored
 ```
 
 The regular `model_assets` loopback test separately verifies anonymous downloads,

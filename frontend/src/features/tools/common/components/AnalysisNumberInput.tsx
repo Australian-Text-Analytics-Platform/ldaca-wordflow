@@ -11,7 +11,7 @@ export function AnalysisNumberInput({
 }: Omit<ComponentProps<typeof Input>, 'value' | 'onChange' | 'min' | 'max'> & {
   value: number;
   min: number;
-  max: number;
+  max?: number;
   onCommit: (value: number) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -29,9 +29,19 @@ export function AnalysisNumberInput({
       onBlur={() => {
         if (draft === null) return;
         const number = Number(draft);
-        if (draft.trim() && Number.isInteger(number) && number >= min && number <= max)
+        if (
+          draft.trim() &&
+          Number.isInteger(number) &&
+          number >= min &&
+          (max === undefined || number <= max)
+        )
           onCommit(number);
-        else toast.info(`Enter a whole number between ${String(min)} and ${String(max)}.`);
+        else
+          toast.info(
+            max === undefined
+              ? `Enter a whole number of at least ${String(min)}.`
+              : `Enter a whole number between ${String(min)} and ${String(max)}.`,
+          );
         setDraft(null);
       }}
       onKeyDown={(event) => {

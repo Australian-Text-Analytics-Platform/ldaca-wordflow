@@ -111,7 +111,7 @@ async fn provision(case: &Case, runtime: &ProjectRuntime) -> Result<Value> {
     if case.analysis == "topic" {
         let assets = runtime.model_assets()?.unwrap();
         let model = tokio::task::spawn_blocking(move || {
-            ldaca_rs::embedding::Embedder::load_in(Some(topic_modeling::MODELS[0].id), &assets)
+            wordflow_rs::embedding::Embedder::load_in(Some(topic_modeling::MODELS[0].id), &assets)
                 .map_err(|error| Error::invalid(error.to_string()))
         })
         .await??;
@@ -126,7 +126,7 @@ async fn provision(case: &Case, runtime: &ProjectRuntime) -> Result<Value> {
         )
         .await?;
         Ok(
-            json!({"model":ldaca_rs::quotation::MODEL_FILENAME,"fingerprint":ldaca_rs::quotation::MODEL_SHA256}),
+            json!({"model":wordflow_rs::quotation::MODEL_FILENAME,"fingerprint":wordflow_rs::quotation::MODEL_SHA256}),
         )
     }
 }
@@ -148,6 +148,7 @@ async fn import_input(case: &Case, runtime: &ProjectRuntime) -> Result<PreparedI
             paths: vec![case.input.clone()],
             root: None,
             selected: None,
+            cloud_upload_acknowledged: false,
         })
         .await?;
     let import_seconds = started.elapsed().as_secs_f64();

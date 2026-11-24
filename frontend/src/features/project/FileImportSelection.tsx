@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { FileImportPlan, FileImportRequest, SkippedImportFile } from './filesApi';
 const textFormats = new Set(['txt', 'text', 'md', 'rst', 'log']);
 const key = (path: string, sheet: string | null) => JSON.stringify([path, sheet]);
-export function SkippedImportFiles({ files }: { files: SkippedImportFile[] }) {
+function SkippedImportFiles({ files }: { files: SkippedImportFile[] }) {
   if (!files.length) return null;
   const groups = new Map<string, number>();
   for (const file of files) groups.set(file.reason, (groups.get(file.reason) ?? 0) + 1);
@@ -27,7 +27,9 @@ export function FileImportSelection({
   plan,
   onImport,
   onCancel,
+  sample = false,
 }: {
+  sample?: boolean;
   plan: FileImportPlan;
   onImport: (selected: NonNullable<FileImportRequest['selected']>) => void;
   onCancel: () => void;
@@ -66,7 +68,9 @@ export function FileImportSelection({
             }
           />
           <span>
-            Combine {texts.length} text files into {plan.text_name}
+            {sample
+              ? `Import ${texts.length} text files, combining documents within each archive`
+              : `Combine ${texts.length} text files into ${plan.text_name}`}
           </span>
         </label>
       )}

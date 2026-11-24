@@ -44,7 +44,6 @@ it('keeps accepted task failures structured and leaves their toast to the observ
       body: JSON.stringify({
         script: 'SELECT 1',
         mode: 'execute',
-        max_rows: 50000,
         task_label: 'SQL cell 1',
       }),
     }),

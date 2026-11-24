@@ -46,7 +46,7 @@ it('desktop keeps the three panes, imports inline, and reopens embedded data', a
     await checked(role('switch', { name: 'Use Dark 2026 theme' }, settings), false);
     await role('button', { name: 'Close', exact: true }, settings).click();
     await label('Data file path').setValue(source);
-    await role('button', { name: 'Choose files…' }).click();
+    await role('button', { name: 'Drop data files or folders here, or click to select' }).click();
     await expect(role('textbox', { name: 'Data Block name' })).not.toExist();
     await expect(role('button', { name: 'Select source', exact: true })).toBeDisplayed();
     await expect(split).not.toExist();
@@ -74,7 +74,7 @@ it('desktop keeps the three panes, imports inline, and reopens embedded data', a
       text('Type: View', { exact: true }, browser.$('.react-flow__node')),
     ).toBeDisplayed();
     await hover(browser.$('.react-flow__node'));
-    await expect(text('Columns: 2', {}, browser.$('.react-flow__node'))).toBeDisplayed();
+    await expect(text('Rows & Columns: 2 × 2', {}, browser.$('.react-flow__node'))).toBeDisplayed();
     await expect(role('button', { name: 'Rename project', exact: true })).not.toExist();
     await screenshot('/tmp/wordflow-desktop-restored.png');
     // Recent-file dragging imports immediately without replacing the current preview.

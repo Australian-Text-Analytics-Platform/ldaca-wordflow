@@ -214,6 +214,7 @@ target
 .antigravitycli/
 # MediaPipe runtimes are staged offline from the pinned frontend dependency.
 frontend/public/mediapipe/
+frontend/public/pdfjs/
 
 # Platform-specific ICU bytes are provisioned at desktop build time.
 frontend/src-tauri/resources/icu/*.duckdb_extension
@@ -228,3 +229,7 @@ frontend/src-tauri/resources/icu/manifest.json
 # Optional independent adapter checkout, no longer a Wordflow submodule.
 /polars-text/
 .vitest/
+
+# direnv developer secrets and transient environment state
+.envrc.local
+.direnv/

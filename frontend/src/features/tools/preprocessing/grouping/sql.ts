@@ -40,7 +40,7 @@ export function groupCountSql(source: string, expression: string, grouping?: Gro
     grouping?.kind === 'ranges'
       ? `CAST(value * ${numericSql(grouping.width)} + ${numericSql(grouping.start)} AS VARCHAR) || ' ≤ value < ' || CAST((value + 1) * ${numericSql(grouping.width)} + ${numericSql(grouping.start)} AS VARCHAR)`
       : 'CAST(value AS VARCHAR)';
-  return `SELECT CAST(value AS VARCHAR) AS value, ${label} AS label, CAST(count(*) AS VARCHAR) AS rows FROM (SELECT ${expression} AS value FROM ${table(source)}) GROUP BY value ORDER BY count(*) DESC, value NULLS LAST LIMIT 51`;
+  return `SELECT CAST(value AS VARCHAR) AS value, ${label} AS label, CAST(count(*) AS VARCHAR) AS rows FROM (SELECT ${expression} AS value FROM ${table(source)}) GROUP BY value ORDER BY count(*) DESC, value NULLS LAST`;
 }
 export function groupSelect(source: string, expression: string, value: string | null): string {
   return `SELECT * FROM ${table(source)} WHERE CAST((${expression}) AS VARCHAR) IS NOT DISTINCT FROM ${literal(value)}`;

@@ -1,8 +1,24 @@
+import { ImportReport } from './ImportReport';
 import type { NativeTask } from './tasksApi';
 import { RunError } from '@/features/tools/common/components/RunError';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationEllipsis,
+} from '@/components/ui/Pagination';
+import { buildPaginationRange } from '@/components/ui/paginationRange';
 import {
   Select,
   SelectContent,
@@ -12,19 +28,28 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import * as filesApi from '@/features/project/filesApi';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { ChevronRight, ExternalLink, Search } from 'lucide-react';
-import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ChevronLeft, ChevronRight, ExternalLink, Search } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { OperationError } from './OperationError';
 import { externalLink } from '@/lib/externalLink';
 
-const useAccess = create<{ token: string }>(() => ({ token: '' }));
+const useAccess = create<{ token: string; revision: number }>(() => ({ token: '', revision: 0 }));
+function setWindowToken(token: string) {
+  useAccess.setState((state) => ({ token, revision: state.revision + 1 }));
+}
+globalThis.window?.addEventListener('wordflow-account-expired', () => setWindowToken(''));
 
 function portalUrl(record: filesApi.OniSearchResult) {
   const identifier = record.crate_id?.trim() ? record.crate_id : record.id;
   if (/^https?:\/\//i.test(identifier)) return identifier;
   return `https://data.ldaca.edu.au/collection?id=${encodeURIComponent(identifier)}&_crateId=${encodeURIComponent(record.crate_id ?? identifier)}`;
+}
+
+function formatSize(bytes: number) {
+  const unit = bytes === 0 ? 0 : Math.min(Math.floor(Math.log10(bytes) / 3), 4);
+  return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(bytes / 1000 ** unit)} ${['B', 'KB', 'MB', 'GB', 'TB'][unit]}`;
 }
 
 export default function NativeLdacaImport({
@@ -37,51 +62,137 @@ export default function NativeLdacaImport({
   tasks?: NativeTask[];
 }) {
   const token = useAccess((state) => state.token);
-  const [filterText, setFilterText] = useState('');
+  const credentialRevision = useAccess((state) => state.revision);
+  const credentialLabel = useId();
+  const cache = useQueryClient();
+  const [store, setStore] = useState<'window' | 'config'>('window');
+  const [configToken, setConfigToken] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [credentialError, setCredentialError] = useState(false);
+  const credential = useQuery({
+    queryKey: [base, 'ldaca-credential'],
+    queryFn: ({ signal }) => filesApi.portalCredentialStatus(base, signal),
+    enabled: active,
+    retry: false,
+    meta: { reportError: false },
+  });
+  const updateCredential = async (next: string | null, retainInWindow = false) => {
+    setSaving(true);
+    setCredentialError(false);
+    try {
+      const status = await filesApi.savePortalCredential(base, next);
+      cache.setQueryData([base, 'ldaca-credential'], status);
+      setWindowToken(retainInWindow ? token : '');
+      setConfigToken('');
+      void cache.invalidateQueries({ queryKey: [base, 'ldaca-catalogue'] });
+    } catch {
+      setCredentialError(true);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const [offset, setOffset] = useState(0);
   const [query, setQuery] = useState('');
-  const [method, setMethod] = useState<'keyword' | 'identifier'>('keyword');
-  const [collection, setCollection] = useState('all');
   const [format, setFormat] = useState('all');
+  const [selected, setSelected] = useState<filesApi.OniSearchResult | null>(null);
+  const importTrigger = useRef<HTMLButtonElement | null>(null);
   const catalogue = useQuery({
     meta: { reportError: false },
-    queryKey: [base, 'ldaca-catalogue'],
-    queryFn: ({ signal }) => filesApi.browseLdaca(base, token, signal),
+    queryKey: [base, 'ldaca-catalogue', offset],
+    queryFn: ({ signal }) => filesApi.browseLdaca(base, token, offset, signal),
     enabled: active,
+    staleTime: Infinity,
+    retry: false,
+  });
+  const size = useQuery({
+    meta: { reportError: false },
+    queryKey: [base, 'ldaca-size', selected?.crate_id ?? selected?.id, credentialRevision],
+    queryFn: ({ signal }) =>
+      filesApi.ldacaSize(base, selected!.crate_id ?? selected!.id, token, signal),
+    enabled: selected !== null,
     staleTime: Infinity,
     retry: false,
   });
   const search = useMutation({
     meta: { reportError: false },
-    mutationFn: (input: { method: 'keyword' | 'identifier'; query: string; token: string }) =>
-      filesApi.searchLdaca(base, input.method, input.query, input.token),
+    mutationFn: (query: string) => filesApi.searchLdaca(base, query, useAccess.getState().token),
     onSuccess: () => {
-      setCollection('all');
       setFormat('all');
     },
   });
   const imported = useMutation({
     meta: { reportError: false },
-    mutationFn: (input: { id: string; token: string; metadataOnly: boolean }) =>
-      filesApi.importLdaca(base, input.id, input.token || undefined, input.metadataOnly),
+    mutationFn: (id: string) =>
+      filesApi.importLdaca(base, id, useAccess.getState().token || undefined),
   });
-  const records = search.data ?? catalogue.data ?? [];
-  const options = (field: 'collections' | 'file_formats') =>
-    [...new Set(records.flatMap((record) => record[field] ?? []))].sort();
-  const collections = options('collections');
-  const formats = options('file_formats');
+  const records = search.data ?? catalogue.data?.items ?? [];
+  const formats = [...new Set(records.flatMap((record) => record.file_formats ?? []))].sort();
   const filtered = records.filter(
-    (record) =>
-      `${record.title} ${record.description ?? ''} ${record.id}`
-        .toLocaleLowerCase()
-        .includes(filterText.toLocaleLowerCase()) &&
-      (collection === 'all' || record.collections?.includes(collection)) &&
-      (format === 'all' || record.file_formats?.includes(format)),
+    (record) => format === 'all' || record.file_formats?.includes(format),
   );
+  const currentPage = offset / 5 + 1;
+  const totalPages = catalogue.data ? Math.max(1, Math.ceil(catalogue.data.total / 5)) : undefined;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto pr-1 pb-5">
+      <Dialog
+        open={selected !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelected(null);
+        }}
+      >
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            importTrigger.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Import collection?</DialogTitle>
+            <DialogDescription>
+              Import “{selected?.title}” into the current project?
+            </DialogDescription>
+          </DialogHeader>
+          <div role="status" className="flex flex-col gap-2 text-body">
+            <p>
+              Total file size:{' '}
+              {size.isPending ? (
+                'Calculating…'
+              ) : size.error || !size.data || size.data.file_count === size.data.missing_sizes ? (
+                'Unavailable — the portal did not provide a complete size estimate.'
+              ) : size.data.missing_sizes > 0 ? (
+                <>
+                  At least {formatSize(size.data.known_bytes)} (size missing for{' '}
+                  {size.data.missing_sizes} of {size.data.file_count} files)
+                </>
+              ) : (
+                formatSize(size.data.known_bytes)
+              )}
+            </p>
+            <p className="text-label-secondary text-description">
+              Includes all files described by the collection. The import may download fewer files;
+              database storage and memory usage can differ.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSelected(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={!selected?.importable || imported.isPending || size.isPending}
+              onClick={() => {
+                if (!selected) return;
+                imported.mutate(selected.crate_id ?? selected.id);
+                setSelected(null);
+              }}
+            >
+              Import collection
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <div className="flex flex-col gap-4">
         <p className="text-body text-description">
-          Browse the{' '}
+          These data come from the{' '}
           <a
             className="underline underline-offset-2"
             href="https://data.ldaca.edu.au"
@@ -90,47 +201,33 @@ export default function NativeLdacaImport({
             rel="noreferrer"
           >
             LDaCA Data Portal
-          </a>{' '}
-          and import a collection into this project.
+          </a>
+          .
         </p>
         <form
           data-guidance-stage="setup"
           className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            if (query.trim() && !search.isPending) search.mutate({ method, query, token });
+            if (search.isPending || catalogue.isFetching) return;
+            if (query.trim()) search.mutate(query.trim());
+            else {
+              search.reset();
+              void catalogue.refetch();
+            }
           }}
         >
-          <label className="flex flex-col gap-1 text-label-secondary">
-            Search by
-            <Select
-              value={method}
-              onValueChange={(value) => {
-                setMethod(value as typeof method);
-              }}
-            >
-              <SelectTrigger aria-label="Search by" className="w-28">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="keyword">Keyword</SelectItem>
-                  <SelectItem value="identifier">ID</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </label>
-          <label className="flex min-w-0 flex-[1_1_12rem] flex-col gap-1 text-label-secondary">
-            Search
+          <div className="min-w-0 flex-[1_1_12rem]">
             <Input
+              aria-label="Search"
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);
               }}
-              placeholder={method === 'keyword' ? 'Search collections…' : 'arcp://…'}
+              placeholder="Search by keyword or collection ID…"
             />
-          </label>
-          <Button type="submit" disabled={!query.trim() || search.isPending}>
+          </div>
+          <Button type="submit" disabled={catalogue.isFetching || search.isPending}>
             <Search />
             {search.isPending ? 'Searching…' : 'Search'}
           </Button>
@@ -139,7 +236,7 @@ export default function NativeLdacaImport({
           <CollapsibleTrigger asChild>
             <Button variant="ghost" className="group w-fit">
               <ChevronRight className="group-data-[state=open]:rotate-90" />
-              Access token{token ? ' · Set' : ' · Optional'}
+              Access token{token || credential.data?.saved ? ' · Set' : ' · Optional'}
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent>
@@ -149,38 +246,66 @@ export default function NativeLdacaImport({
                 aria-label="LDaCA access token"
                 type="password"
                 autoComplete="off"
-                value={token}
+                value={store === 'config' ? configToken : token}
+                disabled={saving}
                 onChange={(event) => {
-                  useAccess.setState({ token: event.target.value });
+                  if (store === 'config') setConfigToken(event.target.value);
+                  else setWindowToken(event.target.value);
                 }}
               />
               <span className="text-label-secondary text-description">
-                For collections that require access. Kept in this window only, never saved in the
-                project.
+                For collections that require access.
               </span>
             </label>
+            <div className="flex flex-wrap items-end gap-2">
+              <label id={credentialLabel}>
+                Store access token
+                <Select
+                  value={store}
+                  disabled={saving}
+                  onValueChange={(value) => {
+                    if (value === 'config') {
+                      setConfigToken(token);
+                      setStore('config');
+                    } else {
+                      setConfigToken('');
+                      setStore('window');
+                    }
+                  }}
+                >
+                  <SelectTrigger aria-labelledby={credentialLabel}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="window">This window</SelectItem>
+                    <SelectItem value="config">Save for this user</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              {store === 'config' && (
+                <Button
+                  type="button"
+                  disabled={saving || !configToken.trim()}
+                  onClick={() => void updateCredential(configToken)}
+                >
+                  Save token
+                </Button>
+              )}
+              {credential.data?.saved && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={saving}
+                  onClick={() => void updateCredential(null, store === 'window' && Boolean(token))}
+                >
+                  {store === 'window' && token ? 'Use in this window' : 'Remove saved token'}
+                </Button>
+              )}
+            </div>
+            {credential.data?.saved && <p>Saved in your user configuration.</p>}
+            {credentialError && <p role="alert">Couldn't update the saved access token.</p>}
           </CollapsibleContent>
         </Collapsible>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="min-w-0 flex-1 text-label-secondary">
-            Filter collections
-            <Input
-              value={filterText}
-              onChange={(event) => setFilterText(event.target.value)}
-              placeholder="Filter loaded names and descriptions…"
-            />
-          </label>
-          <Button
-            variant="outline"
-            disabled={catalogue.isFetching}
-            onClick={() => {
-              search.reset();
-              void catalogue.refetch();
-            }}
-          >
-            Refresh collections
-          </Button>
-        </div>
         {catalogue.isFetching && <p role="status">Loading the LDaCA catalogue…</p>}
         {active && catalogue.error && catalogue.error.name !== 'AbortError' && (
           <OperationError
@@ -205,133 +330,110 @@ export default function NativeLdacaImport({
         )}
         {(search.isSuccess || catalogue.isSuccess) && (
           <>
+            <ImportReport
+              report={imported.data?.report}
+              task={
+                tasks
+                  .filter((task) => task.label === 'Import from LDaCA')
+                  .sort((a, b) => b.created_at - a.created_at)[0]
+              }
+            />
             <div className="flex flex-wrap items-end gap-3">
               <h2 className="mr-auto text-body font-semibold">
                 {filtered.length} of {records.length} results
               </h2>
-              {[
-                { label: 'Collection', values: collections, value: collection, set: setCollection },
-                { label: 'File type', values: formats, value: format, set: setFormat },
-              ]
-                .filter((filter) => filter.values.length)
-                .map((filter) => (
-                  <label
-                    key={filter.label}
-                    className="flex min-w-0 flex-col gap-1 text-label-secondary"
-                  >
-                    {filter.label}
-                    <Select value={filter.value} onValueChange={filter.set}>
-                      <SelectTrigger aria-label={filter.label} className="w-full max-w-48">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectItem value="all">
-                            All {filter.label === 'Collection' ? 'collections' : 'file types'}
+              {!!formats.length && (
+                <label className="flex min-w-0 flex-col gap-1 text-label-secondary">
+                  File type
+                  <Select value={format} onValueChange={setFormat}>
+                    <SelectTrigger aria-label="File type" className="w-full max-w-48">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value="all">All file types</SelectItem>
+                        {formats.map((value) => (
+                          <SelectItem value={value} key={value}>
+                            {value}
                           </SelectItem>
-                          {filter.values.map((value) => (
-                            <SelectItem value={value} key={value}>
-                              {value}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </label>
-                ))}
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </label>
+              )}
             </div>
             <div className="divide-y">
               {filtered.map((record) => (
                 <article
                   key={record.id}
-                  className="flex min-w-0 flex-col gap-2 py-4 first:pt-0"
+                  className="group relative flex min-w-0 flex-col gap-2 rounded-sm px-3 py-4 transition-colors hover:bg-list-hover focus-within:bg-list-hover"
                   aria-label={record.title}
+                  aria-busy={
+                    imported.isPending && imported.variables === (record.crate_id ?? record.id)
+                  }
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <h3 className="min-w-0 flex-[1_1_12rem] break-words text-body font-semibold">
+                  <button
+                    type="button"
+                    className="absolute inset-0 cursor-pointer rounded-sm focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-default"
+                    aria-label={`Import ${record.title}`}
+                    disabled={!record.importable || imported.isPending}
+                    aria-haspopup="dialog"
+                    onClick={(event) => {
+                      importTrigger.current = event.currentTarget;
+                      setSelected(record);
+                    }}
+                  />
+                  <div className="pointer-events-none relative flex min-w-0 flex-col gap-2">
+                    <h3 className="break-words text-body font-semibold">
+                      {record.title}{' '}
                       <a
                         href={portalUrl(record)}
+                        aria-label={`Open ${record.title} in portal`}
                         onClick={externalLink}
                         target="_blank"
                         rel="noreferrer"
-                        className="underline-offset-2 hover:underline"
+                        className="pointer-events-auto inline-flex text-description hover:text-foreground"
                       >
-                        {record.title}
-                        <ExternalLink className="ml-1 inline size-3.5" />
+                        <ExternalLink className="size-3.5" />
                       </a>
                     </h3>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={!record.importable || imported.isPending}
-                        onClick={() => {
-                          imported.mutate({
-                            id: record.crate_id ?? record.id,
-                            token,
-                            metadataOnly: false,
-                          });
-                        }}
-                      >
-                        {imported.isPending &&
-                        !imported.variables.metadataOnly &&
-                        imported.variables.id === (record.crate_id ?? record.id)
-                          ? 'Importing…'
-                          : 'Import'}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={imported.isPending}
-                        onClick={() =>
-                          imported.mutate({
-                            id: record.crate_id ?? record.id,
-                            token,
-                            metadataOnly: true,
-                          })
-                        }
-                      >
-                        {imported.isPending &&
-                        imported.variables.metadataOnly &&
-                        imported.variables.id === (record.crate_id ?? record.id)
-                          ? 'Importing metadata…'
-                          : 'Import metadata only'}
-                      </Button>
-                    </div>
+                    {record.description && (
+                      <p className="line-clamp-2 break-words text-body text-description">
+                        {record.description}
+                      </p>
+                    )}
+                    {!!record.file_formats?.length && (
+                      <p className="break-words text-label-secondary text-description">
+                        {record.file_formats.join(' · ')}
+                      </p>
+                    )}
+                    {!!record.access?.length && (
+                      <p className="break-words text-label-secondary text-description">
+                        Access: {record.access.join(', ')}
+                      </p>
+                    )}
+                    {!record.importable && (
+                      <p className="text-label-secondary text-description">
+                        Text access is required. Enter an access token and refresh collections to
+                        import.
+                      </p>
+                    )}
+                    {imported.isPending &&
+                      imported.variables === (record.crate_id ?? record.id) && (
+                        <p role="status" className="text-label-secondary">
+                          Importing…
+                        </p>
+                      )}
                   </div>
-                  {record.description && (
-                    <p className="line-clamp-2 break-words text-body text-description">
-                      {record.description}
-                    </p>
-                  )}
-                  {!!record.file_formats?.length && (
-                    <p className="break-words text-label-secondary text-description">
-                      {record.file_formats.join(' · ')}
-                    </p>
-                  )}
-                  {!!record.access?.length && (
-                    <p className="break-words text-label-secondary text-description">
-                      Access: {record.access.join(', ')}
-                    </p>
-                  )}
-                  {record.license && (
-                    <p className="break-all text-label-secondary text-description">
-                      Licence: {record.license}
-                    </p>
-                  )}
-                  {!record.importable && (
-                    <p className="text-label-secondary text-description">
-                      Text requires access. Public metadata can be imported separately.
-                    </p>
-                  )}
-                  <Collapsible>
+                  <Collapsible className="pointer-events-none relative">
                     <CollapsibleTrigger asChild>
-                      <Button variant="ghost" size="sm" className="group w-fit">
+                      <Button variant="ghost" size="sm" className="pointer-events-auto group w-fit">
                         <ChevronRight className="group-data-[state=open]:rotate-90" />
                         Details
                       </Button>
                     </CollapsibleTrigger>
-                    <CollapsibleContent className="flex flex-col gap-2 py-2 text-label-secondary text-description">
+                    <CollapsibleContent className="pointer-events-auto flex flex-col gap-2 py-2 text-label-secondary text-description">
                       <p className="break-all">
                         {record.crate_id?.trim() ? record.crate_id : record.id}
                       </p>
@@ -347,11 +449,77 @@ export default function NativeLdacaImport({
             {!filtered.length && (
               <p className="text-body text-description">
                 {records.length
-                  ? 'No results match these filters.'
+                  ? 'No results match this file type.'
                   : 'No collections found. Try another keyword or collection ID.'}
               </p>
             )}
           </>
+        )}
+        {!search.data && (
+          <Pagination
+            aria-label="Collection pages"
+            className="mt-2 flex-col items-center gap-3 border-t border-surface-border pt-4"
+          >
+            <PaginationContent className="flex-wrap justify-center gap-2">
+              <PaginationItem>
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  className="min-h-[40px]"
+                  disabled={offset === 0}
+                  onClick={() => {
+                    setOffset(offset - 5);
+                    setFormat('all');
+                  }}
+                >
+                  <ChevronLeft data-icon="inline-start" />
+                  Previous
+                </Button>
+              </PaginationItem>
+              {buildPaginationRange(currentPage, totalPages).map((page, index) => (
+                <PaginationItem key={`${page}-${index}`}>
+                  {page === 'dots' ? (
+                    <PaginationEllipsis />
+                  ) : (
+                    <Button
+                      variant={page === currentPage ? 'default' : 'outline'}
+                      size="icon"
+                      className="min-h-[40px] min-w-[40px]"
+                      aria-label={`Page ${page}`}
+                      aria-current={page === currentPage ? 'page' : undefined}
+                      onClick={() => {
+                        setOffset((page - 1) * 5);
+                        setFormat('all');
+                      }}
+                    >
+                      {page}
+                    </Button>
+                  )}
+                </PaginationItem>
+              ))}
+              <PaginationItem>
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  className="min-h-[40px]"
+                  disabled={
+                    catalogue.isFetching || !catalogue.data || offset + 5 >= catalogue.data.total
+                  }
+                  onClick={() => {
+                    setOffset(offset + 5);
+                    setFormat('all');
+                  }}
+                >
+                  Next
+                  <ChevronRight data-icon="inline-end" />
+                </Button>
+              </PaginationItem>
+            </PaginationContent>
+            <span className="text-label-secondary" aria-live="polite">
+              Page {currentPage}
+              {totalPages !== undefined && ` of ${totalPages}`}
+            </span>
+          </Pagination>
         )}
         {imported.isPending && (
           <p role="status" className="text-body text-description">

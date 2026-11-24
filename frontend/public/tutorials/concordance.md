@@ -13,6 +13,8 @@ Each tab has a **Request** panel and a **Results** panel. **Preview** is tempora
 and calculated on demand. **Run** saves the latest successful complete result
 inside the project. An accepted Run saves its request and clears the previous result before calculation; a later failure or cancellation leaves no saved output.
 
+Search mode, query, Whole word and Ignore case remain visible. Open **Advanced** for Regex, Ignore punctuation, and before/after context lengths. With Advanced off, Preview and Run use the default values for those settings. Reopen Advanced to recover your draft.
+
 <h2 id="help-concordance-parameters">Request panel</h2>
 <h3 id="help-concordance-data-block">Choose inputs</h3>
 
@@ -48,7 +50,7 @@ Tokens mode uses exact alternatives rather than regular expressions.
 
 <h3 id="help-concordance-context">Context</h3>
 
-Left and right context default to ten tokens and accept 0–50. **Ignore punctuation**
+Left and right context default to ten tokens and accept nonnegative lengths without an application upper cap. **Ignore punctuation**
 means punctuation-only tokens do not consume Text context counts or become L1/R1.
 Original punctuation and spacing remain in the displayed text. Token mode uses
 the selected tokenizer's punctuation filtering. L1 and R1 identify neighboring eligible tokens. Token mode keeps these

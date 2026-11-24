@@ -56,6 +56,8 @@ pub struct TaskSummary {
     pub error: Option<Error>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notice: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub import_report: Option<crate::ImportReport>,
 }
 #[derive(Clone, Debug, Default, Serialize, utoipa::ToSchema)]
 pub struct TaskSnapshot {
@@ -115,6 +117,13 @@ impl TaskContext {
     pub(crate) fn track(&self) -> TaskTrackerToken {
         self.children.token()
     }
+    pub(crate) fn set_label(&self, label: String) {
+        self.tasks.update(self.id, |task| {
+            if !task.state.is_finished() {
+                task.label = label;
+            }
+        });
+    }
     pub fn progress(&self, message: impl Into<String>, fraction: Option<f64>) {
         let progress = TaskProgress {
             message: message.into(),
@@ -129,6 +138,19 @@ impl TaskContext {
                 task.progress = Some(progress);
             }
         });
+    }
+    pub(crate) fn import_report_snapshot(&self) -> crate::ImportReport {
+        self.tasks
+            .snapshot()
+            .tasks
+            .into_iter()
+            .find(|task| task.id == self.id)
+            .and_then(|task| task.import_report)
+            .unwrap_or_default()
+    }
+    pub(crate) fn import_report(&self, report: crate::ImportReport) {
+        self.tasks
+            .update(self.id, |task| task.import_report = Some(report));
     }
     pub fn notice(&self, message: String) {
         self.tasks
@@ -274,6 +296,7 @@ impl Tasks {
                     progress: None,
                     error: None,
                     notice: None,
+                    import_report: None,
                 },
             });
             self.publish(&mut entries);

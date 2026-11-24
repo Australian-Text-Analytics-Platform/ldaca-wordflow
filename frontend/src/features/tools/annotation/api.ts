@@ -53,11 +53,35 @@ export async function annotationCodebook(
   ).json();
 }
 
-export type AnnotationInference = Required<components['schemas']['Inference']>;
+type WireInference = components['schemas']['Inference'];
+export type AnnotationInference = WireInference &
+  Required<Pick<WireInference, 'prompt' | 'batch_size' | 'retries' | 'concurrency'>>;
 
 export type AnnotationExamples = components['schemas']['AnnotationExamples'];
 
-export type AnnotationRequest = components['schemas']['AnnotationRequest'];
+type WireAnnotationRequest = components['schemas']['AnnotationRequest'];
+export type AnnotationRequest = Omit<WireAnnotationRequest, 'inference'> & {
+  inference: AnnotationInference;
+};
+
+function wireAnnotation(input: AnnotationRequest, basic: boolean): WireAnnotationRequest {
+  const { temperature, thinking, reasoning, batch_size, retries, concurrency, ...visible } =
+    input.inference;
+  const { examples, ...request } = input;
+  return {
+    ...request,
+    ...(examples ? { examples } : {}),
+    inference: {
+      ...visible,
+      ...(temperature == null ? {} : { temperature }),
+      ...(thinking ? { thinking } : {}),
+      ...(reasoning === 'default' ? {} : { reasoning }),
+      ...(batch_size === 20 ? {} : { batch_size }),
+      ...(retries === 2 ? {} : { retries }),
+      ...(!basic ? { concurrency } : {}),
+    },
+  };
+}
 
 type AnnotationReport = components['schemas']['AnnotationReport'];
 
@@ -74,10 +98,15 @@ export type AnnotationPreview = components['schemas']['AnnotationPreviewMetadata
   table: Table<TypeMap>;
 };
 
-export async function runAnnotation(base: string, tab: string, input: AnnotationRequest) {
+export async function runAnnotation(
+  base: string,
+  tab: string,
+  input: AnnotationRequest,
+  basic = false,
+) {
   await request(base, '/api/project/tabs/{id}/annotation', 'post', {
     path: { id: tab },
-    body: input,
+    body: wireAnnotation(input, basic),
   });
 }
 
@@ -88,10 +117,11 @@ export async function previewAnnotation(
   page: number,
   page_size: number,
   signal: AbortSignal,
+  basic = false,
 ): Promise<AnnotationPreview> {
   const response = await request(base, '/api/project/tabs/{id}/annotation/preview', 'post', {
     path: { id: tab },
-    body: { request: input, page, page_size },
+    body: { request: wireAnnotation(input, basic), page, page_size },
     signal,
   });
   const table = tableFromIPC<TypeMap>(new Uint8Array(await response.arrayBuffer()));

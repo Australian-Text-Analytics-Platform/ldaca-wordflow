@@ -98,7 +98,7 @@ export async function resetProject(base = baseUrl) {
   for (const task of (await getTasks(base)).tasks) await dismissTask(base, task.id);
   for (const tab of await listTabs(base)) await deleteTab(base, tab.id);
   // Published outputs survive tab deletion; their native owner releases the backing relations.
-  if ((await projectStatus(base))?.schema_version === 2) {
+  if (((await projectStatus(base))?.schema_version ?? 1) >= 2) {
     const published = await querySql(base, [{ sql: 'SELECT node_name FROM wordflow.publications' }]);
     const roots = published.toArray().map((row: Record<string, unknown>) => ({
       schema: 'data', name: String(row.node_name),

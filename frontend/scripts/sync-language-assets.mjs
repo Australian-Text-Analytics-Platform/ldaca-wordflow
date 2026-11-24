@@ -10,6 +10,8 @@ export async function verifyLanguageAssets(directory = path.resolve(import.meta.
   }
   // Also catch accidentally renamed optional binary payloads.
   for (const file of await readdir(directory, { recursive: true })) {
+    // PDF rendering codecs ship offline with the pinned PDF.js distribution.
+    if (/^pdfjs\/wasm\/(jbig2|openjpeg|qcms_bg|quickjs-eval)\.wasm$/.test(file.split(path.sep).join('/'))) continue;
     if (/\.(tflite|wasm)$/.test(file)) throw new Error(`Optional language asset must be downloaded: ${file}`);
   }
 }

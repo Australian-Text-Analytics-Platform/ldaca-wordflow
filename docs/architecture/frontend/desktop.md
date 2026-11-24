@@ -106,6 +106,13 @@ Committed database changes invalidate affected graph/schema/page queries even
 when the initiating panel has unmounted. Task completion and exports do not trigger data refresh. Observed IDs are bounded by retained task history. A separate committed-change stream in the same connection owns scoped database refresh; reconnect resets cover missed changes.
 Request errors carrying a task ID leave notification ownership to the observer.
 Imports, Default SQL runs, Materialize, Clone and native exports populate the Task Centre.
+Once selection is resolved, PDF imports use a PDF-specific label with the filename
+or PDF count. Expanded details show preparation, upload, provider processing,
+download, validation and project storage. The same task owns cancellation and
+retains its outcome and import report in history.
+The shared import report renders results from a completed response or a task
+with a non-null `finished_at`. Active tasks show their supplied progress;
+their provisional `not_started` outcomes do not appear as final import issues.
 Import dialogs can close while accepted work continues, leaving cancellation
 available in the sidebar. Existing callers still receive results; newly added Data Blocks
 leave previews and selection unchanged. History never reopens
@@ -133,7 +140,7 @@ is stored: shared card labels receive the actual table name. The graph header
 contains no project name or rename action. Native naming belongs to the filesystem;
 the retired server project manager remains in the archive.
 
-The Data Loader is an in-pane import workspace with Local files, Samples and
+The Data Loader is an in-pane import workspace with Files, Samples and
 LDaCA source tabs. `DataLoaderWorkspace` keeps its source panels mounted so
 switching tabs or visiting Preprocessing retains drafts and search results.
 The header and source tabs remain visible; each source owns one scrolling body
@@ -141,7 +148,7 @@ and, for batch imports, a fixed footer. `ThreeColumnLayout` disables its outer
 main-pane scrolling for this surface to avoid nested page scrolling.
 
 Local selection starts a visible, cancellable preparation task before the native
-planner reads files or unpacks archives, then submits one task-owned atomic import.
+planner reads files or unpacks archives, then submits a task whose independent outputs commit separately.
 The Task Centre covers preparation and import for native paths and server-library
 selections. Import progress distinguishes reading files, preparing contents and
 adding Data Blocks. Ordinary files and text-only folders import immediately.
@@ -149,12 +156,13 @@ Mixed folders/ZIPs and multi-sheet workbooks show a selection form, initially
 including all files and sheets. Texts combine into one Data Block while table files
 and workbook sheets remain separate. Native file and folder pickers both support
 multiple selections; Rust browser preview retains host-path entry. Successful imports update
-device-local recent paths. Recent rows obtain filesystem sizes through the shared
+host-owned recent references, using native paths on desktop and relative library
+names in web. Recent rows obtain filesystem sizes through the shared
 metadata endpoint and use bundled Material Icon Theme icons. Size inspection reads
 no file contents and does not acquire database ownership or create a task.
 
 `useProjectFileDrop`, mounted once by the workspace, routes native paths and
-recent-file drags to Data Loader or the exposed graph. Both activate Local files
+recent-file drags to Data Loader or the exposed graph. Both activate Files
 and use the same inspection/selection path. Native hit testing converts the pinned Wry
 implementation's macOS screen points (physical pixels on Windows) into CSS
 coordinates using current webview size and display scale, including page zoom.
@@ -163,7 +171,7 @@ while its coordinate conversion is pending; unmount releases the listener.
 
 Samples fetch their catalogue only when active and retain collection/file
 selection and import mode. LDaCA uses the existing Rust ONI search/import adapter;
-its token stays in window memory and request bodies. Imports retain their
+credential storage follows the [application storage contract](../../reference/application-storage.md). Imports retain their
 existing Task Centre ownership and commit-driven refresh. Navigation does
 not cancel accepted work, and completion changes neither selection nor preview.
 

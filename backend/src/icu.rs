@@ -32,22 +32,15 @@ impl Cache {
         let url =
             format!("https://extensions.duckdb.org/{version}/{platform}/icu.duckdb_extension.gz");
         tracing::info!(%version, %platform, "Downloading timezone support for first use");
-        let mut response = client.get(url).timeout(std::time::Duration::from_secs(120)).send().await
+        let mut response = client.get(url).send().await
             .and_then(reqwest::Response::error_for_status)
             .map_err(|e| Error::new("icu_unavailable", format!("Could not download timezone support: {e}. Connect to the internet and retry.")))?;
-        // Bound the compressed download independently of untrusted Content-Length.
         let mut compressed = Vec::new();
         while let Some(chunk) = response
             .chunk()
             .await
             .map_err(|e| Error::new("icu_unavailable", e.to_string()))?
         {
-            if compressed.len() + chunk.len() > 64 * 1024 * 1024 {
-                return Err(Error::new(
-                    "icu_unavailable",
-                    "Timezone extension download exceeds 64 MiB",
-                ));
-            }
             compressed.extend_from_slice(&chunk);
         }
         tokio::task::spawn_blocking(move || {

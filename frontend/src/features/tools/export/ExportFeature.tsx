@@ -1,3 +1,4 @@
+import { AdvancedParameters, useAdvancedParameters } from '../common/components/AdvancedParameters';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -45,6 +46,7 @@ export default function ExportFeature({
   const [format, setFormat] = useState<DataBlockExportFormat>('csv');
   const [selected, setSelected] = useState<objectsApi.ObjectRef[]>([]);
   const [includeHidden, setIncludeHidden] = useState(false);
+  const advanced = useAdvancedParameters({ configured: includeHidden });
   const catalogue = useQuery({
     queryKey: ['native', base, 'graph', 'dependencies'],
     queryFn: ({ signal }) => projectApi.dependencyGraph(base, signal),
@@ -135,15 +137,6 @@ export default function ExportFeature({
           {!complete && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex items-center gap-2 text-body">
-                  <Checkbox
-                    checked={includeHidden}
-                    onCheckedChange={(value) => {
-                      setIncludeHidden(value === true);
-                    }}
-                  />
-                  Include hidden and other schema objects
-                </label>
                 <Button
                   variant="outline"
                   size="sm"
@@ -155,6 +148,17 @@ export default function ExportFeature({
                   Use graph selection
                 </Button>
               </div>
+              <AdvancedParameters {...advanced}>
+                <label className="flex items-center gap-2 text-body">
+                  <Checkbox
+                    checked={includeHidden}
+                    onCheckedChange={(value) => {
+                      setIncludeHidden(value === true);
+                    }}
+                  />
+                  Include hidden and other schema objects
+                </label>
+              </AdvancedParameters>
               {includeHidden && catalogue.isFetching && (
                 <p role="status" className="text-body text-description">
                   Loading Data Blocks…

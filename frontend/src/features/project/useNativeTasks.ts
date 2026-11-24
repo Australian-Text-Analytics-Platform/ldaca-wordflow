@@ -70,15 +70,23 @@ export function useNativeTasks(base: string) {
         if (task.finished_at === null || observed.has(task.id)) continue;
         observed.add(task.id);
         if (initial) continue;
-        if (task.state === 'succeeded' && task.notice)
-          toast.info(task.label, { description: task.notice, id: `task-${base}-${task.id}` });
+        if (task.state === 'succeeded' && task.notice) {
+          const notify = task.import_report?.items.some((item) => item.outcome === 'failed')
+            ? toast.warning
+            : toast.info;
+          notify(task.label, { description: task.notice, id: `task-${base}-${task.id}` });
+        }
         const visibleOwner = Array.from(
-          document.querySelectorAll<HTMLElement>('[data-task-owner], [data-task-label]'),
+          document.querySelectorAll<HTMLElement>(
+            '[data-task-owner], [data-task-label], [data-task-id]',
+          ),
         ).some(
           (element) =>
-            (task.tab_id
-              ? element.dataset.taskOwner === task.tab_id
-              : element.dataset.taskLabel === task.label) && element.getClientRects().length > 0,
+            (element.dataset.taskId === task.id ||
+              (task.tab_id
+                ? element.dataset.taskOwner === task.tab_id
+                : element.dataset.taskLabel === task.label)) &&
+            element.getClientRects().length > 0,
         );
         if (task.state === 'failed' && task.error && !visibleOwner)
           reportProjectError(task.error, task.label, `task-${base}-${task.id}`, task.id);

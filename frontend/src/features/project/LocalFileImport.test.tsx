@@ -8,12 +8,17 @@ import * as filesApi from '@/features/project/filesApi';
 import { isTauri } from '@/lib/isTauri';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { open } from '@tauri-apps/plugin-dialog';
+import { invoke } from '@tauri-apps/api/core';
+import { isMacOSDesktop } from '@/lib/isMacOSDesktop';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vite-plus/test';
 import { DataLoaderWorkspace } from './DataLoaderWorkspace';
 import { useProjectFileDrop } from './useProjectFileDrop';
+import type { NativeTask } from './tasksApi';
 vi.mock('./useProjectFileDrop', () => ({ useProjectFileDrop: vi.fn() }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+vi.mock('@/lib/isMacOSDesktop', () => ({ isMacOSDesktop: vi.fn(() => false) }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }));
 vi.mock('@/lib/isTauri', () => ({ isTauri: vi.fn(() => false) }));
 vi.mock('@/components/help/HelpIcon', () => ({ default: () => null }));
@@ -23,7 +28,7 @@ vi.mock('@/features/project/filesApi', async (load) => ({
   importFiles: vi.fn(),
   inspectFileImport: vi.fn(),
   sampleCatalogue: vi.fn(),
-  browseLdaca: vi.fn(async () => []),
+  browseLdaca: vi.fn(async () => ({ items: [], total: 0 })),
 }));
 vi.mock('@/features/project/api', async (load) => ({
   ...(await load<object>()),
@@ -33,7 +38,9 @@ beforeEach(() => {
   acceptPreferences(defaultPreferences);
   vi.clearAllMocks();
   localStorage.clear();
+  sessionStorage.clear();
   vi.mocked(isTauri).mockReturnValue(false);
+  vi.mocked(isMacOSDesktop).mockReturnValue(false);
   vi.mocked(filesApi.localFileMetadata).mockImplementation(async (_base, paths) =>
     paths.map((path) => ({ path, size_bytes: 2048 })),
   );
@@ -52,8 +59,9 @@ beforeEach(() => {
     skipped: [],
   });
 });
-function setup() {
+function setup(tasks: NativeTask[] = []) {
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  client.setQueryData(['native', 'http://project', 'tasks'], { revision: 1, tasks });
   const props = {
     base: 'http://project',
     active: true,
@@ -78,6 +86,40 @@ function setup() {
     },
   };
 }
+it('shows retained import results only after the task finishes', async () => {
+  const pending: NativeTask = {
+    id: 'import',
+    label: 'Import local data',
+    state: 'running',
+    created_at: 1,
+    started_at: 1,
+    finished_at: null,
+    progress: { message: 'Reading table', fraction: null },
+    error: null,
+    import_report: {
+      items: [
+        {
+          source: 'data.csv',
+          sheet: null,
+          outcome: 'not_started',
+          table_names: [],
+          error: null,
+        },
+      ],
+    },
+  };
+  const view = setup([pending]);
+  expect(screen.queryByRole('region', { name: 'Import results' })).not.toBeInTheDocument();
+  act(() => {
+    view.client.setQueryData(['native', 'http://project', 'tasks'], {
+      revision: 2,
+      tasks: [{ ...pending, state: 'cancelled', finished_at: 2 }],
+    });
+  });
+  expect(await screen.findByRole('region', { name: 'Import results' })).toHaveTextContent(
+    'data.csv: not started',
+  );
+});
 it('uses the preparation task diagnostic for accepted inspection failures and allows retry', async () => {
   const user = userEvent.setup();
   const view = setup();
@@ -115,16 +157,59 @@ async function add(user: ReturnType<typeof userEvent.setup>, path: string) {
   const input = screen.getByRole('textbox', { name: /Data file path/ });
   await user.clear(input);
   await user.type(input, path);
-  await user.click(screen.getByRole('button', { name: 'Choose files…' }));
+  await user.click(screen.getByRole('button', { name: 'Drop data files or folders here, or click to select' }));
 }
+it('inspects PDFs before session consent and blocks uploads when declined', async () => {
+  const user = userEvent.setup();
+  setup();
+  await add(user, '/tmp/paper.pdf');
+  expect(filesApi.inspectFileImport).toHaveBeenCalledOnce();
+  expect(
+    await screen.findByText(
+      'PDFs will be uploaded to PaddleOCR servers in China for text and layout extraction.',
+    ),
+  ).toBeInTheDocument();
+  expect(filesApi.importFiles).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
+  expect(filesApi.importFiles).not.toHaveBeenCalled();
+  await add(user, '/tmp/paper.pdf');
+  await user.click(
+    await screen.findByRole('button', { name: 'Understand and continue', exact: true }),
+  );
+  await waitFor(() =>
+    expect(filesApi.importFiles).toHaveBeenCalledWith(
+      'http://project',
+      {
+        paths: ['/tmp/paper.pdf'],
+        cloud_upload_acknowledged: true,
+      },
+      expect.any(Function),
+    ),
+  );
+  await add(user, '/tmp/second.pdf');
+  await waitFor(() => expect(filesApi.importFiles).toHaveBeenCalledTimes(2));
+  expect(
+    screen.queryByRole('button', { name: 'Understand and continue', exact: true }),
+  ).not.toBeInTheDocument();
+  sessionStorage.clear();
+  await add(user, '/tmp/third.pdf');
+  expect(
+    await screen.findByRole('button', { name: 'Understand and continue', exact: true }),
+  ).toBeInTheDocument();
+  expect(filesApi.importFiles).toHaveBeenCalledTimes(2);
+});
 it('imports all columns immediately from a path and recent click, without schema preparation or staging', async () => {
   const user = userEvent.setup();
   setup();
   await add(user, '/tmp/first.csv');
   await waitFor(() =>
-    expect(filesApi.importFiles).toHaveBeenCalledExactlyOnceWith('http://project', {
-      paths: ['/tmp/first.csv'],
-    }),
+    expect(filesApi.importFiles).toHaveBeenCalledExactlyOnceWith(
+      'http://project',
+      {
+        paths: ['/tmp/first.csv'],
+      },
+      expect.any(Function),
+    ),
   );
   expect(projectApi.querySql).not.toHaveBeenCalled();
   expect(screen.queryByRole('button', { name: 'Import files' })).not.toBeInTheDocument();
@@ -143,13 +228,19 @@ it('native chooser and drops import once immediately; cancellation does nothing 
   vi.mocked(open)
     .mockResolvedValueOnce(null)
     .mockResolvedValueOnce(['/tmp/first.csv', '/tmp/second.parquet', '/tmp/first.csv']);
-  await user.click(screen.getByRole('button', { name: 'Choose files…' }));
+  await user.click(screen.getByRole('button', { name: 'Drop data files or folders here, or click to select' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Select files…' }));
   expect(filesApi.importFiles).not.toHaveBeenCalled();
-  await user.click(screen.getByRole('button', { name: 'Choose files…' }));
+  await user.click(screen.getByRole('button', { name: 'Drop data files or folders here, or click to select' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Select files…' }));
   await waitFor(() =>
-    expect(filesApi.importFiles).toHaveBeenCalledExactlyOnceWith('http://project', {
-      paths: ['/tmp/first.csv', '/tmp/second.parquet'],
-    }),
+    expect(filesApi.importFiles).toHaveBeenCalledExactlyOnceWith(
+      'http://project',
+      {
+        paths: ['/tmp/first.csv', '/tmp/second.parquet'],
+      },
+      expect.any(Function),
+    ),
   );
   expect(open).toHaveBeenCalledWith(expect.objectContaining({ multiple: true }));
   await user.click(screen.getByRole('tab', { name: 'LDaCA' }));
@@ -157,11 +248,15 @@ it('native chooser and drops import once immediately; cancellation does nothing 
     vi.mocked(useProjectFileDrop).mock.calls.at(-1)?.[0](['/tmp/third.JSONL']);
   });
   await waitFor(() =>
-    expect(filesApi.importFiles).toHaveBeenLastCalledWith('http://project', {
-      paths: ['/tmp/third.JSONL'],
-    }),
+    expect(filesApi.importFiles).toHaveBeenLastCalledWith(
+      'http://project',
+      {
+        paths: ['/tmp/third.JSONL'],
+      },
+      expect.any(Function),
+    ),
   );
-  expect(screen.getByRole('tab', { name: 'Local files' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: 'Files' })).toHaveAttribute('aria-selected', 'true');
   expect(view.props.onActivate).toHaveBeenCalledOnce();
   expect(filesApi.importFiles).toHaveBeenCalledTimes(2);
 });
@@ -207,7 +302,7 @@ it('keeps import actions available during overlapping work and retains progress 
   await act(async () => {
     finishFirst({ table_names: ['first'], skipped: [] });
   });
-  await user.click(screen.getByRole('tab', { name: 'Local files' }));
+  await user.click(screen.getByRole('tab', { name: 'Files' }));
   await screen.findByRole('button', { name: 'Import first.csv' });
   await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
   expect(getPreferences().recentDataFiles).toEqual(['/tmp/first.csv', '/tmp/second.csv']);
@@ -275,14 +370,18 @@ it('defaults to all workbook sheets and imports the chosen contents in one reque
   await user.click(within(choices).getByLabelText('First'));
   await user.click(within(choices).getByRole('button', { name: 'Import selected' }));
   await waitFor(() =>
-    expect(filesApi.importFiles).toHaveBeenCalledExactlyOnceWith('http://project', {
-      paths: ['/tmp/corpus'],
-      selected: [
-        { path: 'a.txt', sheet: null },
-        { path: 'book.xlsx', sheet: 'Second' },
-        { path: 'single.ods', sheet: 'Only' },
-      ],
-    }),
+    expect(filesApi.importFiles).toHaveBeenCalledExactlyOnceWith(
+      'http://project',
+      {
+        paths: ['/tmp/corpus'],
+        selected: [
+          { path: 'a.txt', sheet: null },
+          { path: 'book.xlsx', sheet: 'Second' },
+          { path: 'single.ods', sheet: 'Only' },
+        ],
+      },
+      expect.any(Function),
+    ),
   );
 });
 it('uses the native folder picker and keeps inspection failures beside the import controls', async () => {
@@ -291,9 +390,38 @@ it('uses the native folder picker and keeps inspection failures beside the impor
   vi.mocked(filesApi.inspectFileImport).mockRejectedValueOnce(new Error('No supported input'));
   const user = userEvent.setup();
   setup();
-  await user.click(screen.getByRole('button', { name: 'Choose folders…' }));
+  await user.click(screen.getByRole('button', { name: 'Drop data files or folders here, or click to select' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Select folders…' }));
   expect(open).toHaveBeenCalledWith(expect.objectContaining({ directory: true, multiple: true }));
   expect(await screen.findByRole('alert')).toHaveTextContent('No supported input');
   await user.click(screen.getByRole('button', { name: 'Retry' }));
   await waitFor(() => expect(filesApi.importFiles).toHaveBeenCalledOnce());
+});
+
+it('opens one macOS picker directly and imports mixed files and folders after cancellation', async () => {
+  vi.mocked(isTauri).mockReturnValue(true);
+  vi.mocked(isMacOSDesktop).mockReturnValue(true);
+  vi.mocked(invoke).mockResolvedValueOnce(null).mockResolvedValueOnce(['/tmp/first.csv', '/tmp/corpus']);
+  const user = userEvent.setup();
+  setup();
+  const area = screen.getByRole('button', { name: 'Drop data files or folders here, or click to select' });
+  await user.click(area);
+  expect(invoke).toHaveBeenCalledExactlyOnceWith('pick_import_sources');
+  expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+  expect(filesApi.importFiles).not.toHaveBeenCalled();
+  await user.click(area);
+  await waitFor(() => expect(filesApi.importFiles).toHaveBeenCalledWith(
+    'http://project', { paths: ['/tmp/first.csv', '/tmp/corpus'] }, expect.any(Function),
+  ));
+  expect(open).not.toHaveBeenCalled();
+});
+it('shows unified picker errors without starting an import', async () => {
+  vi.mocked(isTauri).mockReturnValue(true);
+  vi.mocked(isMacOSDesktop).mockReturnValue(true);
+  vi.mocked(invoke).mockRejectedValueOnce(new Error('Picker unavailable'));
+  const user = userEvent.setup();
+  setup();
+  await user.click(screen.getByRole('button', { name: 'Drop data files or folders here, or click to select' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Picker unavailable');
+  expect(filesApi.importFiles).not.toHaveBeenCalled();
 });

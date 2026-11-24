@@ -1,3 +1,7 @@
+import {
+  AdvancedParameters,
+  useAdvancedParameters,
+} from '@/features/tools/common/components/AdvancedParameters';
 import { useTabSettings } from '../common/useTabSettings';
 import { RunError } from '../common/components/RunError';
 import { Button } from '@/components/ui/button';
@@ -16,6 +20,7 @@ import * as editingApi from '@/features/table-editing/api';
 import * as annotationApi from '@/features/tools/annotation/api';
 import * as analysesApi from '@/features/tools/common/analysisApi';
 import { isArrowStringField } from '@/lib/arrow/decodeArrowTable';
+import { mapArrowColumnsToInfo } from '@/features/project/data-view/utils/columnTypes';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
@@ -27,6 +32,8 @@ import { AnalysisAction } from '../common/components/AnalysisAction';
 import { AnalysisProgress } from '../common/components/AnalysisProgress';
 import { AnalysisResultBoundary } from '../common/components/AnalysisResultBoundary';
 import { NodeColumnSelector } from '../common/components/NodeColumnSelector';
+import { NodeInputsPanel } from '../common/components/NodeInputsPanel';
+import { useNodeInputs } from '../common/nodeInputs/useNodeInputs';
 import { RequestCompatibilityWarning } from '../common/components/RequestCompatibilityWarning';
 import { useAnalysisRecovery } from '../common/useAnalysisRecovery';
 import { ThinkingControls } from './ThinkingControls';
@@ -109,13 +116,61 @@ export function AnnotationAi({
   const run = useMutation({
     meta: { reportError: false },
     mutationFn: (value: annotationApi.AnnotationRequest) =>
-      annotationApi.runAnnotation(base, tab.id, value),
+      annotationApi.runAnnotation(base, tab.id, value, !advanced.open),
     onSettled: () => cache.invalidateQueries({ queryKey: ['native', base, 'tabs', 'annotation'] }),
   });
   const clear = useMutation({
     mutationFn: () => clearSavedAnalysis(cache, base, tab),
   });
-  const [advanced, setAdvanced] = useState(false);
+  const inferenceDefaults = decodeAnalysisRequest('annotation', undefined).request.inference;
+  const defaultConcurrency =
+    providers.data?.find((provider) => provider.id === request.inference.provider)
+      ?.annotation_concurrency ?? inferenceDefaults.concurrency;
+  const advanced = useAdvancedParameters({
+    configured:
+      Boolean(request.examples) ||
+      request.inference.temperature != null ||
+      Boolean(
+        request.inference.thinking &&
+        request.inference.thinking.control !== 'disabled' &&
+        !(
+          request.inference.thinking.control === 'reasoning_effort' &&
+          request.inference.thinking.value === 'none'
+        ),
+      ) ||
+      Boolean(request.inference.reasoning && request.inference.reasoning !== 'default') ||
+      request.inference.batch_size !== inferenceDefaults.batch_size ||
+      request.inference.retries !== inferenceDefaults.retries ||
+      request.inference.concurrency !== defaultConcurrency,
+    ready: !providers.isPending,
+    identity: tab.id,
+    modeSwitch: true,
+    error:
+      !Number.isInteger(request.inference.batch_size) ||
+      request.inference.batch_size < 1 ||
+      request.inference.batch_size > 100 ||
+      !Number.isInteger(request.inference.retries) ||
+      request.inference.retries < 0 ||
+      request.inference.retries > 10 ||
+      !Number.isInteger(request.inference.concurrency) ||
+      request.inference.concurrency < 1 ||
+      request.inference.concurrency > 32
+        ? 'Check request sizes, retries and concurrency in Advanced.'
+        : undefined,
+  });
+  const effective: annotationApi.AnnotationRequest = advanced.open
+    ? request
+    : {
+        ...request,
+        examples: null,
+        inference: {
+          ...inferenceDefaults,
+          provider: request.inference.provider,
+          model: request.inference.model,
+          prompt: request.inference.prompt,
+          concurrency: defaultConcurrency,
+        },
+      };
   const examples = useQuery({
     ...schemaQuery(base, request.examples?.source ?? { schema: 'data', name: '' }),
     enabled: active && Boolean(request.examples?.source.name),
@@ -123,6 +178,36 @@ export function AnnotationAi({
   const exampleColumns = (examples.data ?? [])
     .filter((c) => isArrowStringField(c.field))
     .map((c) => c.name);
+  const exampleNode = nodes.find((node) => node.table_name === request.examples?.source.name);
+  const examplePicker = useNodeInputs({
+    value: request.examples
+      ? [{ node_id: request.examples.source.name, column: request.examples.text }]
+      : [],
+    onChange: (next) => {
+      const selected = next[0];
+      onChange({
+        ...request,
+        examples: selected
+          ? {
+              ...(request.examples?.source.name === selected.node_id
+                ? request.examples
+                : { label: '', selection: 'random' as const, per_code: 10, seed: 0 }),
+              source: { schema: 'data', name: selected.node_id },
+              text: selected.column ?? '',
+            }
+          : null,
+      });
+    },
+    allNodes: nodes.map((node) => ({
+      id: node.table_name,
+      name: node.table_name,
+      color: node.color,
+      document: node.document_column,
+      tokenizerModel: null,
+    })),
+    getColumnInfos: () => mapArrowColumnsToInfo(examples.data ?? []),
+    constraints: { maxNodes: 1, fieldPredicate: isArrowStringField, preserveColumnSelection: true },
+  });
   const update = (patch: Partial<annotationApi.AnnotationInference>) => {
     onChange({ ...request, inference: { ...request.inference, ...patch } });
   };
@@ -146,7 +231,7 @@ export function AnnotationAi({
         ? 'This analysis is already running.'
         : !ready
           ? 'Choose a source, document column, Codebook and provider/model first.'
-          : undefined;
+          : advanced.error;
   const displayedSetup =
     editor?.setup ??
     (preview.state
@@ -168,7 +253,8 @@ export function AnnotationAi({
     onEditingChange?.(true);
   };
   const useExamples = () => {
-    if (outputSetup.correction)
+    if (outputSetup.correction) {
+      advanced.onOpenChange(true);
       onChange({
         ...request,
         examples: {
@@ -180,6 +266,7 @@ export function AnnotationAi({
           seed: 0,
         },
       });
+    }
   };
   const writable = nodes.some(
     (n) => n.table_name === request.setup.source.name && n.kind === 'table',
@@ -244,13 +331,7 @@ export function AnnotationAi({
             }}
           />
         </label>
-        <details
-          open={advanced}
-          onToggle={(e) => {
-            setAdvanced(e.currentTarget.open);
-          }}
-        >
-          <summary className="cursor-pointer">Advanced settings and examples</summary>
+        <AdvancedParameters {...advanced}>
           <div className="mt-3 space-y-3">
             {capabilities.isError && (
               <p role="status">
@@ -346,46 +427,45 @@ export function AnnotationAi({
                 </label>
               ))}
             </div>
-            <label className="block space-y-1">
-              Examples
-              <SearchableSelect
-                ariaLabel="Example source"
-                value={request.examples?.source.name ?? ''}
-                pinnedOptions={[{ value: '', label: 'None — zero-shot' }]}
-                options={nodes.map((n) => ({ value: n.table_name }))}
-                onChange={(name) => {
-                  onChange({
-                    ...request,
-                    examples: name
-                      ? {
-                          source: { schema: 'data', name },
-                          text: '',
-                          label: '',
-                          selection: 'random',
-                          per_code: 10,
-                          seed: 0,
-                        }
-                      : null,
-                  });
-                }}
-              />
-            </label>
+            <NodeInputsPanel
+              {...examplePicker}
+              title="Examples"
+              maxNodes={1}
+              columnLabel="Example text column"
+              disabled={!active || !advanced.open || Boolean(editor)}
+              inputOrder={request.examples ? [request.examples.source.name] : []}
+              onAddNodes={examplePicker.addNodes}
+              onRemoveNode={examplePicker.removeNode}
+              onClear={examplePicker.clear}
+              onColumnChange={examplePicker.setColumn}
+              emptyMessage="Add or drop a Data Block with labelled examples. Leave empty for zero-shot annotation."
+              unavailableNodes={
+                request.examples && !exampleNode
+                  ? [
+                      {
+                        id: request.examples.source.name,
+                        name: request.examples.source.name,
+                        column: request.examples.text,
+                      },
+                    ]
+                  : []
+              }
+              renderColumnAddon={() =>
+                request.examples && (
+                  <NodeColumnSelector
+                    label="Example label column"
+                    value={request.examples.label}
+                    columns={exampleColumns}
+                    onChange={(label) => {
+                      if (request.examples)
+                        onChange({ ...request, examples: { ...request.examples, label } });
+                    }}
+                  />
+                )
+              }
+            />
             {request.examples && (
               <>
-                <div className="flex flex-wrap gap-2">
-                  {(['text', 'label'] as const).map((key) => (
-                    <NodeColumnSelector
-                      key={key}
-                      label={`Example ${key} column`}
-                      value={request.examples?.[key] ?? ''}
-                      columns={exampleColumns}
-                      onChange={(value) => {
-                        if (request.examples)
-                          onChange({ ...request, examples: { ...request.examples, [key]: value } });
-                      }}
-                    />
-                  ))}
-                </div>
                 <div className="flex flex-wrap gap-2">
                   <SearchableSelect
                     ariaLabel="Example selection"
@@ -441,7 +521,7 @@ export function AnnotationAi({
               </>
             )}
           </div>
-        </details>
+        </AdvancedParameters>
         <RequestCompatibilityWarning
           issues={restored.issues}
           onReset={() => restored.reset(onChange)}
@@ -461,7 +541,7 @@ export function AnnotationAi({
             onClick={() => {
               preview.clear();
               onChange(request);
-              run.mutate(structuredClone(request));
+              run.mutate(structuredClone(effective));
             }}
           >
             {recovery.failed || partial || (id && restored.issues.length > 0) ? 'Rerun' : 'Run'}
@@ -480,7 +560,7 @@ export function AnnotationAi({
             variant="outline"
             reason={editor ? undefined : reason}
             onClick={() => {
-              preview.submit(request);
+              preview.submit(effective, undefined, undefined, !advanced.open);
             }}
           >
             Preview
@@ -528,19 +608,19 @@ export function AnnotationAi({
             pending={preview.state && !preview.state.data ? preview.state : undefined}
             onCancelPreview={preview.clear}
             onRetryPreview={() => {
-              preview.submit(request, preview.state?.page, preview.state?.size);
+              preview.submit(effective, preview.state?.page, preview.state?.size, !advanced.open);
             }}
             outdated={
               Boolean(preview.state?.outdated) ||
               Boolean(
                 preview.state &&
-                !matchesAnalysisRequest('annotation', request, preview.state.request),
+                !matchesAnalysisRequest('annotation', effective, preview.state.request),
               )
             }
             page={preview.state?.page}
             size={preview.state?.size}
             onPage={(page, size) => {
-              preview.submit(request, page, size);
+              preview.submit(effective, page, size, !advanced.open);
             }}
             onEdit={openEditor}
             editorSession={editor}

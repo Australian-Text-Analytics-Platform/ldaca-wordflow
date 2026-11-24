@@ -1,3 +1,7 @@
+import {
+  AdvancedParameters,
+  useAdvancedParameters,
+} from '@/features/tools/common/components/AdvancedParameters';
 import { RunError } from '../common/components/RunError';
 import HelpIcon from '@/components/help/HelpIcon';
 import { Button } from '@/components/ui/button';
@@ -14,7 +18,11 @@ import * as concordanceApi from '@/features/tools/concordance/api';
 import * as frequencyApi from '@/features/tools/token-frequency/api';
 import { isArrowStringField } from '@/lib/arrow/decodeArrowTable';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { matchesAnalysisRequest, useRequestRestoration } from '../common/analysisRequest';
+import {
+  defaultAnalysisRequest,
+  matchesAnalysisRequest,
+  useRequestRestoration,
+} from '../common/analysisRequest';
 import { AnalysisAction } from '../common/components/AnalysisAction';
 import { AnalysisNumberInput } from '../common/components/AnalysisNumberInput';
 import { AnalysisProgress } from '../common/components/AnalysisProgress';
@@ -86,6 +94,17 @@ function ConcordanceTab({
   const clearPreview = preview.clear;
   const restored = useRequestRestoration('concordance', tab.analysis, [base, tab.id]);
   const draft = stored ?? restored.request;
+  const defaultSearch = defaultAnalysisRequest('concordance').search;
+  const advanced = useAdvancedParameters({
+    configured:
+      (draft.search.mode === 'text' &&
+        (draft.search.regex !== defaultSearch.regex ||
+          draft.search.ignore_punctuation !== defaultSearch.ignore_punctuation)) ||
+      draft.search.left_context !== defaultSearch.left_context ||
+      draft.search.right_context !== defaultSearch.right_context,
+    identity: tab.id,
+    modeSwitch: true,
+  });
   const update = (next: concordanceApi.ConcordanceRequest) => {
     useConcordanceState.getState().setDraft(base, tab.id, next);
   };
@@ -151,8 +170,17 @@ function ConcordanceTab({
   const colors = (settings.colors ?? {}) as Record<string, string>;
   const captured = {
     ...draft,
-    search:
-      draft.search.mode === 'tokens'
+    search: !advanced.open
+      ? {
+          ...draft.search,
+          regex: defaultSearch.regex,
+          ignore_punctuation:
+            draft.search.mode === 'tokens' ? false : defaultSearch.ignore_punctuation,
+          left_context: defaultSearch.left_context,
+          right_context: defaultSearch.right_context,
+          whole_word: draft.search.mode === 'tokens' ? false : draft.search.whole_word,
+        }
+      : draft.search.mode === 'tokens'
         ? { ...draft.search, regex: false, whole_word: false, ignore_punctuation: false }
         : draft.search,
     inputs: draft.inputs.map((input) => ({
@@ -177,6 +205,33 @@ function ConcordanceTab({
   const search = (patch: Partial<concordanceApi.ConcordanceSearch>) => {
     update({ ...draft, search: { ...draft.search, ...patch } });
   };
+  const searchOptions = (
+    keys: readonly ('whole_word' | 'regex' | 'case_sensitive' | 'ignore_punctuation')[],
+  ) =>
+    keys
+      .filter((key) => draft.search.mode === 'text' || key === 'case_sensitive')
+      .map((key) => (
+        <label key={key} className="flex items-center gap-2">
+          <Checkbox
+            checked={key === 'case_sensitive' ? !draft.search[key] : draft.search[key]}
+            disabled={key === 'whole_word' && draft.search.regex}
+            onCheckedChange={(value) => {
+              search({
+                [key]: key === 'case_sensitive' ? value !== true : value === true,
+                ...(key === 'regex' && value ? { whole_word: false } : {}),
+              });
+            }}
+          />
+          {
+            {
+              whole_word: 'Whole word',
+              regex: 'Regex',
+              case_sensitive: 'Ignore case',
+              ignore_punctuation: 'Ignore punctuation',
+            }[key]
+          }
+        </label>
+      ));
   return (
     <>
       <section
@@ -300,48 +355,31 @@ function ConcordanceTab({
                   : 'Search for a word or phrase in the original text.'}
             </p>
             <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {(['whole_word', 'regex', 'case_sensitive', 'ignore_punctuation'] as const)
-                .filter((key) => draft.search.mode === 'text' || key === 'case_sensitive')
-                .map((key) => (
-                  <label key={key} className="flex items-center gap-2">
-                    <Checkbox
-                      checked={key === 'case_sensitive' ? !draft.search[key] : draft.search[key]}
-                      disabled={key === 'whole_word' && draft.search.regex}
-                      onCheckedChange={(value) => {
-                        search({
-                          [key]: key === 'case_sensitive' ? value !== true : value === true,
-                          ...(key === 'regex' && value ? { whole_word: false } : {}),
-                        });
-                      }}
-                    />
-                    {
-                      {
-                        whole_word: 'Whole word',
-                        regex: 'Regex',
-                        case_sensitive: 'Ignore case',
-                        ignore_punctuation: 'Ignore punctuation',
-                      }[key]
-                    }
-                  </label>
-                ))}
+              {searchOptions(['whole_word', 'case_sensitive'])}
             </div>
-            <div className="flex flex-wrap gap-3">
-              {(['left_context', 'right_context'] as const).map((key) => (
-                <label key={key} className="space-y-1">
-                  <span>{key === 'left_context' ? 'Before match' : 'After match'} (words)</span>
-                  <AnalysisNumberInput
-                    aria-label={key === 'left_context' ? 'Left context' : 'Right context'}
-                    className="w-24"
-                    min={0}
-                    max={50}
-                    value={draft.search[key]}
-                    onCommit={(value) => {
-                      search({ [key]: value });
-                    }}
-                  />
-                </label>
-              ))}
-            </div>
+            <AdvancedParameters {...advanced}>
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap gap-x-5 gap-y-2">
+                  {searchOptions(['regex', 'ignore_punctuation'])}
+                </div>
+                <div className="flex flex-wrap gap-3">
+                  {(['left_context', 'right_context'] as const).map((key) => (
+                    <label key={key} className="space-y-1">
+                      <span>{key === 'left_context' ? 'Before match' : 'After match'} (words)</span>
+                      <AnalysisNumberInput
+                        aria-label={key === 'left_context' ? 'Left context' : 'Right context'}
+                        className="w-24"
+                        min={0}
+                        value={draft.search[key]}
+                        onCommit={(value) => {
+                          search({ [key]: value });
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </AdvancedParameters>
             <RequestCompatibilityWarning
               issues={restored.issues}
               onReset={() => restored.reset(update)}
@@ -369,7 +407,7 @@ function ConcordanceTab({
                           : undefined
                 }
                 onClick={() => {
-                  update(captured);
+                  update({ ...captured, search: draft.search });
                   clearPreview();
                   run.mutate(captured);
                 }}
@@ -386,7 +424,7 @@ function ConcordanceTab({
                   (!analysisId && !submitted)
                 }
                 onClick={() => {
-                  update(captured);
+                  update({ ...captured, search: draft.search });
                   clearPreview();
                   if (analysisId) clear.mutate();
                 }}

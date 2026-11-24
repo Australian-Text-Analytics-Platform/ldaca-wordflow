@@ -1,6 +1,6 @@
 # Local quotation runtime
 
-The native implementation lives in `ldaca-rs` with the quotation Cargo feature.
+The native implementation lives in `wordflow-rs` with the quotation Cargo feature.
 `polars-text` 0.8.0 adapts its results to Polars. The implementation statically links
 UDPipe 1.4.0. The English EWT UD 2.5 (191206) model is loaded separately. There is no spaCy,
 rust-bert, NER, coreference, legacy fallback, or language selector.
@@ -14,7 +14,7 @@ Archived remote-engine contracts are not active endpoints.
 
 The backend downloads the model from the [LINDAT bitstream](https://lindat.mff.cuni.cz/repository/server/api/core/bitstreams/handle/11234/1-3131/english-ewt-ud-2.5-191206.udpipe).
 The native backend verifies its checksum before loading or installing it. Downloads
-have a 32 MiB bound and 120-second timeout, support cancellation and install through
+have no application byte cap or fixed download deadline, support cancellation and install through
 a destination-adjacent synchronized temporary file. A failed download never
 replaces a valid cached model. Preview owns one extractor. Run shares model bytes
 read-only and uses up to four workers, bounded by process-available processors;

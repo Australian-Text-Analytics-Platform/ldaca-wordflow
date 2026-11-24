@@ -1,4 +1,5 @@
 import { $, expect } from '@wdio/globals';
+import { visibleTrendsSeries } from './plotPixels';
 import * as analysesApi from '@/features/tools/common/analysisApi';
 import { setAnalysisPaneSize } from '../../e2e-browser/layout';
 import { withResearchFile, prepareResearchVisit, addResearchInput, chooseColumn, runResearchAnalysis, researchScreenshot, setResearchTheme } from './researchData';
@@ -19,25 +20,22 @@ export async function trendsRenderingScenario(base: string, prefix: string) {
     const id = await runResearchAnalysis(base, 'trends', panel);
     const results = panel.$('[aria-label="Plot results"]');
     const chart = results.$('[data-testid="plot-chart"]');
-    await chart.$('svg').waitForExist();
-    const lines = () => chart.execute((element) => [...element.querySelectorAll('path')].filter((path) =>
-      path.getAttribute('fill') === 'none' && path.getAttribute('stroke-width') === '2' &&
-      (path.getAttribute('d') ?? '').includes('C') && !(path.getAttribute('d') ?? '').includes('NaN') &&
-      !['none', 'transparent'].includes(path.getAttribute('stroke') ?? 'none') &&
-      path.getBoundingClientRect().width > 10,
-    ).length);
-    expect(await lines()).toBe(8);
+    await chart.$('canvas').waitForExist();
+    const visibleSeries = () => visibleTrendsSeries(results);
+    expect(await visibleSeries()).toBe(8);
     // Make legend visibility the very first update, before zoom or normalization.
     await results.$('button[aria-pressed="true"]').click();
-    expect(await lines()).toBe(7);
+    expect(await visibleSeries()).toBe(7);
     await researchScreenshot(`${prefix}-dense-first-toggle`, results);
     await results.$('button[aria-pressed="false"]').click();
-    expect(await lines()).toBe(8);
+    expect(await visibleSeries()).toBe(8);
     await results.$('button=Zoom in').click();
     await results.$('button[aria-pressed="true"]').click();
-    expect(await lines()).toBe(7);
+    expect(await visibleSeries()).toBe(7);
     await results.$('button[aria-pressed="false"]').click();
     await results.$('button=Reset zoom').click();
+    // Axis labels share the same layout options across Trends renderers.
+    await chooseColumn('Plot presentation', 'Bars', results);
     const checkLabels = async () => {
       const labels = await chart.execute((element) => [...element.querySelectorAll('text')]
         .filter((text) => /(?:Dec|Jan).*20(?:25|26)/.test(text.textContent))

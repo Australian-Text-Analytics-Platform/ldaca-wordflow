@@ -7,13 +7,15 @@ import { useEditingNavigation } from '@/features/table-editing/useEditingNavigat
 import * as annotationApi from '@/features/tools/annotation/api';
 import * as analysesApi from '@/features/tools/common/analysisApi';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Field, Utf8 } from 'apache-arrow';
 import { useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vite-plus/test';
 import AnnotationFeature from './AnnotationFeature';
 import { useAnnotationState } from './annotationState';
+import { analysisDraftKey } from '../common/analysisDraftStore';
+import { DATA_BLOCK_TRANSFER, ToolInputScope, useInputDestinations } from '../common/inputDestinations';
 
 vi.mock('@/features/tools/annotation/api', async (original) => ({
   ...(await original<object>()),
@@ -66,6 +68,7 @@ const session: editingApi.CellEditSession = {
 beforeEach(() => {
   vi.clearAllMocks();
   useAnnotationState.setState({ active: {}, drafts: {}, previews: {} });
+  useInputDestinations.setState({ destinations: [], dragged: null, hovered: null, dropHandled: false });
   vi.mocked(analysesApi.listTabs).mockResolvedValue([tab]);
   vi.mocked(projectApi.nodeSchema).mockResolvedValue(
     names.map((name) => ({ name, field: new Field(name, new Utf8()) })),
@@ -108,7 +111,7 @@ const nodes: projectApi.ProjectNode[] = [
     can_undo: false,
   },
 ];
-function Host() {
+function Host({ available = nodes }: { available?: projectApi.ProjectNode[] }) {
   const navigate = useEditingNavigation();
   const [left, setLeft] = useState(false);
   return (
@@ -117,23 +120,89 @@ function Host() {
       {left ? (
         <p>Another tool</p>
       ) : (
-        <AnnotationFeature base="http://annotation" nodes={nodes} active />
+        <AnnotationFeature base="http://annotation" nodes={available} active />
       )}
     </>
   );
 }
-function mount() {
+function mount(available = nodes) {
   render(
     <QueryClientProvider client={createProjectQueryClient()}>
       <TooltipProvider>
         <EditingNavigation>
-          <Host />
+          <ToolInputScope value={{ base: 'http://annotation', tool: 'annotation', active: true }}>
+            <Host available={available} />
+          </ToolInputScope>
         </EditingNavigation>
       </TooltipProvider>
     </QueryClientProvider>,
   );
   return userEvent.setup();
 }
+it('selects a Codebook card and its columns, and removes it without changing the source', async () => {
+  const user = mount([...nodes, { ...nodes[0]!, table_name: 'codes', document_column: null }]);
+  const panel = (await screen.findByRole('group', { name: 'Codebook controls' }))
+    .closest('[data-input-destination]') as HTMLElement;
+  expect(screen.queryByRole('combobox', { name: 'Codebook', exact: true })).not.toBeInTheDocument();
+  await user.click(within(panel).getByRole('button', { name: 'Add data block' }));
+  await user.click(screen.getByRole('button', { name: 'codes', exact: true }));
+  await user.click(within(panel).getByRole('combobox', { name: 'Code column' }));
+  await user.click(screen.getByRole('option', { name: 'label', exact: true }));
+  await user.click(within(panel).getByRole('combobox', { name: 'Description column' }));
+  await user.click(screen.getByRole('option', { name: 'text', exact: true }));
+  const draft = () => useAnnotationState.getState().drafts[analysisDraftKey('http://annotation', 'tab')]!.setup;
+  expect(draft()).toMatchObject({ source: setup.source, codebook: {
+    source: { schema: 'data', name: 'codes' }, code: 'label', description: 'text',
+  } });
+  await user.click(within(panel).getByRole('combobox', { name: 'Code column' }));
+  expect(screen.queryByRole('option', { name: 'text', exact: true })).not.toBeInTheDocument();
+  await user.keyboard('{Escape}');
+  expect(within(panel).getByRole('button', { name: 'Add data block' })).toBeDisabled();
+  expect(within(screen.getByRole('group', { name: 'Codebook controls' }))
+    .getByRole('button', { name: 'Create Codebook' })).toBeEnabled();
+  await user.click(within(panel).getByRole('button', { name: 'Remove codes' }));
+  expect(draft()).toMatchObject({ source: setup.source, codebook: null });
+});
+
+it('accepts a guided Codebook drop independently of the source and blocks another when full', async () => {
+  mount([...nodes, { ...nodes[0]!, table_name: 'codes', document_column: null }]);
+  const panel = (await screen.findByRole('group', { name: 'Codebook controls' }))
+    .closest('[data-input-destination]') as HTMLElement;
+  const transfer = { base: 'http://annotation', target: { schema: 'data', name: 'codes' } };
+  act(() => useInputDestinations.setState({ dragged: transfer }));
+  expect(panel).toHaveAttribute('data-drop-guide', 'Add data block here');
+  const dataTransfer = { types: [DATA_BLOCK_TRANSFER], dropEffect: 'none', getData: () => JSON.stringify(transfer) };
+  fireEvent.dragOver(panel, { dataTransfer });
+  expect(panel).toHaveAttribute('data-input-drag-over', 'true');
+  fireEvent.drop(panel, { dataTransfer });
+  expect(useAnnotationState.getState().drafts[analysisDraftKey('http://annotation', 'tab')]!.setup)
+    .toMatchObject({ source: setup.source, codebook: { source: transfer.target } });
+  expect(panel).not.toHaveAttribute('data-drop-guide');
+  expect(screen.getByRole('group', { name: 'Annotation source controls' })).toHaveTextContent('Annotation source (1/1)');
+  act(() => useInputDestinations.setState({ dragged: { ...transfer, target: setup.source }, dropHandled: false }));
+  expect(panel).not.toHaveAttribute('data-drop-guide');
+  expect(fireEvent.dragOver(panel, { dataTransfer })).toBe(true);
+});
+
+it.each(['codes', 'missing_codes'])('preserves a saved Codebook card and allows its explicit removal: %s', async (name) => {
+  const saved = { ...setup, codebook: {
+    source: { schema: 'data', name }, code: 'label', description: 'text',
+  } };
+  vi.mocked(analysesApi.listTabs).mockResolvedValue([{ ...tab,
+    settings: { manual: { setup: saved } }, setup_status: { status: 'supported', request: saved },
+  }]);
+  const user = mount([...nodes, { ...nodes[0]!, table_name: 'codes', document_column: null }]);
+  const panel = (await screen.findByRole('group', { name: 'Codebook controls' }))
+    .closest('[data-input-destination]') as HTMLElement;
+  expect(panel).toHaveTextContent('Codebook (1/1)');
+  if (name === 'codes') {
+    await waitFor(() => expect(within(panel).getByRole('combobox', { name: 'Code column' })).toHaveTextContent('label'));
+    expect(within(panel).getByRole('combobox', { name: 'Description column' })).toHaveTextContent('text');
+  } else expect(panel).toHaveTextContent('This Data Block no longer exists');
+  await user.click(within(panel).getByRole('button', { name: `Remove ${name}` }));
+  expect(useAnnotationState.getState().drafts[analysisDraftKey('http://annotation', 'tab')]!.setup)
+    .toMatchObject({ source: setup.source, codebook: null });
+});
 it('restores supported Manual settings without starting an editing session automatically', async () => {
   const user = mount();
   const start = await screen.findByRole('button', { name: 'Start', exact: true });

@@ -11,6 +11,8 @@ segments, and rolls their topic assignments back up to each source document.
 
 <img src="tutorials/assets/ui/topic_results.png" alt="Native Topic results with retained-stage controls, source counts and an explanation of Colour by availability" width="2582" height="1800" />
 
+Model, segmentation and requested topic count remain visible. Open **Advanced** for Maximum segment tokens, maximum topic size and Random seed. With Advanced off, Preview and Run use the model’s token limit, no maximum topic size and seed 0. Reopen Advanced to recover your draft.
+
 <h2 id="help-topic-modeling-parameters">Parameter panel</h2>
 
 <h3 id="help-topic-modeling-data-block">Step 1 — Select your data</h3>

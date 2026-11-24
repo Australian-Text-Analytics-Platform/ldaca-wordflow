@@ -32,6 +32,8 @@ pub enum CredentialMode {
     Session,
     Remembered,
     Browser,
+    Window,
+    Config,
 }
 #[derive(Clone, Debug, Deserialize, Serialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -68,6 +70,10 @@ pub enum CredentialUpdate {
         key: String,
     },
     Browser,
+    Window,
+    Config {
+        key: String,
+    },
     Remove,
 }
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -154,7 +160,7 @@ impl AiConfiguration {
             client: reqwest::Client::new(),
         }))
     }
-    /// Workers persist metadata only. Keys live in a single request-scoped adapter.
+    /// Workers own account configuration. Window and legacy browser keys are request scoped.
     pub fn browser_owned(path: PathBuf) -> Self {
         let mut host = Self::session_only();
         if let Some(inner) = Arc::get_mut(&mut host.0) {
@@ -164,9 +170,6 @@ impl AiConfiguration {
         host
     }
     pub(crate) fn for_request(&self, headers: &axum::http::HeaderMap) -> Result<Self> {
-        if !self.0.browser_owned {
-            return Ok(self.clone());
-        }
         let request_key = match (
             headers.get("x-wordflow-ai-provider"),
             headers.get("x-wordflow-ai-key"),
@@ -195,7 +198,7 @@ impl AiConfiguration {
             secrets: self.0.secrets.clone(),
             state: self.0.state.clone(),
             models: self.0.models.clone(),
-            browser_owned: true,
+            browser_owned: self.0.browser_owned,
             request_key,
             client: self.0.client.clone(),
         })))
@@ -225,12 +228,13 @@ impl AiConfiguration {
                     if host.browser_owned
                         && !matches!(
                             row.credential_mode,
-                            CredentialMode::None | CredentialMode::Browser
+                            CredentialMode::None
+                                | CredentialMode::Browser
+                                | CredentialMode::Window
+                                | CredentialMode::Config
                         )
                     {
-                        return Err(Error::invalid(
-                            "Worker connection metadata must use browser-owned credentials",
-                        ));
+                        return Err(Error::invalid("Unsupported worker credential mode"));
                     }
                     validate_name(&row.name)?;
                     validate_endpoint(row.provider, row.endpoint.as_deref())?;
@@ -283,9 +287,11 @@ impl AiConfiguration {
             next.insert(row.id, row.clone());
             if let Err(error) = persist(host, &next) {
                 state.sessions.remove(&row.id);
-                if row.credential_mode == CredentialMode::Remembered {
-                    let _ = host.secrets.remove(&row.id.to_string());
-                }
+                let empty = Connection {
+                    credential_mode: CredentialMode::None,
+                    ..row.clone()
+                };
+                restore_credential(host, state, &empty, &row, None)?;
                 return Err(error);
             }
             state.connections = Some(next);
@@ -341,8 +347,8 @@ impl AiConfiguration {
         self.access(move |host, state| {
             let row = connection(state, id)?;
             let previous = credential(host, state, &row)?;
-            if row.credential_mode == CredentialMode::Remembered {
-                host.secrets.remove(&id.to_string())?;
+            if let Some(store) = persistent_store(row.credential_mode) {
+                store.write(host, &id.to_string(), None)?;
             }
             let mut next = connections(state)?.clone();
             next.remove(&id);
@@ -356,6 +362,40 @@ impl AiConfiguration {
         })
         .await
     }
+    pub(crate) async fn portal_token(&self) -> Result<Option<String>> {
+        self.access(|host, _| Ok(read_saved(host)?.remove("ldaca")))
+            .await
+    }
+
+    pub(crate) async fn save_portal_token(&self, token: Option<String>) -> Result<()> {
+        if let Some(token) = &token {
+            validate_key(token)?;
+        }
+        self.access(move |host, _| write_saved(host, "ldaca", token.as_deref()))
+            .await
+    }
+
+    pub(crate) async fn apply_inference_defaults(
+        &self,
+        input: &mut inference::Inference,
+    ) -> Result<()> {
+        if input.concurrency == 0 {
+            let id = input.provider;
+            input.concurrency = if id == apple::ID {
+                1
+            } else {
+                self.access(move |_, state| {
+                    let row = connection(state, id)?;
+                    Ok(row.annotation_concurrency.unwrap_or_else(|| {
+                        inference::capabilities(row.provider, "").default_concurrency
+                    }))
+                })
+                .await?
+            };
+        }
+        Ok(())
+    }
+
     pub(crate) async fn provider(&self, id: Uuid) -> Result<Provider> {
         if id == apple::ID {
             return Ok(Provider::Apple);
@@ -370,7 +410,10 @@ impl AiConfiguration {
         }
         self.access(move |host, state| {
             let row = connection(state, id)?;
-            let key = if host.browser_owned {
+            let key = if matches!(
+                row.credential_mode,
+                CredentialMode::Browser | CredentialMode::Window
+            ) {
                 host.request_key
                     .as_ref()
                     .filter(|(provider, _)| *provider == id)
@@ -408,7 +451,8 @@ fn connection(state: &State, id: Uuid) -> Result<Connection> {
 }
 fn credential(host: &Host, state: &State, row: &Connection) -> Result<Option<String>> {
     match row.credential_mode {
-        CredentialMode::None | CredentialMode::Browser => Ok(None),
+        CredentialMode::None | CredentialMode::Browser | CredentialMode::Window => Ok(None),
+        CredentialMode::Config => Ok(read_saved(host)?.remove(&row.id.to_string())),
         CredentialMode::Session => Ok(state.sessions.get(&row.id).cloned()),
         CredentialMode::Remembered => host.secrets.get(&row.id.to_string()),
     }
@@ -469,43 +513,100 @@ fn change_credential(
             "This host stores provider keys in the authenticated browser only",
         ));
     }
-    let id = row.id.to_string();
-    match update {
-        CredentialUpdate::Keep => {}
+    let (mode, key) = match update {
+        CredentialUpdate::Keep => return Ok(()),
+        CredentialUpdate::Browser if host.browser_owned => (CredentialMode::Browser, None),
         CredentialUpdate::Browser => {
-            if !host.browser_owned {
-                return Err(Error::invalid(
-                    "Browser credentials require multi-user mode",
-                ));
-            }
-            row.credential_mode = CredentialMode::Browser;
+            return Err(Error::invalid(
+                "Browser credentials require multi-user mode",
+            ));
         }
-        CredentialUpdate::Remember { key } => {
-            validate_key(&key)?;
-            host.secrets.set(&id, &key)?;
-            state.sessions.remove(&row.id);
-            row.credential_mode = CredentialMode::Remembered;
-        }
-        CredentialUpdate::Session { key } => {
-            validate_key(&key)?;
-            if row.credential_mode == CredentialMode::Remembered {
-                host.secrets.remove(&id)?;
-            }
-            state.sessions.insert(row.id, key);
-            row.credential_mode = CredentialMode::Session;
-        }
-        CredentialUpdate::Remove => {
-            if row.credential_mode == CredentialMode::Remembered {
-                host.secrets.remove(&id)?;
-            }
-            state.sessions.remove(&row.id);
-            row.credential_mode = CredentialMode::None;
-        }
+        CredentialUpdate::Window => (CredentialMode::Window, None),
+        CredentialUpdate::Config { key } => (CredentialMode::Config, Some(key)),
+        CredentialUpdate::Remember { key } => (CredentialMode::Remembered, Some(key)),
+        CredentialUpdate::Session { key } => (CredentialMode::Session, Some(key)),
+        CredentialUpdate::Remove => (CredentialMode::None, None),
+    };
+    if let Some(key) = &key {
+        validate_key(key)?;
     }
+    let id = row.id.to_string();
+    let previous = persistent_store(row.credential_mode);
+    let next = persistent_store(mode);
+    if let Some(next) = next {
+        next.write(host, &id, key.as_deref())?;
+    }
+    if previous != next
+        && let Some(previous) = previous
+        && let Err(error) = previous.write(host, &id, None)
+    {
+        if let Some(next) = next {
+            next.write(host, &id, None)?;
+        }
+        return Err(error);
+    }
+    state.sessions.remove(&row.id);
+    if mode == CredentialMode::Session
+        && let Some(key) = key
+    {
+        state.sessions.insert(row.id, key);
+    }
+    row.credential_mode = mode;
     Ok(())
 }
-// Filesystem and OS credential stores cannot share a transaction. Restore the prior
-// credential if committing safe connection metadata fails; never serialize it to disk.
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PersistentCredential {
+    Os,
+    Config,
+}
+fn persistent_store(mode: CredentialMode) -> Option<PersistentCredential> {
+    match mode {
+        CredentialMode::Remembered => Some(PersistentCredential::Os),
+        CredentialMode::Config => Some(PersistentCredential::Config),
+        _ => None,
+    }
+}
+impl PersistentCredential {
+    fn write(self, host: &Host, id: &str, value: Option<&str>) -> Result<()> {
+        match (self, value) {
+            (Self::Os, Some(key)) => host.secrets.set(id, key),
+            (Self::Os, None) => host.secrets.remove(id),
+            (Self::Config, value) => write_saved(host, id, value),
+        }
+    }
+}
+
+fn credential_path(host: &Host) -> Option<PathBuf> {
+    host.path
+        .as_ref()
+        .map(|path| path.with_file_name("credentials.json"))
+}
+fn read_saved(host: &Host) -> Result<BTreeMap<String, String>> {
+    let Some(path) = credential_path(host) else {
+        return Ok(BTreeMap::new());
+    };
+    match std::fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map_err(|_| Error::invalid("The saved credential configuration could not be read")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn write_saved(host: &Host, id: &str, value: Option<&str>) -> Result<()> {
+    let path =
+        credential_path(host).ok_or_else(|| Error::invalid("This host cannot save credentials"))?;
+    let mut next = read_saved(host)?;
+    if let Some(value) = value {
+        next.insert(id.to_owned(), value.to_owned());
+    } else if next.remove(id).is_none() {
+        return Ok(());
+    }
+    persist_json(&path, &next)
+}
+
+// Restore the previous secret if committing the nonsecret connection metadata fails.
 fn restore_credential(
     host: &Host,
     state: &mut State,
@@ -514,13 +615,15 @@ fn restore_credential(
     key: Option<String>,
 ) -> Result<()> {
     let id = old.id.to_string();
-    if old.credential_mode == CredentialMode::Remembered {
-        match &key {
-            Some(key) => host.secrets.set(&id, key)?,
-            None => host.secrets.remove(&id)?,
-        }
-    } else if new.credential_mode == CredentialMode::Remembered {
-        host.secrets.remove(&id)?;
+    let previous = persistent_store(old.credential_mode);
+    let attempted = persistent_store(new.credential_mode);
+    if let Some(previous) = previous {
+        previous.write(host, &id, key.as_deref())?;
+    }
+    if previous != attempted
+        && let Some(attempted) = attempted
+    {
+        attempted.write(host, &id, None)?;
     }
     state.sessions.remove(&old.id);
     if old.credential_mode == CredentialMode::Session
@@ -539,16 +642,23 @@ fn validate_key(key: &str) -> Result<()> {
 }
 fn persist(host: &Host, rows: &BTreeMap<Uuid, Connection>) -> Result<()> {
     if let Some(path) = &host.path {
-        let parent = path
-            .parent()
-            .ok_or_else(|| Error::invalid("Provider configuration path has no parent"))?;
-        std::fs::create_dir_all(parent)?;
-        let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
-        serde_json::to_writer(&mut temporary, &rows.values().collect::<Vec<_>>())?;
-        temporary.flush()?;
-        temporary.as_file().sync_all()?;
-        temporary.persist(path).map_err(|e| Error::from(e.error))?;
+        persist_json(path, &rows.values().collect::<Vec<_>>())?;
     }
+    Ok(())
+}
+
+fn persist_json(path: &std::path::Path, value: &impl Serialize) -> Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| Error::invalid("Configuration path has no parent"))?;
+    std::fs::create_dir_all(parent)?;
+    let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
+    serde_json::to_writer(&mut temporary, value)?;
+    temporary.flush()?;
+    temporary.as_file().sync_all()?;
+    temporary
+        .persist(path)
+        .map_err(|error| Error::from(error.error))?;
     Ok(())
 }
 
@@ -593,6 +703,83 @@ mod tests {
             credential,
         }
     }
+    #[tokio::test]
+    async fn saved_credentials_reopen_only_for_their_owner_and_move_to_window() {
+        let directory = tempfile::tempdir().unwrap();
+        let a = directory.path().join("a/providers.json");
+        let b = directory.path().join("b/providers.json");
+        let host = AiConfiguration::browser_owned(a.clone());
+        host.save_portal_token(Some("portal-test".into()))
+            .await
+            .unwrap();
+        let row = host
+            .create(create(CredentialUpdate::Config {
+                key: "provider-test".into(),
+            }))
+            .await
+            .unwrap();
+        let id = row.connection.id;
+        assert!(row.has_credential);
+        assert!(
+            !std::fs::read_to_string(&a)
+                .unwrap()
+                .contains("provider-test")
+        );
+        assert!(
+            AiConfiguration::browser_owned(b)
+                .portal_token()
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let reopened = AiConfiguration::browser_owned(a.clone());
+        assert_eq!(
+            reopened.portal_token().await.unwrap().as_deref(),
+            Some("portal-test")
+        );
+        assert_eq!(
+            reopened.resolve(id).await.unwrap().1.as_deref(),
+            Some("provider-test")
+        );
+        reopened
+            .update(
+                id,
+                UpdateConnection {
+                    name: row.connection.name,
+                    credential: CredentialUpdate::Window,
+                },
+            )
+            .await
+            .unwrap();
+        assert!(reopened.resolve(id).await.unwrap().1.is_none());
+        let headers = axum::http::HeaderMap::from_iter([
+            (
+                axum::http::HeaderName::from_static("x-wordflow-ai-provider"),
+                id.to_string().parse().unwrap(),
+            ),
+            (
+                axum::http::HeaderName::from_static("x-wordflow-ai-key"),
+                "window-test".parse().unwrap(),
+            ),
+        ]);
+        assert_eq!(
+            reopened
+                .for_request(&headers)
+                .unwrap()
+                .resolve(id)
+                .await
+                .unwrap()
+                .1
+                .as_deref(),
+            Some("window-test")
+        );
+        assert!(
+            !std::fs::read_to_string(a.with_file_name("credentials.json"))
+                .unwrap()
+                .contains("provider-test")
+        );
+    }
+
     #[tokio::test]
     async fn annotation_concurrency_is_per_connection_and_survives_reopen() {
         let directory = tempfile::tempdir().unwrap();

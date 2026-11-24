@@ -1,14 +1,95 @@
-import type { NativeTask } from './tasksApi';
-import { RunError } from '@/features/tools/common/components/RunError';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import * as filesApi from '@/features/project/filesApi';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog';
+import * as filesApi from './filesApi';
 import { OperationError } from './OperationError';
 import { SampleCollectionList } from '@/features/tools/data-loader/components/SampleCollectionList';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { useFileImportWorkflow } from './useFileImportWorkflow';
+import type { NativeTask } from './tasksApi';
+
+function SampleReadme({
+  base,
+  commit,
+  path,
+  onClose,
+}: {
+  base: string;
+  commit: string;
+  path: string;
+  onClose: () => void;
+}) {
+  const readme = useQuery({
+    queryKey: ['sample-readme', base, commit, path],
+    queryFn: ({ signal }) => filesApi.sampleReadme(base, commit, path, signal),
+    retry: false,
+    meta: { reportError: false },
+  });
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{path}</DialogTitle>
+          <DialogDescription>Sample dataset documentation</DialogDescription>
+        </DialogHeader>
+        <div className="min-h-0 overflow-y-auto break-words">
+          {readme.isPending && <p role="status">Loading README…</p>}
+          {readme.error && (
+            <OperationError
+              title="Could not load README"
+              error={readme.error}
+              onRetry={() => {
+                void readme.refetch();
+              }}
+            />
+          )}
+          {readme.data && (
+            <div className="prose prose-vscode max-w-none overflow-x-auto">
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                skipHtml
+                components={{
+                  a: ({ href, children }) => (
+                    <a
+                      href={href ? new URL(href, readme.data.url).href : undefined}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {children}
+                    </a>
+                  ),
+                  img: ({ src, alt }) => (
+                    <img
+                      src={typeof src === 'string' ? new URL(src, readme.data.url).href : undefined}
+                      alt={alt}
+                      className="max-w-full"
+                    />
+                  ),
+                }}
+              >
+                {readme.data.content}
+              </ReactMarkdown>
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export default function NativeSampleImport({
   base,
@@ -19,16 +100,9 @@ export default function NativeSampleImport({
   active: boolean;
   tasks?: NativeTask[];
 }) {
-  const imported = useMutation({
-    meta: { reportError: false },
-    mutationFn: (input: filesApi.SampleImportRequest) => filesApi.importSamples(base, input),
-    onSuccess: () => {
-      setSelected([]);
-    },
-  });
-  const busy = imported.isPending;
   const [selected, setSelected] = useState<string[]>([]);
-  const [asViews, setAsViews] = useState(true);
+  const [readme, setReadme] = useState<{ commit: string; path: string }>();
+  const workflow = useFileImportWorkflow({ host: { base }, tasks, active, source: 'samples' });
   const catalogue = useQuery({
     queryKey: ['sample-catalogue', base],
     queryFn: ({ signal }) => filesApi.sampleCatalogue(base, signal),
@@ -37,32 +111,28 @@ export default function NativeSampleImport({
     retry: false,
     meta: { reportError: false },
   });
-  const collections = (catalogue.data?.collections ?? [])
-    .map((collection) => ({
-      ...collection,
-      files: collection.files.filter((file) => file.path.endsWith('.parquet')),
-    }))
-    .filter((collection) => collection.files.length > 0);
-  const selectedFiles = collections
-    .flatMap((collection) => collection.files)
+  const files = [
+    ...new Map(
+      (catalogue.data?.collections ?? [])
+        .flatMap((collection) => collection.files)
+        .filter((file) => file.supported)
+        .map((file) => [file.path, file]),
+    ).values(),
+  ];
+  const selectedFiles = files
     .filter((file) => selected.includes(file.path))
     .map((file) => file.path);
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto pr-1 pb-5">
-        <p className="mb-4 text-body text-description">
-          Choose sample files for this project. Expand a collection to select individual files. Only
-          collections with Parquet files are listed.
-        </p>
         {catalogue.isPending && (
           <div
             role="status"
             aria-label="Loading sample collections"
             className="flex flex-col gap-3"
           >
-            <Skeleton className="h-16 w-full" />
-            <Skeleton className="h-16 w-full" />
-            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
           </div>
         )}
         {active &&
@@ -78,119 +148,54 @@ export default function NativeSampleImport({
             />
           )}
         {catalogue.data && (
-          <div>
-            <SampleCollectionList
-              collections={collections}
-              disabled={busy}
-              checked={(col) => {
-                const count = col.files.filter((file) => selected.includes(file.path)).length;
-                return count === 0 ? false : count === col.files.length ? true : 'indeterminate';
-              }}
-              onToggle={(id) => {
-                const paths =
-                  collections.find((col) => col.id === id)?.files.map((file) => file.path) ?? [];
-                setSelected((current) =>
-                  paths.every((path) => current.includes(path))
-                    ? current.filter((path) => !paths.includes(path))
-                    : [...new Set([...current, ...paths])],
-                );
-              }}
-              renderFiles={(col) => (
-                <fieldset className="flex min-w-0 flex-col gap-3 pb-1">
-                  <legend className="sr-only">Files in {col.name}</legend>
-                  {col.files.map((file) => (
-                    <label
-                      key={file.path}
-                      className="flex min-w-0 cursor-pointer items-start gap-2 text-label-secondary"
-                    >
-                      <Checkbox
-                        className="mt-0.5"
-                        checked={selected.includes(file.path)}
-                        disabled={busy}
-                        onCheckedChange={(checked) => {
-                          setSelected((current) =>
-                            checked === true
-                              ? [...current, file.path]
-                              : current.filter((path) => path !== file.path),
-                          );
-                        }}
-                      />
-                      <span className="min-w-0 break-all" title={file.path}>
-                        {file.path.split('/').at(-1)}
-                      </span>
-                    </label>
-                  ))}
-                </fieldset>
-              )}
-            />
-          </div>
+          <SampleCollectionList
+            files={files}
+            readmes={catalogue.data.readmes}
+            selected={selected}
+            disabled={workflow.busy}
+            onReadme={(path) => setReadme({ commit: catalogue.data.commit, path })}
+            onToggle={(paths) =>
+              setSelected((current) =>
+                paths.every((path) => current.includes(path))
+                  ? current.filter((path) => !paths.includes(path))
+                  : [...new Set([...current, ...paths])],
+              )
+            }
+          />
         )}
-        {catalogue.isSuccess && !collections.length && (
+        {catalogue.isSuccess && !files.length && (
           <p className="text-body text-description">No sample files are available.</p>
         )}
       </div>
-      <footer className="flex shrink-0 flex-col gap-3 border-t pt-3">
-        <RunError
-          name="Import"
-          title="Could not import samples"
-          taskLabel="Import sample data"
-          tasks={tasks}
-          active={active}
-          busy={imported.isPending}
-          error={imported.error}
-          onRetry={
-            imported.error && imported.variables
-              ? () => {
-                  if (imported.variables) imported.mutate(imported.variables);
-                }
-              : undefined
-          }
+      {readme && (
+        <SampleReadme
+          base={base}
+          commit={readme.commit}
+          path={readme.path}
+          onClose={() => setReadme(undefined)}
         />
-        <div className="flex shrink-0 items-start gap-2">
-          <Checkbox
-            id="sample-import-as-views"
-            className="mt-0.5"
-            checked={asViews}
-            disabled={busy}
-            aria-describedby="sample-import-mode-description"
-            onCheckedChange={(checked) => {
-              setAsViews(checked === true);
-            }}
-          />
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="sample-import-as-views">Import as views</Label>
-            <p
-              id="sample-import-mode-description"
-              className="text-label-secondary text-description"
-            >
-              {asViews
-                ? 'Views read data online from a pinned revision. Internet access is required to query them.'
-                : 'Tables store a copy of the data in your project for offline use.'}
-            </p>
-          </div>
-        </div>
+      )}
+      <footer className="flex shrink-0 flex-col gap-3 border-t pt-3">
+        {workflow.feedback}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span
-            className="mr-auto self-center text-label-secondary text-description"
-            aria-live="polite"
-          >
+          <span className="mr-auto text-label-secondary text-description" aria-live="polite">
             {selectedFiles.length} {selectedFiles.length === 1 ? 'file' : 'files'} selected
           </span>
           <Button
-            disabled={busy || catalogue.isFetching || catalogue.isError || !selectedFiles.length}
+            disabled={
+              workflow.busy || catalogue.isFetching || catalogue.isError || !selectedFiles.length
+            }
             data-guidance-stage="action"
             onClick={() => {
-              imported.mutate({ file_paths: selectedFiles, as_views: asViews });
+              if (catalogue.data) {
+                workflow.startSamples(catalogue.data.commit, selectedFiles);
+                setSelected([]);
+              }
             }}
           >
-            {busy ? 'Importing…' : 'Import selected'}
+            {workflow.busy ? 'Importing…' : 'Import selected'}
           </Button>
         </div>
-        {busy && (
-          <p role="status" className="text-label-secondary text-description">
-            Follow progress or cancel in Tasks. You can switch sources while importing.
-          </p>
-        )}
       </footer>
     </>
   );

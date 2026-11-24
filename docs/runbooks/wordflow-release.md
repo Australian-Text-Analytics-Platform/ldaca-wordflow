@@ -94,6 +94,14 @@ stapled to the executable.
 Secrets are supplied only through GitHub Actions secrets. CI uses local/ad-hoc
 signing where needed and requires no release credentials.
 
+Production desktop and standalone-server builds also require the GitHub Secret
+`PADDLEOCR_ACCESS_TOKEN`. The packaging presence check reports a missing input
+without printing it. Rust embeds the token; browser assets never receive it.
+Changing this secret requires rebuilding and redistributing packages. Mock CI
+and isolated QA builds can run without it. Follow the
+[PaddleOCR setup and live acceptance procedure](desktop-runtime.md#paddleocr-release-credential)
+before enabling a production release.
+
 Supply the previously successful production build run ID and existing release
 tag when ready to publish:
 

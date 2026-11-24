@@ -100,12 +100,12 @@ it('preserves independent Builder inputs when switching projects with matching t
   await browser.url(`${base}/?project=${projects[0]!.project_id}`);
   await showJoin();
   await $('[data-id="same"]').doubleClick();
-  await $('[role="dialog"]').$('button=Left input').click();
+  await $('button[aria-label="Add data block here: Left input"]').click();
   await expect($('label=Left input (1/1)')).toBeDisplayed();
   await select('switch-b');
   await expect($('label=Left input (0/1)')).toBeDisplayed();
   await $('[data-id="same"]').doubleClick();
-  await $('[role="dialog"]').$('button=Right input').click();
+  await $('button[aria-label="Add data block here: Right input"]').click();
   await expect($('label=Right input (1/1)')).toBeDisplayed();
   await select('switch-a');
   await expect($('label=Left input (1/1)')).toBeDisplayed();

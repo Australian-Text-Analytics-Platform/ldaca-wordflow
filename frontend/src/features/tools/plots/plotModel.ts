@@ -4,7 +4,16 @@ import { format, type EChartsCoreOption } from 'echarts/core';
 import { showValue } from '../common/analysisValue';
 import { VIZ_PALETTE } from '../common/vizPalette';
 export type PlotRow = Record<string, unknown>;
+export const trendScales = {
+  count: 'Row count',
+  composition: 'Composition (% of period)',
+  per_million_words: 'Per million words',
+  percent_reference_rows: '% of reference rows',
+} as const;
+export type TrendScale = keyof typeof trendScales;
+
 export interface PlotDisplay {
+  trendScale?: TrendScale;
   timezone?: string;
   style: 'line' | 'area' | 'bar' | 'stacked_bar' | 'calendar';
   smooth: boolean;
@@ -216,11 +225,28 @@ export function buildPlot(
         : isCategory
           ? categories.indexOf(text(r, 'axis_value'))
           : axis.coordinate(r.axis_value);
+    const rate =
+      display.trendScale === 'per_million_words' || display.trendScale === 'percent_reference_rows'
+        ? display.trendScale
+        : null;
     const value = (r: PlotRow) => {
       const v = number(r, 'value');
+      if (rate) {
+        const words = rate === 'per_million_words';
+        const denominator = number(r, words ? 'reference_words' : 'reference_rows');
+        return v === null || denominator === null || denominator <= 0
+          ? null
+          : (v / denominator) * (words ? 1_000_000 : 100);
+      }
       const total = totals.get(text(r, 'interval_key')) ?? 0;
       return v === null ? null : display.normalize ? (total === 0 ? null : (v / total) * 100) : v;
     };
+    const rateLabel = (v: number | null) =>
+      rate
+        ? v === null
+          ? 'No reference total'
+          : `${v.toLocaleString(undefined, { maximumFractionDigits: 6 })} · ${trendScales[rate]}`
+        : null;
     for (const item of legend)
       item.selected = (grouped.get(item.key) ?? [])
         .filter((r) => selected(text(r, 'interval_key')))
@@ -328,7 +354,7 @@ export function buildPlot(
                 return {
                   ...mark(
                     k,
-                    `${k} · ${categoryLabel(key)}: ${display.normalize ? String(v) + '%' : text(r, 'value')} · ${text(r, 'row_count')} rows`,
+                    `${k} · ${categoryLabel(key)}: ${rateLabel(v) ?? (display.normalize ? String(v) + '%' : text(r, 'value'))} · ${text(r, 'row_count')} rows`,
                     x(r),
                     v ?? 0,
                   ),
@@ -340,6 +366,7 @@ export function buildPlot(
       };
     }
     const stack =
+      !rate &&
       (request.measure === 'count' || (request.measure === 'sum' && display.nonnegative)) &&
       (display.style === 'area' || display.style === 'stacked_bar');
     const intervals = [...new Set(rows.map(x))].sort((a, b) => a - b);
@@ -360,6 +387,7 @@ export function buildPlot(
         ? [[{ xAxis: coordinate }, { xAxis: intervals[index + 1] }]]
         : [],
     );
+    const bars = display.style === 'bar' || display.style === 'stacked_bar';
     const series = (stack ? [...keys].reverse() : keys)
       .filter((k) => !selection.hidden.includes(k))
       .map((key, index) => ({
@@ -374,36 +402,40 @@ export function buildPlot(
               }
             : undefined,
         name: key === '[]' ? request.source.name : categoryLabel(key),
-        type: display.style === 'bar' || display.style === 'stacked_bar' ? 'bar' : 'line',
+        type: bars ? 'bar' : 'line',
         stack: stack ? 'total' : undefined,
         smooth: display.smooth,
         areaStyle: display.style === 'area' ? {} : undefined,
         connectNulls: false,
-        symbol: 'circle',
-        symbolSize: (_value: unknown, params: { data: { selected?: boolean } }) =>
-          params.data.selected ? 11 : 7,
+        ...(bars
+          ? {
+              symbol: 'circle',
+              symbolSize: (_value: unknown, params: { data: { selected?: boolean } }) =>
+                params.data.selected ? 11 : 7,
+              emphasis: { focus: 'series' },
+            }
+          : {}),
         itemStyle: { color: color(key) },
-        emphasis: { focus: 'series' },
         data: (grouped.get(key) ?? []).map((r) => {
           const k = text(r, 'interval_key'),
             v = value(r);
           return {
             ...mark(
               k,
-              `${k} · ${categoryLabel(key)}: ${text(r, 'value')}${display.normalize ? ` (${String(v)}%)` : ''} · ${text(r, 'contributing_count')} contributing rows`,
+              `${k} · ${categoryLabel(key)}: ${rateLabel(v) ?? text(r, 'value') + (display.normalize ? ` (${String(v)}%)` : '')} · ${text(r, 'contributing_count')} contributing rows`,
               x(r),
               v ?? 0,
             ),
+            ...(!bars && selected(k) ? { symbol: 'circle' } : {}),
             value: [x(r), v],
-            itemStyle: {
-              color:
-                display.style === 'bar' || display.style === 'stacked_bar' || selected(k)
-                  ? color(key)
-                  : 'transparent',
-              borderColor: color(key),
-              borderWidth: 2,
-              opacity: selectedKeys.size && !selected(k) ? 0.35 : 1,
-            },
+            itemStyle: bars
+              ? {
+                  color: color(key),
+                  borderColor: color(key),
+                  borderWidth: 2,
+                  opacity: selectedKeys.size && !selected(k) ? 0.35 : 1,
+                }
+              : undefined,
           };
         }),
       }));
@@ -479,9 +511,11 @@ export function buildPlot(
         yAxis: [
           {
             type: 'value',
-            name: display.normalize ? '%' : request.measure,
+            name: rate ? trendScales[rate] : display.normalize ? '%' : request.measure,
             axisLabel: { hideOverlap: true },
-            ...(!display.normalize && request.measure === 'count' ? { minInterval: 1 } : {}),
+            ...(!rate && !display.normalize && request.measure === 'count'
+              ? { minInterval: 1 }
+              : {}),
           },
           { type: 'value', show: false, min: 0 },
         ],

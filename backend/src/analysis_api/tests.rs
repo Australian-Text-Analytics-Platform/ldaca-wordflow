@@ -352,7 +352,7 @@ async fn quotation_parallel_stop_reopen_and_explicit_resume_keep_checked_texts()
     std::fs::create_dir_all(&model_path).unwrap();
     std::fs::copy(
         std::env::var_os("WORDFLOW_QUOTATION_MODEL").unwrap(),
-        model_path.join(ldaca_rs::quotation::MODEL_FILENAME),
+        model_path.join(wordflow_rs::quotation::MODEL_FILENAME),
     )
     .unwrap();
     let project = ProjectRuntime::new(CancellationToken::new());
@@ -471,7 +471,11 @@ async fn quotation_preview_tasks_and_saved_publication_use_native_ownership() {
     }
     let model_path = paths.cache.join("udpipe");
     std::fs::create_dir_all(&model_path).unwrap();
-    std::fs::copy(model, model_path.join(ldaca_rs::quotation::MODEL_FILENAME)).unwrap();
+    std::fs::copy(
+        model,
+        model_path.join(wordflow_rs::quotation::MODEL_FILENAME),
+    )
+    .unwrap();
     let project = ProjectRuntime::new(CancellationToken::new());
     project.set_storage(paths).unwrap();
     project.create(None).await.unwrap();

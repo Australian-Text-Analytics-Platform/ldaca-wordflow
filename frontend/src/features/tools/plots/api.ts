@@ -9,7 +9,14 @@ export type PlotMeasure = components['schemas']['Measure'];
 
 export type PlotTimeUnit = components['schemas']['TimeUnit'];
 
-export type TrendsRequest = Required<components['schemas']['TrendsRequest']>;
+type WireTrends = components['schemas']['TrendsRequest'];
+type Interval = WireTrends['interval'];
+export type TrendsRequest = Omit<Required<WireTrends>, 'reference' | 'interval'> & {
+  reference?: WireTrends['reference'];
+  interval:
+    | Exclude<Interval, { type: 'time' }>
+    | (Extract<Interval, { type: 'time' }> & { step: number });
+};
 
 export type CompareRequest = Required<components['schemas']['CompareRequest']>;
 
@@ -50,6 +57,21 @@ export async function getPlotResult(
   return analysis as PlotAnalysis;
 }
 
+function wireTrends(input: TrendsRequest): WireTrends {
+  const { timezone, interval, reference, ...visible } = input;
+  return {
+    ...visible,
+    interval:
+      interval.type === 'time' && (interval.step ?? 1) === 1
+        ? { type: 'time', unit: interval.unit }
+        : interval.type === 'numeric' && interval.origin == null
+          ? { type: 'numeric', width: interval.width }
+          : interval,
+    ...(timezone === 'UTC' ? {} : { timezone }),
+    ...(reference ? { reference } : {}),
+  };
+}
+
 export async function runPlot<M extends PlotMode>(
   base: string,
   id: string,
@@ -60,7 +82,7 @@ export async function runPlot<M extends PlotMode>(
     await (
       await request(base, '/api/project/tabs/{id}/{mode}', 'post', {
         path: { id, mode },
-        body: input,
+        body: 'axis' in input ? wireTrends(input) : input,
       })
     ).json(),
     mode,

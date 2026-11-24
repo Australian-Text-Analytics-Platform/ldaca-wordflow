@@ -7,11 +7,16 @@ interface Placement {
   position?: { x: number; y: number };
   measured?: { width: number; height: number };
 }
+interface CanvasState {
+  nodes: Map<string, Placement>;
+  viewport?: Viewport;
+  viewportSize?: { width: number; height: number };
+}
 interface GraphState {
   mode: GraphMode;
   selected: string[];
-  logical: { nodes: Map<string, Placement>; viewport?: Viewport };
-  dependencies: { nodes: Map<string, Placement>; viewport?: Viewport };
+  logical: CanvasState;
+  dependencies: CanvasState;
   rename: (old: DataTarget, next: DataTarget) => void;
   retain: (mode: GraphMode, ids: Set<string>) => void;
 }

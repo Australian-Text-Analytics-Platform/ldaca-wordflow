@@ -17,6 +17,25 @@ select the API-only project preview.
   and owns the active section shared by the sidebar and titlebar breadcrumb.
   The breadcrumb reads the active tool's analysis tab ID from window-local state and
   its saved name from the existing query cache, without fetching tabs itself.
+  Clicking the centered titlebar opens a top-center search dialog covering the
+  titlebar search field. All, Analysis
+  tabs, Tools and Data Blocks categories share the existing tab and logical graph
+  queries; filtering is local. Tool search includes sidebar-hidden tools without
+  changing preferences. Data Block search uses visible logical objects only and
+  opens their preview without adding a history entry.
+  `DocumentSession` owns window-local tool/tab navigation history, observing the
+  active feature stores so sidebar, tab-strip, plot-mode and task-link navigation
+  are recorded consistently. Initial/default-tab selection amends the current
+  visit. New navigation discards forward visits; renames retain identity by tab
+  ID. History traversal validates saved tab destinations, skips deleted tabs and
+  leaves the current visit intact on lookup failures. It advances the cursor
+  only inside an approved editor-navigation action; the awaitable guard path
+  keeps history controls pending until save/discard/cancel is resolved. History
+  resets with the document session and is not stored in project files.
+  The search trigger and back/forward controls are excluded from native window
+  dragging. The dialog uses the shared modal focus/dismissal boundary with a
+  transparent backdrop and titlebar placement, while ordinary dialogs stay
+  centered.
   Tauri owns desktop document opening, saving and closing. The standalone host
   enables the browser-only **Project & Data** manager; its session UUID scopes
   queries and local drafts. Startup shows the same two-panel dialog over a quiet
@@ -77,13 +96,42 @@ select the API-only project preview.
 - `src-tauri/` owns independent project windows, embedded backend tasks, native
   menus/dialogs and the shared application updater.
 
-Data Loader provides Local files, Samples and LDaCA tabs inside the main pane.
-Source drafts survive navigation while the project stays open. Its import and
-drop ownership is described in [desktop architecture](desktop.md).
-In the web Data files tab, only the rounded file-library area accepts uploads;
-the tab header and surrounding controls do not. Those drops store files without
-importing. Dropping onto the exposed graph uploads and imports directly into the
-current project through the workspace's existing window-level drop handler.
+Data Loader provides Files, Samples and LDaCA tabs inside the main pane. Samples renders catalogue paths as a recursive folder tree with
+tri-state selection and separate README quote actions. README dialogs display
+safe Markdown from the same pinned revision as downloads. The shared import
+workflow owns sample preparation handles, worksheet selection, PDF session
+consent, accepted task identities and selective retries. Samples always publish
+embedded Tables; they do not enter the server library or Recent files.
+Source drafts survive navigation while the project stays open. `FileImport` renders
+one Files surface in desktop and web. Its large, keyboard-accessible drop area
+opens a unified file/folder sheet on macOS through the `pick_import_sources`
+Tauri command. Other desktops and browsers retain the compact file/folder menu
+where directory selection is supported, using the dialog plugin and browser inputs.
+`useFileImportWorkflow` owns inspection,
+content selection, session PDF consent, submission and feedback; each request
+captures its project destination. The server file manager uses the same workflow
+for its Import actions. Native paths and browser uploads remain host adapters.
+Both Data Loader and the exposed graph import directly through the window-level
+drop owner. Browser directory selections preserve relative paths. Existing upload
+cards own transfer progress and explicit retries; runtime Tasks own accepted
+imports and retained partial reports. Uploaded files remain in the server library.
+The existing Project & Data corner button owns web library management and its
+upload-only drop targets; those stop propagation to the workspace drop handler.
+File hover and drop routing share file-only acceptance. Native hover requires a
+file-bearing drag-enter event; empty native drops never activate Data Loader.
+Data Block transfers carry window-local source identity so tool inputs can check
+the active project, availability and capacity before highlighting. Drop handlers
+repeat those checks against current state. Reorder controls accept only their own
+drag source, keeping file and Data Block transfers outside those interactions.
+The window drop adapter hit-tests native Data Block drops into the same registered
+input destinations used by browser drops. It retains the source through WebKit's
+DOM drag-end ordering. Both paths validate the payload at drop time and consume
+each drag once, including when the host reports both DOM and native events.
+Valid targets show labelled, pointer-transparent masks from drag start, with a
+stronger border on hover. The window file-drag guard and native adapter share the
+file-guide state; Data Block guides follow registered input acceptance. Guides
+clear on completion or cancellation and stay behind active modal dialogs.
+See [server ownership](../backend/server.md) and [desktop architecture](desktop.md).
 
 Saved-output loading or rendering errors change the request action from **Run** to
 **Rerun**. The shared recovery hook derives read failures from active TanStack
@@ -102,7 +150,7 @@ The split lasts until reload. Pointer and keyboard resizing and
 window resizing share the graph's 800px cap; resizing the window constrains the
 effective ratio without overwriting the user's preferred ratio. Double-clicking
 the separator or pressing Enter/Space resets to the configured default.
-The compact Editor strip always offers an alphabetical Data Block picker. The upper right area shows either the graph or an in-place column form; the lower Data View can collapse without closing its preview. Tools initially fit their visible sidebar list and adopt measured ratios after pointer or keyboard resizing. Ratios remain window-local until reload.
+The compact Editor strip always offers an alphabetical Data Block picker. The upper right area shows either the graph or an in-place column form; the lower Data View closes with its preview header’s × button. Tools initially fit their visible sidebar list and adopt measured ratios after pointer or keyboard resizing. Ratios remain window-local until reload.
 
 The graph canvas fills the upper right area. Dagre arranges the graph
 from top to bottom, with connections leaving the bottom of each card and
@@ -141,17 +189,22 @@ A preview absent from the logical graph keeps catalogue inspection active for it
 object metadata. Graph membership never prunes another mode's interaction state;
 full catalogue inspection prunes table preferences only for missing objects.
 
-The table slides up over the graph's lower portion at the previous resizable height. The graph card shares the other columns’ bottom
-inset. Resizing uses the sidebar’s line handle over the viewer’s top edge, without
-a separate gutter.
-The eye toggle or the header's **Close preview** button slides it back down before
-removing it. The exit animation holds its offscreen final frame until unmount,
-preventing a one-frame return to the open position. Switching Data Blocks keeps the overlay open. Neither the
-animation nor resizing moves the graph viewport or nodes. Reduced-motion
-preferences disable both slides. Node cards grow with their visible content.
-The fixed graph container clips overflow without becoming a programmatically
-scrollable container, so focusing the animated resize handle cannot shift cards
-away from a hovering pointer.
+The preview occupies a bounded lower pane in `ProjectPanels`, with a slim resize
+handle between the graph and preview cards. Its flex allocation transitions over 200 ms on opening
+and closing; live divider and window resizing do not add another
+animation. Reduced-motion preferences disable the transition. Closing content is inert
+and retained only until exit completion; switching targets keeps the split open, and
+rapid toggles retarget the transition.
+
+`ProjectGraph` observes the actual graph canvas, excluding its header, and delegates
+size compensation to `features/project/graphViewport`. Each size change translates
+the latest live viewport by half the width/height delta,
+preserving its graph-space center and zoom without changing node positions or fitting
+the graph again. Logical and dependency canvases retain their last positive dimensions
+alongside their window-local viewport, so remounting at a different size restores the
+same center. Zero-sized containers are ignored; initial fitting and the explicit Fit
+View action retain their existing ownership. Layout supplies the animation frames,
+so camera compensation is immediate and cannot accumulate competing camera tweens.
 
 Application-owned source, selectors, help anchors and disposable preference keys
 use Project terminology. The archived FastAPI boundary keeps its generated
@@ -491,7 +544,7 @@ Preview requests or explicitly cancels the tab's accepted task. Failed refreshes
 retain the previous page with an outdated indication.
 
 The Results card follows the shared one-way Preview-to-saved transition for each execution request. Context
-length (0–2000 words per side), source color and visible fields are presentation
+length (nonnegative words per side), source color and visible fields are presentation
 preferences. Changing them reuses returned quotations. Underlines distinguish
 quote, speaker and reporting verb from the source color, and Unicode character
 offsets are converted before clipping/highlighting. Full-document inspection
@@ -564,9 +617,12 @@ and separately allocated wrapped titles keep short ranges readable. Calendars fo
 responsive grid with one shared inspected date. Pointer and day/week keyboard
 inspection show card-local values, distinguishing zeros, missing measurements
 and padding; inspection does not change selection or fetch projections.
-Continuous-axis Trends markers hide when projected spacing is below 12 pixels,
-while selected/inspected points remain available. Resizing and zoom recompute
-marker visibility without removing observations. Only the chart region scrolls;
+Trends lines and areas use native ECharts marker and hover defaults, with stable
+series colors. Live Trends lines and areas use the Canvas renderer to avoid native
+WebKit SVG clip-path redraw failures. Other presentations retain SVG rendering,
+and downloads still render SVG offscreen. Selected intervals use shaded bands and filled circle markers in the series color,
+without marker-size changes or persistent emphasis. Keyboard inspection uses ECharts highlight actions; resizing
+and zoom do not apply custom marker-density updates or remove observations. Only the chart region scrolls;
 the surrounding pane and controls retain their available width. Export
 renders a captured option offscreen with interactive zoom controls and tooltips hidden, retaining zoom and selection together with source, measure,
 interval/timezone and legend context, using the shared PNG/SVG/JPEG saving flow.
@@ -626,6 +682,14 @@ captures its applied projection/words/selection before opening the source dialog
 Manual and AI modes. The latest successful Manual Start or accepted AI Run
 initializes shared setup; the AI request independently restores inference controls.
 Rust also derives typed `setup_status` for saved manual setup. Unsupported setup requires the same explicit local reset before Start. Newer local edits win over late responses.
+Source and Codebook each use a single-Data-Block input card and register separate
+drag destinations. The Codebook card owns the code and description column choices;
+removing it clears only the Codebook binding. Missing saved Codebooks remain as
+unavailable cards until explicitly removed.
+AI Examples use the same single-input card for their text and reviewed-label
+columns. Removal clears the optional examples binding, preserving zero-shot
+execution. The examples drop destination registers only while its advanced
+settings section is expanded; sampling choices survive column changes.
 
 Manual and correction editing reuse `useTableEditing`, including its single patch
 map, navigation guard and Save/Cancel ownership. A Preview correction editor uses
@@ -731,3 +795,8 @@ Failures preserve the editable draft beside the strip with Retry and Escape.
 Visible analysis forms own failed Run diagnostics through `RunError`; the existing
 task observer uses a toast only when that tab has no visible error owner. Original
 engine/provider messages stay available in Details, copy and Feedback actions.
+
+## Parameter panel organization
+
+See [parameter panel disclosure](parameter-panels.md) for Advanced state ownership
+and the control inventory shared by analysis tools, Data Builder and Export.

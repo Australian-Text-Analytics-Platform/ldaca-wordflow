@@ -1,3 +1,7 @@
+import {
+  AdvancedParameters,
+  useAdvancedParameters,
+} from '@/features/tools/common/components/AdvancedParameters';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { createViews, querySql } from '@/features/project/api';
@@ -164,6 +168,7 @@ function ToolPreview({
   });
   return (
     <PreviewTable
+      base={base}
       title="Preview"
       description={description}
       {...preview}
@@ -236,9 +241,8 @@ export function GroupTool(props: Props) {
       ? previewChoice.value
       : groups[0]?.value;
   const state = useApply(base);
-  const tooMany = groups.length > 50;
   const apply = () => {
-    if (tooMany || !chosen.length || !expression || counts.isFetching) return;
+    if (!chosen.length || !expression || counts.isFetching) return;
     const reserved = [...existingNames];
     const outputs = chosen.map((group) => {
       const nameValue = uniqueColumnName(
@@ -345,39 +349,29 @@ export function GroupTool(props: Props) {
             }}
           />
         )}
-        {tooMany ? (
-          <p role="status" className="text-body">
-            More than 50 groups. Narrow the source or choose wider periods or ranges before creating
-            Data Blocks.
-          </p>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {groups.map((group) => (
-              <Check
-                key={JSON.stringify(group.value)}
-                label={`${group.label ?? '(empty)'} — ${group.rows} rows`}
-                checked={!excluded.includes(group.value)}
-                onChange={(checked) =>
-                  setSelection({
-                    identity,
-                    excluded: checked
-                      ? excluded.filter((value) => value !== group.value)
-                      : [...excluded, group.value],
-                  })
-                }
-              />
-            ))}
-          </div>
-        )}
-        <Button
-          onClick={apply}
-          disabled={!chosen.length || tooMany || state.pending || counts.isFetching}
-        >
+        <div className="flex flex-col gap-2">
+          {groups.map((group) => (
+            <Check
+              key={JSON.stringify(group.value)}
+              label={`${group.label ?? '(empty)'} — ${group.rows} rows`}
+              checked={!excluded.includes(group.value)}
+              onChange={(checked) =>
+                setSelection({
+                  identity,
+                  excluded: checked
+                    ? excluded.filter((value) => value !== group.value)
+                    : [...excluded, group.value],
+                })
+              }
+            />
+          ))}
+        </div>
+        <Button onClick={apply} disabled={!chosen.length || state.pending || counts.isFetching}>
           {chosen.length > 1 ? `Add ${chosen.length} to Project` : 'Add to Project'}
         </Button>
       </fieldset>
       <Outcome state={state} retry={apply} />
-      {groups.length > 0 && !tooMany && (
+      {groups.length > 0 && (
         <Field label="Preview group">
           <select
             className={selectStyle}
@@ -398,7 +392,7 @@ export function GroupTool(props: Props) {
         base={base}
         source={source}
         select={
-          expression && previewGroup !== undefined && !tooMany
+          expression && previewGroup !== undefined
             ? groupSelect(source, expression, previewGroup)
             : null
         }
@@ -416,6 +410,9 @@ export function AggregateTool(props: Props) {
   const [name, setName] = useState('');
   const [sort, setSort] = useState('');
   const [descending, setDescending] = useState(false);
+  const advanced = useAdvancedParameters({
+    configured: separator !== ' ' || Boolean(sort) || descending,
+  });
   const state = useApply(props.base);
   const selectedSummaries = Object.fromEntries(
     props.columns.map((column) => [
@@ -479,22 +476,26 @@ export function AggregateTool(props: Props) {
               </select>
             </Field>
           ))}
-        <Field label="Join separator">
-          <Input value={separator} onChange={(event) => setSeparator(event.target.value)} />
-        </Field>
-        <Field label="Order First, Last and joined text">
-          <select
-            className={selectStyle}
-            value={sort}
-            onChange={(event) => setSort(event.target.value)}
-          >
-            <option value="">Incoming order</option>
-            {props.columns.map((column) => (
-              <option key={column.name}>{column.name}</option>
-            ))}
-          </select>
-        </Field>
-        {sort && <Check label="Descending" checked={descending} onChange={setDescending} />}
+        <AdvancedParameters {...advanced}>
+          <div className="flex flex-col gap-3">
+            <Field label="Join separator">
+              <Input value={separator} onChange={(event) => setSeparator(event.target.value)} />
+            </Field>
+            <Field label="Order First, Last and joined text">
+              <select
+                className={selectStyle}
+                value={sort}
+                onChange={(event) => setSort(event.target.value)}
+              >
+                <option value="">Incoming order</option>
+                {props.columns.map((column) => (
+                  <option key={column.name}>{column.name}</option>
+                ))}
+              </select>
+            </Field>
+            {sort && <Check label="Descending" checked={descending} onChange={setDescending} />}
+          </div>
+        </AdvancedParameters>
         <p className="text-label-secondary text-description">
           Every output includes a row count. Count distinct excludes missing values.
         </p>
@@ -527,6 +528,9 @@ export function DeduplicateTool(props: Props) {
     ignoreCase: false,
   });
   const [preview, setPreview] = useState<'kept' | 'duplicates'>('kept');
+  const advanced = useAdvancedParameters({
+    configured: Object.values(normalisation).some(Boolean),
+  });
   const state = useApply(props.base);
   let operations: ReturnType<typeof deduplicateOperations> | undefined;
   let invalid = '';
@@ -561,23 +565,27 @@ export function DeduplicateTool(props: Props) {
             }
           />
         ))}
-        <p className="text-body">Optional text normalisation</p>
-        {(
-          Object.entries({
-            urls: 'Remove URLs',
-            punctuation: 'Remove punctuation',
-            symbols: 'Remove symbols',
-            whitespace: 'Remove whitespace',
-            ignoreCase: 'Ignore case',
-          }) as [keyof Normalisation, string][]
-        ).map(([key, label]) => (
-          <Check
-            key={key}
-            label={label}
-            checked={normalisation[key]}
-            onChange={(checked) => setNormalisation({ ...normalisation, [key]: checked })}
-          />
-        ))}
+        <AdvancedParameters {...advanced}>
+          <div className="flex flex-col gap-2">
+            <p className="text-body">Optional text normalisation</p>
+            {(
+              Object.entries({
+                urls: 'Remove URLs',
+                punctuation: 'Remove punctuation',
+                symbols: 'Remove symbols',
+                whitespace: 'Remove whitespace',
+                ignoreCase: 'Ignore case',
+              }) as [keyof Normalisation, string][]
+            ).map(([key, label]) => (
+              <Check
+                key={key}
+                label={label}
+                checked={normalisation[key]}
+                onChange={(checked) => setNormalisation({ ...normalisation, [key]: checked })}
+              />
+            ))}
+          </div>
+        </AdvancedParameters>
         <Field label="Output name prefix">
           <Input
             value={name}

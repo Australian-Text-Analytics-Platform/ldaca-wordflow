@@ -721,6 +721,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/project/ldaca/credential': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['credential'];
+    put: operations['save_credential'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/project/ldaca/import': {
     parameters: {
       query?: never;
@@ -747,6 +763,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['ldaca_search'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/project/ldaca/size': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['ldaca_size'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1249,6 +1281,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/project/samples/discard': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['samples_discard'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/project/samples/import': {
     parameters: {
       query?: never;
@@ -1265,6 +1313,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/project/samples/prepare': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['samples_prepare'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/project/samples/readme': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['samples_readme'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/project/save': {
     parameters: {
       query?: never;
@@ -1275,6 +1355,38 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['api_save'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/project/sources/{source_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['source_file_info'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/project/sources/{source_id}/content': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['source_file_content'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2562,7 +2674,7 @@ export interface components {
       views: components['schemas']['CreateView'][];
     };
     /** @enum {string} */
-    CredentialMode: 'none' | 'session' | 'remembered' | 'browser';
+    CredentialMode: 'none' | 'session' | 'remembered' | 'browser' | 'window' | 'config';
     CredentialUpdate:
       | {
           /** @enum {string} */
@@ -2581,6 +2693,15 @@ export interface components {
       | {
           /** @enum {string} */
           action: 'browser';
+        }
+      | {
+          /** @enum {string} */
+          action: 'window';
+        }
+      | {
+          /** @enum {string} */
+          action: 'config';
+          key: string;
         }
       | {
           /** @enum {string} */
@@ -2755,16 +2876,19 @@ export interface components {
     FileImportPlan: {
       collection: boolean;
       files: components['schemas']['ImportFile'][];
+      report?: components['schemas']['ImportReport'];
       skipped: components['schemas']['SkippedImportFile'][];
       text_name: string;
     };
     FileImportRequest: {
+      cloud_upload_acknowledged?: boolean;
       paths: string[];
       /** @description Relative paths in the inspection are anchored here for a server library. */
       root?: string | null;
       selected?: components['schemas']['FileImportSelection'][] | null;
     };
     FileImportResult: {
+      report?: components['schemas']['ImportReport'];
       skipped: components['schemas']['SkippedImportFile'][];
       table_names: string[];
     };
@@ -2879,18 +3003,30 @@ export interface components {
       path: string;
       sheets: string[];
     };
+    ImportItem: {
+      error?: components['schemas']['Error'] | null;
+      outcome: components['schemas']['ImportOutcome'];
+      sheet?: string | null;
+      source: string;
+      table_names: string[];
+    };
+    /** @enum {string} */
+    ImportOutcome: 'imported' | 'failed' | 'skipped' | 'not_started';
+    ImportReport: {
+      items: components['schemas']['ImportItem'][];
+    };
     ImportTables: {
       sources: components['schemas']['TableImport'][];
     };
     Inference: {
-      batch_size: number;
-      concurrency: number;
+      batch_size?: number;
+      concurrency?: number;
       model: string;
-      prompt: string;
+      prompt?: string;
       /** Format: uuid */
       provider: string;
       reasoning?: components['schemas']['Reasoning'];
-      retries: number;
+      retries?: number;
       /** Format: double */
       temperature?: number | null;
       thinking?: components['schemas']['Thinking'] | null;
@@ -2919,7 +3055,7 @@ export interface components {
         }
       | {
           /** Format: int32 */
-          step: number;
+          step?: number;
           /** @enum {string} */
           type: 'time';
           unit: components['schemas']['TimeUnit'];
@@ -2945,15 +3081,22 @@ export interface components {
       sidebarWidth: number;
     };
     LdacaBrowse: {
+      /** Format: int64 */
+      offset?: number;
       token?: string | null;
+    };
+    LdacaBrowseResponse: {
+      items: unknown[];
+      /** Format: int64 */
+      total: number;
     };
     LdacaImport: {
       identifier: string;
-      metadata_only?: boolean;
       token?: string | null;
     };
     LdacaImportResponse: {
       replaced_paths: string[];
+      report?: components['schemas']['ImportReport'];
       table_names: string[];
     };
     LdacaSearch: {
@@ -2963,6 +3106,14 @@ export interface components {
     };
     /** @enum {string} */
     LdacaSearchMethod: 'keyword' | 'identifier';
+    LdacaSizeResponse: {
+      /** Format: int64 */
+      file_count: number;
+      /** Format: int64 */
+      known_bytes: number;
+      /** Format: int64 */
+      missing_sizes: number;
+    };
     /** @enum {string} */
     Library: 'data' | 'projects';
     LibraryFile: {
@@ -3058,6 +3209,11 @@ export interface components {
       minimum_rows?: number;
       uncased?: boolean;
     };
+    PlotReferenceSnapshot: {
+      /** Format: uuid */
+      rows: string;
+      shared_groups: number[];
+    };
     PlotRequest:
       | components['schemas']['TrendsRequest']
       | components['schemas']['CompareRequest']
@@ -3073,6 +3229,7 @@ export interface components {
       nonnegative: boolean;
       /** Format: int64 */
       omitted_measurements: number;
+      reference?: components['schemas']['PlotReferenceSnapshot'] | null;
       /** Format: int64 */
       row_count: number;
       /** Format: uuid */
@@ -3088,6 +3245,12 @@ export interface components {
       intervals?: string[];
       rows?: string[];
       transitions?: string[];
+    };
+    PortalCredentialStatus: {
+      saved: boolean;
+    };
+    PortalCredentialUpdate: {
+      token?: string | null;
     };
     Prediction:
       | {
@@ -3407,17 +3570,42 @@ export interface components {
     };
     SampleFile: {
       path: string;
+      /** Format: int64 */
+      size_bytes: number;
+      supported: boolean;
+    };
+    SampleHandle: {
+      /** Format: uuid */
+      preparation: string;
     };
     SampleImport: {
-      as_views: boolean;
-      file_paths: string[];
+      cloud_upload_acknowledged?: boolean;
+      /** Format: uuid */
+      preparation: string;
+      selected?: components['schemas']['FileImportSelection'][] | null;
     };
-    SampleImportResponse: {
+    SamplePreparation: {
       commit: string;
-      table_names: string[];
+      /** Format: uuid */
+      id: string;
+      plan: components['schemas']['FileImportPlan'];
+      report: components['schemas']['ImportReport'];
+    };
+    SampleReadme: {
+      content: string;
+      url: string;
+    };
+    SampleReadmeRequest: {
+      commit: string;
+      path: string;
+    };
+    SampleSelection: {
+      commit: string;
+      file_paths: string[];
     };
     SampleSnapshot: components['schemas']['SampleCatalogue'] & {
       commit: string;
+      readmes: string[];
     };
     Sampling:
       | {
@@ -3474,6 +3662,7 @@ export interface components {
       project_id: string;
     };
     ServerImport: {
+      cloud_upload_acknowledged?: boolean;
       names: string[];
       /** Format: uuid */
       project_id: string;
@@ -3519,6 +3708,15 @@ export interface components {
     SkippedImportFile: {
       path: string;
       reason: string;
+    };
+    SourceFileInfo: {
+      /** Format: int64 */
+      byte_length: number;
+      filename: string;
+      id: string;
+      media_type: string;
+      /** Format: int64 */
+      page_count: number;
     };
     SqlBatch: {
       changes?: components['schemas']['ChangeScope'] | null;
@@ -3584,6 +3782,7 @@ export interface components {
       table_name: string;
     };
     TableNames: {
+      report?: components['schemas']['ImportReport'] | null;
       table_names: string[];
     };
     TaskProgress: {
@@ -3606,6 +3805,7 @@ export interface components {
       finished_at: number | null;
       /** Format: uuid */
       id: string;
+      import_report?: components['schemas']['ImportReport'] | null;
       label: string;
       notice?: string | null;
       progress: components['schemas']['TaskProgress'] | null;
@@ -3800,12 +4000,12 @@ export interface components {
     TopicRequest: {
       embedding_model: string;
       inputs: components['schemas']['DocumentInput'][];
-      max_segment_tokens: number;
+      max_segment_tokens?: number | null;
       maximum_topic_size?: number | null;
       minimum_topic_size: number;
       requested_topic_count?: number | null;
       /** Format: int64 */
-      seed: number;
+      seed?: number;
       segmentation: components['schemas']['SegmentationMethod'];
       tokenizer: string;
     };
@@ -3837,13 +4037,22 @@ export interface components {
       /** Format: int64 */
       total_count: number;
     };
+    TrendsReference: {
+      source: components['schemas']['ObjectTarget'];
+      words?: components['schemas']['TrendsReferenceWords'] | null;
+    };
+    TrendsReferenceWords: {
+      column: string;
+      tokenizer: string;
+    };
     TrendsRequest: {
       axis: string;
       groups: string[];
       interval: components['schemas']['Interval'];
       measure: components['schemas']['Measure'];
+      reference?: components['schemas']['TrendsReference'] | null;
       source: components['schemas']['ObjectTarget'];
-      timezone: string;
+      timezone?: string;
       value?: string | null;
     };
     UpdateConnection: {
@@ -7229,16 +7438,74 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Collections */
+      /** @description Collection page */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['SearchResponse'];
+          'application/json': components['schemas']['LdacaBrowseResponse'];
         };
       };
       /** @description Portal error */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  credential: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PortalCredentialStatus'];
+        };
+      };
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  save_credential: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PortalCredentialUpdate'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PortalCredentialStatus'];
+        };
+      };
       400: {
         headers: {
           [name: string]: unknown;
@@ -7410,6 +7677,39 @@ export interface operations {
       };
       /** @description Backend stopping */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  ldaca_size: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LdacaImport'];
+      };
+    };
+    responses: {
+      /** @description Collection file sizes from metadata, without downloading files */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LdacaSizeResponse'];
+        };
+      };
+      /** @description Portal error */
+      400: {
         headers: {
           [name: string]: unknown;
         };
@@ -10028,7 +10328,6 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Success */
       200: {
         headers: {
           [name: string]: unknown;
@@ -10036,6 +10335,81 @@ export interface operations {
         content: {
           'application/json': components['schemas']['SampleSnapshot'];
         };
+      };
+      /** @description Invalid request or operation failed */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Resource unavailable */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Operation conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Internal operation error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Backend stopping */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  samples_discard: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SampleHandle'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Invalid request or operation failed */
       400: {
@@ -10106,7 +10480,6 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Success */
       200: {
         headers: {
           /** @description Accepted task identity */
@@ -10114,7 +10487,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['SampleImportResponse'];
+          'application/json': components['schemas']['FileImportResult'];
         };
       };
       /** @description Invalid request or operation failed */
@@ -10177,6 +10550,174 @@ export interface operations {
         headers: {
           /** @description Accepted task identity, including task failures */
           'x-wordflow-task-id'?: string | null;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  samples_prepare: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SampleSelection'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          /** @description Accepted task identity */
+          'x-wordflow-task-id'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SamplePreparation'];
+        };
+      };
+      /** @description Invalid request or operation failed */
+      400: {
+        headers: {
+          /** @description Accepted task identity, including task failures */
+          'x-wordflow-task-id'?: string | null;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          /** @description Accepted task identity, including task failures */
+          'x-wordflow-task-id'?: string | null;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Resource unavailable */
+      404: {
+        headers: {
+          /** @description Accepted task identity, including task failures */
+          'x-wordflow-task-id'?: string | null;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Operation conflict */
+      409: {
+        headers: {
+          /** @description Accepted task identity, including task failures */
+          'x-wordflow-task-id'?: string | null;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Internal operation error */
+      500: {
+        headers: {
+          /** @description Accepted task identity, including task failures */
+          'x-wordflow-task-id'?: string | null;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Backend stopping */
+      503: {
+        headers: {
+          /** @description Accepted task identity, including task failures */
+          'x-wordflow-task-id'?: string | null;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  samples_readme: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SampleReadmeRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SampleReadme'];
+        };
+      };
+      /** @description Invalid request or operation failed */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Resource unavailable */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Operation conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Internal operation error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Backend stopping */
+      503: {
+        headers: {
           [name: string]: unknown;
         };
         content: {
@@ -10254,6 +10795,64 @@ export interface operations {
       };
       /** @description Backend stopping */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  source_file_info: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SourceFileInfo'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  source_file_content: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        source_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/pdf': components['schemas']['Binary'];
+        };
+      };
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -13069,6 +13668,14 @@ export interface operations {
           'application/json': components['schemas']['ErrorEnvelope'];
         };
       };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
     };
   };
   server_move_files: {
@@ -13170,7 +13777,10 @@ export interface operations {
   };
   server_upload: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Reject an existing destination instead of adding a numeric suffix */
+        reject_conflicts?: boolean;
+      };
       header?: never;
       path: {
         library: components['schemas']['Library'];
@@ -13193,6 +13803,14 @@ export interface operations {
         };
       };
       400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      409: {
         headers: {
           [name: string]: unknown;
         };

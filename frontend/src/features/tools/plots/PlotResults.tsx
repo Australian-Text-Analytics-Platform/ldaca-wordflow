@@ -18,6 +18,8 @@ import { plotExportContext, plotPublicationScope, plotSelectionKeys } from './pl
 import {
   buildPlot,
   categoryLabel,
+  trendScales,
+  type TrendScale,
   wrapPlotLabel,
   type PlotDisplay,
   type PlotRow,
@@ -95,8 +97,30 @@ export function PlotResults({
         .filter((v) => /^\d{4}$/.test(v)),
     ),
   ].sort();
+  const countTrends = 'axis' in request && request.measure === 'count';
+  const reference = 'axis' in request ? request.reference : null;
+  const snapshot = result.result.payload.reference;
+  const scaleOptions: TrendScale[] = [
+    'count',
+    'composition',
+    ...(snapshot ? ['percent_reference_rows' as const] : []),
+    ...(snapshot && reference?.words ? ['per_million_words' as const] : []),
+  ];
+  const trendScale = countTrends
+    ? (scaleOptions.find((key) => key === settings.trend_scale) ??
+      (settings.normalize === true ? 'composition' : 'count'))
+    : undefined;
+  const rate = trendScale === 'per_million_words' || trendScale === 'percent_reference_rows';
+  const sharedGroups = new Set(snapshot?.shared_groups);
+  const unmatchedGroups =
+    'axis' in request ? request.groups.filter((_, index) => !sharedGroups.has(index)) : [];
+  const referenceNote =
+    rate && reference
+      ? `Reference: ${reference.source.name}${trendScale === 'per_million_words' && reference.words ? ` · ${reference.words.column} · ${reference.words.tokenizer}` : ''}.${unmatchedGroups.length ? ` Groups for ${unmatchedGroups.join(', ')} share the same reference total.` : ''}`
+      : '';
   const display: PlotDisplay = {
     nonnegative: result.result.payload.nonnegative,
+    trendScale,
     timezone:
       'axis' in request &&
       result.result.payload.columns.some(
@@ -104,10 +128,13 @@ export function PlotResults({
       )
         ? request.timezone
         : undefined,
-    style,
+    style: rate && (style === 'stacked_bar' || style === 'area') ? 'line' : style,
     smooth: settings.smooth !== false,
-    normalize:
-      (mode === 'trends' || mode === 'compare') && normaliseEligible && settings.normalize === true,
+    normalize: countTrends
+      ? trendScale === 'composition'
+      : (mode === 'trends' || mode === 'compare') &&
+        normaliseEligible &&
+        settings.normalize === true,
     uncased,
     minimum_rows,
     order: settings.order === 'category' ? 'category' : 'total',
@@ -169,7 +196,10 @@ export function PlotResults({
       const clone = captureChart(host);
       const width = Number(clone.getAttribute('width')) || 800,
         height = Number(clone.getAttribute('height')) || 500;
-      const context = [...plotExportContext(mode, request, display)];
+      const context = [
+        ...plotExportContext(mode, request, display),
+        ...(referenceNote ? [referenceNote] : []),
+      ];
       const legendLines = model.legend.flatMap((l) => {
         const label = `${selection.hidden.includes(l.key) ? 'Hidden · ' : ''}${l.label}: ${selectedKeys.length ? `${String(l.selected)}/` : ''}${String(l.count)} rows`;
         return wrapPlotLabel(label, (width - 24) * 0.9)
@@ -233,7 +263,7 @@ export function PlotResults({
               value={display.style}
               options={[
                 'line',
-                ...(eligible ? ['area', 'stacked_bar'] : []),
+                ...(eligible && !rate ? ['area', 'stacked_bar'] : []),
                 'bar',
                 ...(calendar ? ['calendar'] : []),
               ].map((value) => ({
@@ -292,7 +322,18 @@ export function PlotResults({
             </label>
           </>
         )}
-        {(mode === 'trends' || mode === 'compare') && normaliseEligible && (
+        {countTrends && (
+          <label>
+            Show as
+            <SearchableSelect
+              ariaLabel="Show as"
+              value={trendScale ?? 'count'}
+              options={scaleOptions.map((key) => ({ value: key, label: trendScales[key] }))}
+              onChange={(trend_scale) => onSettings({ trend_scale })}
+            />
+          </label>
+        )}
+        {!countTrends && (mode === 'trends' || mode === 'compare') && normaliseEligible && (
           <label className="flex items-center gap-2">
             <Checkbox
               checked={display.normalize}
@@ -358,6 +399,7 @@ export function PlotResults({
           Clear Selection
         </Button>
       </div>
+      {referenceNote && <p className="text-description text-label-secondary">{referenceNote}</p>}
       {display.normalize && (
         <p className="text-description text-label-secondary">
           Percentages include all eligible groups, including hidden groups. Zero totals have no
@@ -444,6 +486,9 @@ export function PlotResults({
             )}
             <div hidden={allHidden}>
               <PlotChart
+                renderer={
+                  mode === 'trends' && ['line', 'area'].includes(display.style) ? 'canvas' : 'svg'
+                }
                 option={model.option}
                 minimumWidth={model.minimumWidth}
                 toolbarEnd={

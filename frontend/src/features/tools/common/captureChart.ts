@@ -30,8 +30,12 @@ export function captureChart(host: HTMLDivElement): SVGSVGElement {
         }),
       ),
     });
-    const series = option.series as { data?: ({ selected?: boolean } | null)[] }[] | undefined;
+    const series = option.series as
+      | { type?: string; data?: ({ selected?: boolean } | null)[] }[]
+      | undefined;
     series?.forEach((item, seriesIndex) => {
+      // Line selection is already encoded by interval bands, without persistent emphasis.
+      if (item.type === 'line') return;
       item.data?.forEach((point, dataIndex) => {
         if (point?.selected)
           copy.dispatchAction({ type: 'highlight', seriesIndex, dataIndex, notBlur: true });

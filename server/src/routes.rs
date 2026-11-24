@@ -287,14 +287,30 @@ async fn list(
         .await?
         .map(Json)
 }
-#[utoipa::path(put, path="/api/server/files/{library}/{name}", operation_id="server_upload", params(("library"=Library,Path),("name"=String,Path)), request_body(content=wordflow_backend::openapi::Binary,content_type="application/octet-stream"), responses((status=200,body=LibraryFile),(status=400,body=ErrorEnvelope)))]
+#[derive(Default, Deserialize)]
+struct UploadOptions {
+    #[serde(default)]
+    reject_conflicts: bool,
+}
+#[utoipa::path(put, path="/api/server/files/{library}/{name}", operation_id="server_upload", params(("library"=Library,Path),("name"=String,Path),("reject_conflicts"=Option<bool>,Query,description="Reject an existing destination instead of adding a numeric suffix")), request_body(content=wordflow_backend::openapi::Binary,content_type="application/octet-stream"), responses((status=200,body=LibraryFile),(status=400,body=ErrorEnvelope),(status=409,body=ErrorEnvelope)))]
 async fn upload(
     State(host): State<Host>,
     Path((library, name)): Path<(Library, String)>,
+    Query(options): Query<UploadOptions>,
     body: Body,
 ) -> Result<Json<LibraryFile>> {
-    if name.is_empty() || host.0.files.path(library, &name)?.is_dir() {
+    if name.is_empty() {
         return Err(Error::invalid("Choose a filename"));
+    }
+    if host.0.files.path(library, &name)?.is_dir() {
+        return Err(if options.reject_conflicts {
+            Error::new(
+                "file_exists",
+                "A file or folder with this name already exists",
+            )
+        } else {
+            Error::invalid("Choose a filename")
+        });
     }
     let protection = if matches!(library, Library::Data) {
         let mut mutations = host.0.data_files.lock().await;
@@ -354,7 +370,7 @@ async fn upload(
         // Accepted publication keeps the gate and receiving-folder protection
         // until the blocking worker finishes, even if its HTTP receiver disappears.
         let (_data, _projects, _protection) = (_data, _projects, protection);
-        files.publish(library, &name, staged)
+        files.publish_upload(library, &name, staged, options.reject_conflicts)
     })
     .await?
     .map(Json)
@@ -410,6 +426,8 @@ pub struct ServerImport {
     pub project_id: Uuid,
     pub names: Vec<String>,
     pub selected: Option<Vec<FileImportSelection>>,
+    #[serde(default)]
+    pub cloud_upload_acknowledged: bool,
 }
 #[utoipa::path(post,path="/api/server/import",operation_id="server_import",request_body=ServerImport,responses((status=200,body=FileImportResult),(status=400,body=ErrorEnvelope),(status=409,body=ErrorEnvelope)))]
 async fn import(
@@ -433,6 +451,7 @@ async fn import_owned(host: Host, input: ServerImport, inspect: bool) -> Result<
         paths: selected.into_iter().map(|(_, p)| p).collect(),
         root: Some(host.0.files.directory(Library::Data)),
         selected: input.selected,
+        cloud_upload_acknowledged: input.cloud_upload_acknowledged,
     };
     let request = Request::builder()
         .method("POST")
@@ -476,7 +495,7 @@ struct FileMove {
     names: Vec<String>,
     destination: String,
 }
-#[utoipa::path(post,path="/api/server/files/folder",operation_id="server_create_folder",request_body=FolderRequest,responses((status=200,body=LibraryFile),(status=400,body=ErrorEnvelope)))]
+#[utoipa::path(post,path="/api/server/files/folder",operation_id="server_create_folder",request_body=FolderRequest,responses((status=200,body=LibraryFile),(status=400,body=ErrorEnvelope),(status=409,body=ErrorEnvelope)))]
 async fn create_folder(
     State(host): State<Host>,
     InputJson(input): InputJson<FolderRequest>,

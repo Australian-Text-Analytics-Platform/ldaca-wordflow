@@ -37,7 +37,12 @@ jobs:
           targets: ${{ matrix.target }}
       - run: vp install --frozen-lockfile
       - run: vp -C frontend run build
-      - run: cargo build -p wordflow-server --bin wordflow-server --release --locked --target ${{ matrix.target }}
+      - name: Build server with embedded OCR credential
+        env:
+          PADDLEOCR_ACCESS_TOKEN: ${{ secrets.PADDLEOCR_ACCESS_TOKEN }}
+        run: |
+          node scripts/require-ocr-token.mjs
+          cargo build -p wordflow-server --bin wordflow-server --release --locked --target ${{ matrix.target }}
       - if: runner.os == 'macOS'
         uses: Apple-Actions/import-codesign-certs@v7.0.0
         with:

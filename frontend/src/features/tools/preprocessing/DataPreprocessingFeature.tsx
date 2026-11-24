@@ -26,7 +26,7 @@ import {
   Sigma,
   CopyCheck,
 } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { BuildSubTab } from './build/BuildSubTab';
 import { buildExpression, type BuildColumnRequest } from './build/hooks/buildExpressionModel';
 import { ConcatSubTab } from './concat/ConcatSubTab';
@@ -195,9 +195,13 @@ function ToolPane({
     getColumnInfos: columns,
     constraints: { maxNodes },
   });
+  const initializedJoinPair = useRef<string | null>(null);
   const leftPicker = useNodeInputs({
     value: join.left ? [join.left] : EMPTY_INPUTS,
     onChange: (next) => {
+      if (next[0]?.node_id !== join.left?.node_id) {
+        initializedJoinPair.current = null;
+      }
       setJoin('left', next[0] ?? null);
     },
     allNodes: projectNodes,
@@ -207,12 +211,37 @@ function ToolPane({
   const rightPicker = useNodeInputs({
     value: join.right ? [join.right] : EMPTY_INPUTS,
     onChange: (next) => {
+      if (next[0]?.node_id !== join.right?.node_id) {
+        initializedJoinPair.current = null;
+      }
       setJoin('right', next[0] ?? null);
     },
     allNodes: projectNodes,
     getColumnInfos: columns,
     constraints: { maxNodes: 1 },
   });
+  const leftJoinSchema = schemas[schemaNames.indexOf(join.left?.node_id ?? '')]?.data;
+  const rightJoinSchema = schemas[schemaNames.indexOf(join.right?.node_id ?? '')]?.data;
+  useEffect(() => {
+    if (tool !== 'join' || !active || !join.left || !join.right) return;
+    const leftColumns = (leftJoinSchema ?? []).map((column) => column.name);
+    const rightColumns = (rightJoinSchema ?? []).map((column) => column.name);
+    if (!leftColumns.length || !rightColumns.length) return;
+    const signature = JSON.stringify([
+      join.left.node_id, join.right.node_id, leftColumns, rightColumns,
+    ]);
+    if (initializedJoinPair.current === signature) return;
+    initializedJoinPair.current = signature;
+    if (join.left.columnManuallySelected || join.right.columnManuallySelected) return;
+    const shared = leftColumns.find((column) => rightColumns.includes(column));
+    if (!shared || (join.left.column === shared && join.right.column === shared)) return;
+    usePreprocessingInputs.setState({
+      join: {
+        left: { ...join.left, column: shared },
+        right: { ...join.right, column: shared },
+      },
+    });
+  }, [tool, active, join, leftJoinSchema, rightJoinSchema]);
   const first = picker.selectedNodes[0] ?? null;
   const id = first?.id ?? null;
   const selected = picker.selectedNodes.map((node) => node.id);
@@ -222,9 +251,25 @@ function ToolPane({
   };
   const inputPanel = () =>
     tool === 'join' ? (
-      <div className="flex flex-col gap-3">
-        <JoinInputPanel base={base} active={active} role="Left" picker={leftPicker} />
-        <JoinInputPanel base={base} active={active} role="Right" picker={rightPicker} />
+      <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
+        <JoinInputPanel
+          base={base}
+          active={active}
+          role="Left"
+          picker={leftPicker}
+          onColumnChange={(nodeId, column) => {
+            setJoin('left', { node_id: nodeId, column, columnManuallySelected: true });
+          }}
+        />
+        <JoinInputPanel
+          base={base}
+          active={active}
+          role="Right"
+          picker={rightPicker}
+          onColumnChange={(nodeId, column) => {
+            setJoin('right', { node_id: nodeId, column, columnManuallySelected: true });
+          }}
+        />
       </div>
     ) : (
       <NodeInputsPanel
@@ -497,11 +542,13 @@ function JoinInputPanel({
   role,
   picker,
   active,
+  onColumnChange,
 }: {
   base: string;
   active: boolean;
   role: 'Left' | 'Right';
   picker: UseNodeInputsResult;
+  onColumnChange: UseNodeInputsResult['setColumn'];
 }) {
   return (
     <NodeInputsPanel
@@ -514,7 +561,7 @@ function JoinInputPanel({
       onAddNodes={picker.addNodes}
       onRemoveNode={picker.removeNode}
       onClear={picker.clear}
-      onColumnChange={picker.setColumn}
+      onColumnChange={onColumnChange}
       columnLabel={`${role} column:`}
     />
   );

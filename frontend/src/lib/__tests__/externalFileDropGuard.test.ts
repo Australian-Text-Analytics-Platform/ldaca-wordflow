@@ -6,7 +6,7 @@ import {
   isExternalFileDrag,
 } from '../externalFileDropGuard';
 
-function dragEvent(type: 'dragover' | 'drop', types?: string[]) {
+function dragEvent(type: string, types?: string[]) {
   const event = new Event(type, { bubbles: true, cancelable: true }) as DragEvent;
   if (types) {
     Object.defineProperty(event, 'dataTransfer', {
@@ -18,6 +18,35 @@ function dragEvent(type: 'dragover' | 'drop', types?: string[]) {
 }
 
 describe('external file drop guard', () => {
+  it.each([
+    ['Files', true],
+    ['application/x-wordflow-file', true],
+    ['application/x-wordflow-data-block', false],
+    ['text/plain', false],
+  ])('shows file masks immediately only for %s drags', (type, accepted) => {
+    const dispose = installExternalFileDropGuard(window);
+    try {
+      window.dispatchEvent(dragEvent('dragstart', [type]));
+      expect(document.body.hasAttribute('data-file-drag')).toBe(accepted);
+      window.dispatchEvent(dragEvent('dragend', [type]));
+      expect(document.body).not.toHaveAttribute('data-file-drag');
+    } finally { dispose(); }
+  });
+
+  it.each(['drop', 'blur', 'escape', 'leave', 'dispose'])('clears file masks on %s', (reason) => {
+    const dispose = installExternalFileDropGuard(window);
+    window.dispatchEvent(dragEvent('dragenter', ['Files']));
+    expect(document.body).toHaveAttribute('data-file-drag', 'true');
+    if (reason === 'escape') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    else if (reason === 'leave') {
+      const leave = dragEvent('dragleave', ['Files']);
+      Object.defineProperty(leave, 'clientX', { value: 0 });
+      window.dispatchEvent(leave);
+    } else if (reason === 'dispose') dispose();
+    else window.dispatchEvent(new Event(reason));
+    expect(document.body).not.toHaveAttribute('data-file-drag');
+    dispose();
+  });
   it('recognizes only drags that advertise external files', () => {
     expect(isExternalFileDrag({ types: ['Files'] })).toBe(true);
     expect(isExternalFileDrag({ types: ['text/plain', 'Files'] })).toBe(true);

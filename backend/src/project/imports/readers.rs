@@ -25,6 +25,7 @@ pub(super) fn parquet_source(
             parameters: vec![serde_json::json!(path)],
         },
         arrow_schema,
+        pdf: None,
     }
 }
 fn writer(path: &Path, schema: SchemaRef) -> Result<ArrowWriter<File>> {
@@ -108,6 +109,7 @@ pub(super) fn table(
                     parameters: vec![serde_json::json!(file.path)],
                 },
                 arrow_schema: None,
+                pdf: None,
             }),
         }
     };

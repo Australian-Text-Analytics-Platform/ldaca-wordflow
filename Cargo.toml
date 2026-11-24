@@ -1,11 +1,11 @@
 [workspace]
-members = ["storage", "backend", "server", "frontend/src-tauri", "ldaca-rs"]
+members = ["storage", "backend", "server", "frontend/src-tauri", "wordflow-rs"]
 exclude = ["polars-text"]
 default-members = ["backend"]
 resolver = "3"
 
 # Optimize analyses and their generic call sites without disabling development checks.
-[profile.dev.package.ldaca-rs]
+[profile.dev.package.wordflow-rs]
 opt-level = 3
 debug = 0
 

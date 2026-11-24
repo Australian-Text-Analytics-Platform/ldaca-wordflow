@@ -31,6 +31,7 @@ import { AnalysisProgress } from '../common/components/AnalysisProgress';
 import { AnalysisPublishMenu } from '../common/components/AnalysisPublishMenu';
 import { inspectAnalysisRow } from '../common/components/inspectAnalysisRow';
 import { RowDetailPanel } from '../common/components/RowDetailPanel';
+import type { ArrowField } from '@/lib/arrow/decodeArrowTable';
 import { TablePaginationFooter } from '../common/components/TablePaginationFooter';
 import { useRowDetailDialog } from '../common/components/useRowDetailDialog';
 import { useRetainedPages } from '../common/useRetainedPages';
@@ -257,7 +258,6 @@ export function QuotationResults({
                 className="w-28"
                 aria-label="Quotation context length"
                 min={0}
-                max={2000}
                 value={context}
                 onCommit={(value) => {
                   onSettings({ context: value });
@@ -642,6 +642,18 @@ function QuotationDetail({
         if (!open) onClose();
       }}
       payload={controller.detailPayload}
+      pdfContext={
+        full.data
+          ? {
+              base,
+              fields: Object.fromEntries(
+                full.data.table.schema.fields
+                  .find((field) => field.name === 'source')
+                  ?.type.children.map((field) => [field.name, field as ArrowField]) ?? [],
+              ),
+            }
+          : undefined
+      }
       customization={{
         label: 'Quotation',
         documentLines: 7,

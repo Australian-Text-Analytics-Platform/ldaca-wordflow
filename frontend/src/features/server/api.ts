@@ -13,13 +13,14 @@ export function uploadFile(
   signal?: AbortSignal,
   progress?: (sent: number, total: number) => void,
   name = file.name,
+  rejectConflicts = false,
 ): Promise<LibraryFile> {
   const path = requestUrl('/api/server/files/{library}/{name}', { library, name });
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     const abort = () => xhr.abort();
     const cleanup = () => signal?.removeEventListener('abort', abort);
-    xhr.open('PUT', `${base}${path}`);
+    xhr.open('PUT', `${base}${path}${rejectConflicts ? '?reject_conflicts=true' : ''}`);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     for (const [key, value] of Object.entries(transportHeaders('PUT')))
       xhr.setRequestHeader(key, value);
@@ -107,10 +108,18 @@ export async function importFiles(
   projectId: string,
   names: string[],
   selected?: components['schemas']['FileImportSelection'][],
+  cloudUploadAcknowledged = false,
+  onTask?: (id: string) => void,
 ) {
-  return (
-    await request(base, '/api/server/import', 'post', {
-      body: { project_id: projectId, names, selected },
-    })
-  ).json();
+  const response = await request(base, '/api/server/import', 'post', {
+    body: {
+      project_id: projectId,
+      names,
+      selected,
+      ...(cloudUploadAcknowledged ? { cloud_upload_acknowledged: true } : {}),
+    },
+  });
+  const id = response.headers.get('x-wordflow-task-id');
+  if (id) onTask?.(id);
+  return response.json();
 }

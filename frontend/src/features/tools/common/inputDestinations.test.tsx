@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import { beforeEach, expect, it, vi } from 'vite-plus/test';
 import {
-  InputDestinationChooser,
+  InputDestinationSelection,
   ToolInputScope,
   useInputDestination,
   useInputDestinations,
@@ -22,7 +22,7 @@ function Destination({
   useInputDestination(label, add, disabled);
   return null;
 }
-beforeEach(() => useInputDestinations.setState({ destinations: [], selection: null }));
+beforeEach(() => useInputDestinations.setState({ destinations: [], selection: null, dropHandled: false }));
 it('adds immediately to the sole active destination and reports rejected additions', () => {
   const add = vi.fn().mockReturnValue([{ nodeId: 'A', reason: 'already added' }]);
   const warning = vi.spyOn(toast, 'warning');
@@ -46,7 +46,7 @@ it('registers the relative browser API base as a valid project scope', () => {
   act(() => useInputDestinations.getState().add('', 'filter', ['A']));
   expect(add).toHaveBeenCalledExactlyOnceWith([{ schema: 'data', name: 'A' }]);
 });
-it('chooses a labelled destination with the keyboard and cancels without changing inputs', async () => {
+it('chooses a current destination once and cancels without changing inputs', async () => {
   const left = vi.fn(() => []),
     right = vi.fn(() => []),
     user = userEvent.setup();
@@ -54,13 +54,14 @@ it('chooses a labelled destination with the keyboard and cancels without changin
     <ToolInputScope value={{ base: 'one', tool: 'filter', active: true }}>
       <Destination label="Left input" add={left} />
       <Destination label="Right input" add={right} />
-      <InputDestinationChooser base="one" tool="filter" />
+      <InputDestinationSelection base="one" tool="filter" />
     </ToolInputScope>,
   );
   act(() => useInputDestinations.getState().add('one', 'filter', ['A']));
-  const choice = await screen.findByRole('button', { name: 'Right input' });
-  choice.focus();
-  await user.keyboard('{Enter}');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  const id = useInputDestinations.getState().destinations.find((item) => item.label === 'Right input')!.id;
+  act(() => { useInputDestinations.getState().choose(id); });
+  act(() => { useInputDestinations.getState().choose(id); });
   expect(right).toHaveBeenCalledExactlyOnceWith([{ schema: 'data', name: 'A' }]);
   expect(left).not.toHaveBeenCalled();
   act(() => useInputDestinations.getState().add('one', 'filter', ['B']));
@@ -104,9 +105,9 @@ it('validates a drop against the current destination and project, including unmo
     useInputDestinations.getState().drop(id, 'invalid');
   });
   expect(add).not.toHaveBeenCalled();
-  act(() => drop('one'));
+  act(() => { drop('one'); });
   expect(add).toHaveBeenCalledExactlyOnceWith([{ schema: 'data', name: 'A' }]);
   view.unmount();
-  act(() => drop('one'));
+  act(() => { drop('one'); });
   expect(add).toHaveBeenCalledOnce();
 });

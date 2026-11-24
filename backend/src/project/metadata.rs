@@ -230,14 +230,31 @@ pub(super) fn copy_columns(
             })
             .collect::<Result<Vec<_>>>()?;
         if let Some(first) = contributors.first() {
-            let common = arrow_metadata::Annotations(
-                first
-                    .0
-                    .iter()
-                    .filter(|a| contributors.iter().all(|c| c.0.contains(a)))
-                    .cloned()
-                    .collect(),
-            );
+            let mut common = Vec::new();
+            for annotation in &first.0 {
+                if source_files::owns_source(&annotation.extension)
+                    || annotation.extension == source_files::PAGE_EXTENSION
+                {
+                    let matching = contributors
+                        .iter()
+                        .map(|c| {
+                            c.0.iter().find(|a| {
+                                a.path == annotation.path && a.extension == annotation.extension
+                            })
+                        })
+                        .collect::<Option<Vec<_>>>();
+                    if let Some(matching) = matching {
+                        let mut merged = annotation.clone();
+                        merged.payload = Some(source_files::merge_metadata(
+                            matching.iter().map(|a| a.payload.as_deref()),
+                        )?);
+                        common.push(merged);
+                    }
+                } else if contributors.iter().all(|c| c.0.contains(annotation)) {
+                    common.push(annotation.clone());
+                }
+            }
+            let common = arrow_metadata::Annotations(common);
             common.store(
                 conn,
                 &Relation {

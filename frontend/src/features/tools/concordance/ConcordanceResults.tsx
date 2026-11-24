@@ -32,6 +32,7 @@ import { AnalysisProgress } from '../common/components/AnalysisProgress';
 import { AnalysisPublishMenu } from '../common/components/AnalysisPublishMenu';
 import { inspectAnalysisRow } from '../common/components/inspectAnalysisRow';
 import { RowDetailPanel } from '../common/components/RowDetailPanel';
+import type { ArrowField } from '@/lib/arrow/decodeArrowTable';
 import { TablePaginationFooter } from '../common/components/TablePaginationFooter';
 import { useRowDetailDialog } from '../common/components/useRowDetailDialog';
 import { useRetainedPages } from '../common/useRetainedPages';
@@ -1089,6 +1090,18 @@ function Inspection({
         if (!open) onClose();
       }}
       payload={controller.detailPayload}
+      pdfContext={
+        full.data
+          ? {
+              base,
+              fields: Object.fromEntries(
+                full.data.table.schema.fields
+                  .find((field) => field.name === 'source')
+                  ?.type.children.map((field) => [field.name, field as ArrowField]) ?? [],
+              ),
+            }
+          : undefined
+      }
       customization={{
         label: 'Concordance',
         renderDocumentText: (text) => (

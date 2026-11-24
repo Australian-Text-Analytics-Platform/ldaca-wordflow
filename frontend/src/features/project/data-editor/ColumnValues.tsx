@@ -147,12 +147,14 @@ export function ColumnValues({
             className="flex min-w-0 items-center gap-2"
             draggable={ordering}
             onDragStart={() => setDragged(label)}
+            onDragEnd={() => setDragged(undefined)}
             onDragOver={(event) => {
-              if (ordering) event.preventDefault();
+              if (ordering && dragged !== undefined) event.preventDefault();
             }}
             onDrop={(event) => {
+              if (!ordering || dragged === undefined) return;
               event.preventDefault();
-              if (dragged !== undefined) move(dragged, label);
+              move(dragged, label);
               setDragged(undefined);
             }}
           >

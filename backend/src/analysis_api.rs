@@ -380,7 +380,7 @@ struct TokenizerInfo {
 )]
 async fn tokenizers() -> impl IntoResponse {
     Json(
-        ldaca_rs::text::TOKENIZER_MODELS
+        wordflow_rs::text::TOKENIZER_MODELS
             .iter()
             .map(|model| TokenizerInfo {
                 model_id: model.model_id,

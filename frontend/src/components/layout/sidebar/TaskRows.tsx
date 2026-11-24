@@ -108,6 +108,11 @@ export function TaskRows({ tasks }: { tasks: TaskRow[] }) {
                 )}
               />
             </button>
+            {!open && running && task.message && (
+              <p className="px-2.5 pb-2 text-[11px] text-description whitespace-pre-wrap wrap-break-word">
+                {task.message}
+              </p>
+            )}
             {open && (
               <div className="space-y-2 border-t border-surface-border/40 px-2.5 py-2 text-[11px] text-description">
                 <p>

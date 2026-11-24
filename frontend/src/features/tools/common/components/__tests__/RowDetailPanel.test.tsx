@@ -15,6 +15,27 @@ const navigation = (overrides: Partial<RowDetailNavigation> = {}): RowDetailNavi
 });
 
 describe('RowDetailPanel', () => {
+  it('updates document text together with row metadata during navigation', () => {
+    const props = { open: true, onOpenChange: vi.fn(), navigation: navigation() };
+    const view = render(
+      <RowDetailPanel
+        {...props}
+        payload={{ record: { document: 'First document', block_index: 1 }, textColumn: 'document' }}
+      />,
+    );
+    expect(screen.getByText('First document')).toBeInTheDocument();
+    view.rerender(
+      <RowDetailPanel
+        {...props}
+        payload={{
+          record: { document: 'Second document', block_index: 2 },
+          textColumn: 'document',
+        }}
+      />,
+    );
+    expect(screen.getByText('Second document')).toBeInTheDocument();
+    expect(screen.queryByText('First document')).not.toBeInTheDocument();
+  });
   it('renders persistent accessible row navigation outside the scroll body', async () => {
     const user = userEvent.setup();
     const controls = navigation();

@@ -1,6 +1,6 @@
 -- Frequency result version 2. CREATE VIEW stores this definition with the result;
 -- later application changes must not rewrite an existing result's mathematics.
--- Keep numerical parity with ldaca-rs::text::frequency_stats (covered by tests).
+-- Keep numerical parity with wordflow-rs::text::frequency_stats (covered by tests).
 WITH counts AS (
     SELECT coalesce(a.token, b.token) AS token,
            coalesce(a.frequency, 0::UBIGINT) AS freq_corpus_0,

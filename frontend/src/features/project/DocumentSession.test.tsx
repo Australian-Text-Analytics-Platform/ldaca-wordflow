@@ -1,3 +1,5 @@
+import { Navigation } from '@/features/table-editing/useEditingNavigation';
+import { useAnnotationState } from '@/features/tools/annotation/annotationState';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useFrequencyState } from '@/features/tools/token-frequency/frequencyState';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -8,11 +10,16 @@ import DocumentSession from './DocumentSession';
 import type { ProjectTool } from './ProjectView';
 const mocks = vi.hoisted(() => ({
   status: vi.fn(),
+  graph: vi.fn(async () => ({ nodes: [], edges: [] })),
   tabs: vi.fn(),
   listeners: new Map<string, () => void>(),
   stop: vi.fn(),
 }));
-vi.mock('@/features/project/api', () => ({ projectStatus: mocks.status, listTabs: mocks.tabs }));
+vi.mock('@/features/project/api', () => ({
+  projectStatus: mocks.status,
+  listTabs: mocks.tabs,
+  graph: mocks.graph,
+}));
 vi.mock('@/features/tools/common/analysisApi', () => ({
   projectStatus: mocks.status,
   listTabs: mocks.tabs,
@@ -93,7 +100,10 @@ describe('native document snapshot', () => {
       mocks.listeners.get('project-changed')?.();
     });
     await waitFor(() => {
-      expect(screen.getByText('Saved')).toBeVisible();
+      expect(screen.getByRole('navigation', { name: 'Current location' })).toHaveAttribute(
+        'title',
+        'Saved ▸ Data Loader',
+      );
     });
     expect(screen.getByText('Project contents')).toBe(contents);
     view.unmount();
@@ -147,4 +157,47 @@ describe('native document snapshot', () => {
     expect(location).toHaveAttribute('title', 'Untitled ▸ Data Loader');
     expect(mocks.tabs).not.toHaveBeenCalled();
   });
+});
+
+it('quick access defers tab and tool changes to the editor navigation guard', async () => {
+  const user = userEvent.setup();
+  const tab = {
+    id: 'annotation-guarded',
+    name: 'AN-1',
+    kind: 'annotation',
+    position: 0,
+    settings: {},
+    analysis: null,
+  };
+  mocks.tabs.mockResolvedValue([tab]);
+  useAnnotationState.setState({ active: {} });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['native', 'http://backend', 'tabs', 'annotation'], [tab]);
+  const navigate = vi.fn();
+  render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <Navigation value={{ register: () => () => {}, navigate }}>
+          <DocumentSession base="http://backend" />
+        </Navigation>
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  await screen.findByText('Project contents');
+  await user.click(screen.getByRole('button', { name: 'Open quick access' }));
+  await user.click(await screen.findByRole('option', { name: 'Annotation ▸ AN-1' }));
+  expect(navigate).toHaveBeenCalledOnce();
+  expect(useAnnotationState.getState().active['http://backend']).toBeUndefined();
+  expect(screen.getByRole('navigation', { name: 'Current location' })).toHaveAttribute(
+    'title',
+    'Untitled ▸ Data Loader',
+  );
+  act(() => {
+    navigate.mock.calls[0]?.[0]();
+  });
+  expect(useAnnotationState.getState().active['http://backend']).toBe(tab.id);
+  expect(screen.getByRole('navigation', { name: 'Current location' })).toHaveAttribute(
+    'title',
+    'Untitled ▸ Annotation ▸ AN-1',
+  );
 });

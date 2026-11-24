@@ -27,6 +27,8 @@ export interface SearchableSelectProps {
   placeholder?: React.ReactNode;
   /** Static content rendered inside the trigger, ahead of the selected value. */
   triggerPrefix?: React.ReactNode;
+  /** Custom button rendered through the Popover's accessible trigger. */
+  trigger?: React.ReactElement;
   searchPlaceholder?: string;
   emptyMessage?: React.ReactNode;
   disabled?: boolean;
@@ -51,6 +53,7 @@ export function SearchableSelect({
   pinnedOptions,
   placeholder = 'Select…',
   triggerPrefix,
+  trigger,
   searchPlaceholder = 'Type to filter… (* and ? wildcards)',
   emptyMessage = 'No matches',
   disabled,
@@ -136,36 +139,40 @@ export function SearchableSelect({
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger asChild>
-        <button
-          ref={triggerRef}
-          type="button"
-          role="combobox"
-          aria-expanded={open}
-          aria-haspopup="listbox"
-          aria-controls={open ? listboxId : undefined}
-          aria-label={ariaLabel}
-          disabled={disabled}
-          // Enter and Space already open via the button's native click; the
-          // arrow keys are the other half of the listbox idiom.
-          onKeyDown={(event) => {
-            if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-              event.preventDefault();
-              handleOpenChange(true);
-            }
-          }}
-          {...triggerData}
-          className={cn(
-            'flex h-control w-full items-center justify-between gap-1.5 whitespace-nowrap rounded-sm border border-input-border bg-[var(--vscode-dropdown-background)] px-1.5 py-1 text-body text-[var(--vscode-dropdown-foreground)] focus-visible:border-focus focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-disabled',
-            triggerClassName,
-          )}
-        >
-          <span className="flex min-w-0 items-center">
-            {triggerPrefix}
-            <span className="truncate text-left">{triggerContent}</span>
-          </span>
-          <ChevronDown className="h-4 w-4 shrink-0 opacity-50" aria-hidden="true" />
-        </button>
+      <PopoverTrigger
+        asChild
+        ref={triggerRef}
+        role="combobox"
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        aria-controls={open ? listboxId : undefined}
+        aria-label={ariaLabel}
+        disabled={disabled}
+        // Enter and Space already open via the button's native click; the
+        // arrow keys are the other half of the listbox idiom.
+        onKeyDown={(event) => {
+          if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+            event.preventDefault();
+            handleOpenChange(true);
+          }
+        }}
+        {...triggerData}
+      >
+        {trigger ?? (
+          <button
+            type="button"
+            className={cn(
+              'flex h-control w-full items-center justify-between gap-1.5 whitespace-nowrap rounded-sm border border-input-border bg-[var(--vscode-dropdown-background)] px-1.5 py-1 text-body text-[var(--vscode-dropdown-foreground)] focus-visible:border-focus focus-visible:outline focus-visible:outline-1 focus-visible:outline-focus disabled:cursor-not-allowed disabled:text-disabled',
+              triggerClassName,
+            )}
+          >
+            <span className="flex min-w-0 items-center">
+              {triggerPrefix}
+              <span className="truncate text-left">{triggerContent}</span>
+            </span>
+            <ChevronDown className="h-4 w-4 shrink-0 opacity-50" aria-hidden="true" />
+          </button>
+        )}
       </PopoverTrigger>
       <PopoverContent
         align="start"
