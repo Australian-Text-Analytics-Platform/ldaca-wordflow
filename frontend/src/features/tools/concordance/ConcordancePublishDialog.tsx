@@ -15,9 +15,11 @@ import { cachedDataBlockNames, suggestDataBlockNames } from '@/features/project/
 import * as concordanceApi from '@/features/tools/concordance/api';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { decodeAnalysisRequest } from '../common/analysisRequest';
+import { concordanceFields, concordanceSearchSuffix } from './concordanceOutput';
 const generated = [
   ['left_context', 'Left context'],
-  ['matched_text', 'Match'],
+  ['matched_text', concordanceFields.matched_text.label],
   ['right_context', 'Right context'],
   ['start_idx', 'Start'],
   ['end_idx', 'End'],
@@ -25,7 +27,7 @@ const generated = [
   ['r1', 'R1'],
   ['l1_frequency', 'L1 frequency'],
   ['r1_frequency', 'R1 frequency'],
-  ['extraction', 'Extraction'],
+  ['extraction', concordanceFields.extraction.label],
 ] as const;
 export function ConcordancePublishDialog({
   base,
@@ -52,10 +54,13 @@ export function ConcordancePublishDialog({
     }));
   const [selected, setSelected] = useState(corpora.map(() => true));
   const [outputs, setOutputs] = useState<concordanceApi.ConcordancePublishSource[]>(() => {
+    const { search } = decodeAnalysisRequest('concordance', result.request_status).request;
+    const qualifier = concordanceSearchSuffix(search.query);
     const names = suggestDataBlockNames(
       corpora.map((corpus) => ({
         sources: [corpus.input.source.name],
         operation: projection === 'documents' ? 'cc_doc' : 'cc',
+        qualifier,
       })),
       cachedDataBlockNames(cache, base),
     );
@@ -138,8 +143,12 @@ export function ConcordancePublishDialog({
         <DialogHeader>
           <DialogTitle>Add {projection} to Project</DialogTitle>
           <DialogDescription>
-            Create independent Data Blocks from the saved result. All matching rows are included,
-            across pages. Existing objects are never overwritten.
+            {projection === 'matches'
+              ? 'Each included match becomes one row.'
+              : result.result.version === 2
+                ? 'Each included processed document becomes one row, with its matches together in one column. Documents without an included match have an empty extraction.'
+                : 'Each document with an included match becomes one row, with its matches together in one column.'}{' '}
+            Choose the columns to keep.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap items-center gap-3">
@@ -236,9 +245,14 @@ export function ConcordancePublishDialog({
                     />
                   </label>
                   <p className="text-description">
-                    Required: {corpus.input.column}
-                    {projection === 'documents' ? ' and CONC_extraction' : ''}
+                    The source document column ({corpus.input.column}) is required.
                   </p>
+                  {projection === 'documents' && (
+                    <p className="text-description">
+                      <strong>Match in context</strong> (CONC_extraction) contains one passage per
+                      match, with the surrounding text. Each passage starts on a new line.
+                    </p>
+                  )}
                   <div className="flex flex-wrap gap-3">
                     {corpus.columns
                       .filter((column) => column !== corpus.input.column)
@@ -268,7 +282,13 @@ export function ConcordancePublishDialog({
                           />
                           <span>
                             {label}
-                            <GeneratedFieldHint field={field} />
+                            {field === 'matched_text' || field === 'extraction' ? (
+                              <span className="block text-description text-label-secondary">
+                                {concordanceFields[field].description}
+                              </span>
+                            ) : (
+                              <GeneratedFieldHint field={field} />
+                            )}
                           </span>
                         </label>
                       ))}

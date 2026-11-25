@@ -1,6 +1,6 @@
 import { FileLibrary } from './FileLibrary';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vite-plus/test';
 import { useUploads } from './uploads';
@@ -234,4 +234,23 @@ it('shows permanent Untitled files with working metadata and protects every open
   expect(screen.getByText('Open · Saved project')).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Actions for Untitled-1.wfpj' }));
   expect(screen.getByRole('menuitem', { name: 'Delete' })).toHaveAttribute('aria-disabled', 'true');
+});
+
+it('warns before an oversized data upload from selection or drop', async () => {
+  const user = userEvent.setup();
+  mount();
+  const large = Array.from({ length: 1001 }, (_, index) => new File(['data'], `file-${index}.csv`));
+  fireEvent.change(screen.getByLabelText('Upload data files'), { target: { files: large } });
+  const warning = await screen.findByRole('dialog', { name: /This upload has.*files/ });
+  expect(warning).toHaveTextContent('one ZIP');
+  expect(uploadFile).not.toHaveBeenCalled();
+  await user.click(within(warning).getByRole('button', { name: 'Cancel' }));
+  expect(uploadFile).not.toHaveBeenCalled();
+
+  fireEvent.drop(screen.getByLabelText('Drop data files to upload'), {
+    dataTransfer: { types: ['Files'], files: large },
+  });
+  await user.click(await screen.findByRole('button', { name: 'Upload anyway' }));
+  expect(uploadFile).toHaveBeenCalledTimes(1001);
+  expect(request.mock.calls.some((call) => call[1] === '/api/server/import')).toBe(false);
 });

@@ -17,6 +17,8 @@ export function ResultDownloadMenu({
   topicPreview,
   columns,
   optionalColumns = [],
+  generatedFields,
+  filenameStem = 'results',
   document,
   disabled = false,
 }: {
@@ -27,6 +29,8 @@ export function ResultDownloadMenu({
   topicPreview?: { tab: string; id: string; query: components['schemas']['TopicDocumentQuery'] };
   columns: ResultColumn[];
   optionalColumns?: ResultColumn[];
+  generatedFields?: Partial<Record<string, { label: string; description: string }>>;
+  filenameStem?: string;
   document: ResultColumn;
   disabled?: boolean;
 }) {
@@ -79,7 +83,7 @@ export function ResultDownloadMenu({
               })
             : null;
       if (!response) throw new Error('Choose a completed result to download');
-      await saveGeneratedExport(await response.blob(), `results.${format}`);
+      await saveGeneratedExport(await response.blob(), `${filenameStem}.${format}`);
     } catch (failure) {
       setError(failure);
     } finally {
@@ -111,11 +115,21 @@ export function ResultDownloadMenu({
           {!includeDocument && (
             <p className="text-description">Document position fields are omitted too.</p>
           )}
+          {columns.map((column) => {
+            const field = column.metadata ? undefined : generatedFields?.[column.column];
+            return field ? (
+              <p key={resultColumnKey(column)} className="text-description">
+                <strong>{field.label}</strong> · {field.description}
+              </p>
+            ) : null;
+          })}
           {optionalColumns.map((column) => {
             const key = resultColumnKey(column);
+            const field = column.metadata ? undefined : generatedFields?.[column.column];
             return (
               <label key={key} className="flex items-center gap-2">
                 <Checkbox
+                  aria-label={field?.label}
                   checked={extras.includes(key)}
                   disabled={!includeDocument && /(^|_)(start|end)_idx$/.test(column.column)}
                   onCheckedChange={(value) =>
@@ -124,7 +138,14 @@ export function ResultDownloadMenu({
                     )
                   }
                 />
-                {column.column}
+                {field ? (
+                  <span>
+                    {field.label}
+                    <span className="block text-description">{field.description}</span>
+                  </span>
+                ) : (
+                  column.column
+                )}
               </label>
             );
           })}

@@ -373,6 +373,7 @@ export function FrequencyResults({
         selected={settings.stopwordSource}
         enabled={settings.stopwordsEnabled}
         disabled={editing}
+        appliedWords={stopwords}
         controller={stopwordController}
         onSelect={(selected) => persist({ stopwordSource: selected })}
         onEnabledChange={(stopwordsEnabled) => {
@@ -385,8 +386,11 @@ export function FrequencyResults({
           retry, or turn filtering off.
         </p>
       )}
-      <fieldset className="flex flex-wrap items-end gap-3">
-        <label className="min-w-40 flex-1 space-y-1">
+      <fieldset
+        aria-label="Frequency display controls"
+        className="flex min-w-0 flex-wrap items-end gap-2"
+      >
+        <label className="min-w-0 flex-[1_1_10rem] space-y-1">
           <span className="text-label-secondary">Filter tokens</span>
           <Input
             aria-label="Filter tokens"
@@ -407,29 +411,27 @@ export function FrequencyResults({
             Clear token filter
           </Button>
         )}
-      </fieldset>
-      <fieldset className="flex flex-wrap items-center gap-2">
-        <Button
-          variant={settings.display === 'cloud' ? 'secondary' : 'ghost'}
-          aria-pressed={settings.display === 'cloud'}
-          onClick={() => {
-            change({ display: 'cloud' });
-          }}
-        >
-          Word clouds
-        </Button>
-        <Button
-          variant={settings.display === 'list' ? 'secondary' : 'ghost'}
-          aria-pressed={settings.display === 'list'}
-          onClick={() => {
-            change({ display: 'list' });
-          }}
-        >
-          Ranked lists
-        </Button>
-      </fieldset>
-      <fieldset className="flex flex-wrap items-end gap-3">
-        <label className="w-32 space-y-1">
+        <div role="group" aria-label="Frequency view" className="flex flex-wrap items-center gap-1">
+          <Button
+            variant={settings.display === 'cloud' ? 'secondary' : 'ghost'}
+            aria-pressed={settings.display === 'cloud'}
+            onClick={() => {
+              change({ display: 'cloud' });
+            }}
+          >
+            Word clouds
+          </Button>
+          <Button
+            variant={settings.display === 'list' ? 'secondary' : 'ghost'}
+            aria-pressed={settings.display === 'list'}
+            onClick={() => {
+              change({ display: 'list' });
+            }}
+          >
+            Ranked lists
+          </Button>
+        </div>
+        <label className="w-32 max-w-full space-y-1">
           <span className="text-label-secondary">
             {settings.display === 'cloud' ? 'Words per cloud' : 'List limit'}
           </span>

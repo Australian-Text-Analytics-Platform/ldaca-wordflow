@@ -86,6 +86,11 @@ without importing them; use its Import actions when ready.
 
 Data Loader asks for a different name when an uploaded file or folder already
 exists. **Cancel** skips that selection while other independent files continue.
+In the browser, choosing more than 1,000 files in Data Loader or uploading them
+to the Data files library prompts for confirmation. Compress the files into one
+ZIP to transfer them together, or choose **Upload anyway** to transfer them
+individually. **Cancel** leaves the selection unuploaded.
+
 A failed upload publishes no partial Data Block. If it belongs to combined text,
 none of that combined output is published. Retry the failed transfer to complete
 that output without repeating completed independent imports.

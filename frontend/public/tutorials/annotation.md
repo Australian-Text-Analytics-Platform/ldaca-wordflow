@@ -104,7 +104,9 @@ one request at a time. Only document text, your instruction, the Codebook and
 selected examples are sent to the selected provider. Unrelated metadata is not
 sent. Cloud providers may charge for inference.
 
-<h3 id="help-annotation-preview">Preview</h3>
+<h3 id="help-annotation-preview">Preview, Run and Clear results</h3>
+
+See [Run and review](#help-annotation-run-all) and [Clear results](#help-annotation-results) for saved output.
 
 **Preview** predicts a fresh document page without changing source labels or
 saving a request/result. Every explicit page or page-size action captures the

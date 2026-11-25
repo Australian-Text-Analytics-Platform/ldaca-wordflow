@@ -506,7 +506,11 @@ fn frequency_query(conn: &Connection, id: Uuid, request: &FrequencyQuery) -> Res
             metadata,
         });
     }
-    let sort = request.sort.as_deref().unwrap_or(default_sort);
+    let sort = match request.sort.as_deref() {
+        Some("overuse") if request.view != FrequencyView::Corpus => "signed_ll",
+        Some(sort) => sort,
+        None => default_sort,
+    };
     let columns = conn
         .prepare(&format!("SELECT * FROM ({sql}) LIMIT 0"))?
         .query_arrow(params_from_iter(parameters.iter()))?
@@ -522,7 +526,7 @@ fn frequency_query(conn: &Connection, id: Uuid, request: &FrequencyQuery) -> Res
     // The match count describes the filter, independently of the display limit.
     let count_sql = sql.clone();
     sql.push_str(&format!(
-        " ORDER BY {} {direction},token ASC",
+        " ORDER BY {} {direction} NULLS LAST,token ASC",
         query::quote(sort)
     ));
     if let Some(limit) = request.limit {
@@ -1006,6 +1010,53 @@ mod tests {
         project.database.conn.execute_batch("DELETE FROM docs; DELETE FROM other; INSERT INTO docs VALUES ('shared shared filler filler'); INSERT INTO other VALUES ('shared studyonly')").unwrap();
         let run = run(&mut project, tab, &["docs", "other"]);
         assert!(run.result.study_against_reference);
+        let assert_overuse_order = |project: &mut Project| {
+            for descending in [false, true] {
+                let request = FrequencyQuery {
+                    view: FrequencyView::Comparison,
+                    sort: Some("overuse".into()),
+                    descending: Some(descending),
+                    ..Default::default()
+                };
+                let conn = &project.database.conn;
+                let query = frequency_query(conn, run.id, &request).unwrap();
+                let rows = conn
+                    .prepare(&query.sql)
+                    .unwrap()
+                    .query_map([], |row| {
+                        Ok((
+                            row.get::<_, String>("token")?,
+                            row.get::<_, f64>("signed_ll")?,
+                        ))
+                    })
+                    .unwrap()
+                    .collect::<duckdb::Result<Vec<_>>>()
+                    .unwrap();
+                assert!(rows.first().unwrap().1 != rows.last().unwrap().1);
+                assert!(rows.windows(2).all(|pair| if descending {
+                    pair[0].1 >= pair[1].1
+                } else {
+                    pair[0].1 <= pair[1].1
+                }));
+                let file = tempfile::NamedTempFile::new().unwrap();
+                project
+                    .database
+                    .export_frequency_into(run.id, request, FrequencyExportFormat::Csv, file.path())
+                    .unwrap();
+                let export = std::fs::read_to_string(file.path()).unwrap();
+                assert_eq!(
+                    export
+                        .lines()
+                        .skip(1)
+                        .map(|line| line.split(',').next().unwrap().trim_matches('"'))
+                        .collect::<Vec<_>>(),
+                    rows.iter()
+                        .map(|(token, _)| token.as_str())
+                        .collect::<Vec<_>>(),
+                );
+            }
+        };
+        assert_overuse_order(&mut project);
         let difference = |conn: &Connection, token: &str| {
             let query = frequency_query(
                 conn,
@@ -1059,6 +1110,7 @@ mod tests {
             Some(-100.0)
         );
         assert_eq!(difference(&project.database.conn, "shared"), Some(0.0));
+        assert_overuse_order(&mut project);
     }
 
     #[test]

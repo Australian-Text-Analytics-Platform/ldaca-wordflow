@@ -13,7 +13,7 @@ export interface FrequencyDisplay {
 }
 export const defaultFrequencyDisplay: FrequencyDisplay = {
   display: 'cloud',
-  cloudLimit: 50,
+  cloudLimit: 40,
   listLimit: null,
   filter: '',
   comparisonSort: 'log_likelihood_llv',

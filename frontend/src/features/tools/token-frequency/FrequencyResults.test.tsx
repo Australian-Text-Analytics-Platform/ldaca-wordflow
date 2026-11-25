@@ -273,6 +273,7 @@ it('keeps every character during rapid typing and keeps browsing settings local 
   );
   await user.click(screen.getByRole('button', { name: 'Word clouds' }));
   const limit = await screen.findByRole('spinbutton', { name: 'Words per cloud' });
+  expect(limit).toHaveValue(40);
   await user.clear(limit);
   await user.type(limit, '20');
   expect(limit).toHaveValue(20);

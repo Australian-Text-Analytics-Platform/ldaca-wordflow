@@ -421,6 +421,10 @@ function FrequencyTab({
               >
                 Clear results
               </Button>
+              <HelpIcon
+                targetKey="analysis.token-frequency.run"
+                label="About Run and Clear results"
+              />
             </div>
           </>
         )}

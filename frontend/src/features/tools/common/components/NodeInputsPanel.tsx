@@ -79,7 +79,7 @@ export interface NodeInputsPanelProps {
 /**
  * Node-input selection panel for the add-node-as-needed model.
  *
- * Owns the searchable Add control, per-node remove (x), and Clear all,
+ * Owns the searchable Add control, per-node remove (x), and Remove all inputs,
  * on top of the existing column picker rendered via NodeSelectionList.
  *
  * Used by: every analysis *Feature and preprocessing subtab through their
@@ -298,7 +298,7 @@ export function NodeInputsPanel({
               disabled={disabled}
             >
               <Trash2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-              Clear all
+              Remove all inputs
             </Button>
           )}
 

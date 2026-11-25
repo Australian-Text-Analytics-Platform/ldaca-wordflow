@@ -130,6 +130,9 @@ highlighted. Choose another eye or use the alphabetical Editor picker to switch.
 Close preview with **×**. Importing,
 cloning and creating Data Blocks do not replace your current preview.
 
+If a value on the current page is too wide, the Data Editor caps the
+column at 320 px. Use **Expand column** in its header for more room.
+
 Page, sort, column widths and presentation choices are remembered for each Data
 Block in this window. Reset sort clears sorting and returns to page one. The
 header and controls remain available while pages load or fail.

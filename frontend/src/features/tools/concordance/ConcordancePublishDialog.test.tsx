@@ -12,16 +12,20 @@ vi.mock('@/features/tools/concordance/api', async (original) => ({
 }));
 
 it('publishes captured result and filters when a newer run arrives while the dialog is open', async () => {
+  const request = {
+    ...emptyConcordance,
+    search: { ...emptyConcordance.search, query: 'climate' },
+  };
   const result: concordanceApi.ConcordanceAnalysisResult = {
     request_status: {
       status: 'supported',
-      request: { kind: 'concordance', request: emptyConcordance },
+      request: { kind: 'concordance', request },
     },
     id: 'original',
     tab_id: 'tab',
     kind: 'concordance',
     created_at: '',
-    request: emptyConcordance,
+    request,
     result: {
       version: 1,
       payload: {
@@ -54,7 +58,7 @@ it('publishes captured result and filters when a newer run arrives while the dia
   };
   const client = new QueryClient();
   client.setQueryData(['native', 'http://test', 'graph', 'logical'], {
-    nodes: [{ table_name: 'CORPUS_CC_1' }],
+    nodes: [{ table_name: 'CORPUS_CC_CLIMATE_1' }],
   });
   const close = vi.fn();
   const view = (value: concordanceApi.ConcordanceAnalysisResult) => (
@@ -71,9 +75,15 @@ it('publishes captured result and filters when a newer run arrives while the dia
     </QueryClientProvider>
   );
   const { rerender } = render(view(result));
+  expect(screen.getByRole('dialog')).toHaveTextContent('Each included match becomes one row.');
+  for (const name of ['Text found', 'Match in context']) {
+    const fields = screen.getAllByRole('checkbox', { name });
+    expect(fields).toHaveLength(2);
+    for (const field of fields) expect(field).toBeChecked();
+  }
   const names = screen.getAllByRole('textbox', { name: 'Data Block name' });
-  expect(names[0]).toHaveValue('Corpus_cc_2');
-  expect(names[1]).toHaveValue('Corpus_cc_3');
+  expect(names[0]).toHaveValue('Corpus_cc_climate_2');
+  expect(names[1]).toHaveValue('Corpus_cc_climate_3');
   fireEvent.change(names[0]!, { target: { value: 'My explicit name' } });
   vi.mocked(concordanceApi.publishConcordance).mockRejectedValueOnce(
     new Error('Name already exists'),
@@ -85,7 +95,19 @@ it('publishes captured result and filters when a newer run arrives while the dia
   );
   expect(close).not.toHaveBeenCalled();
   expect(names[0]).toHaveValue('My explicit name');
-  rerender(view({ ...result, id: 'newer' }));
+  rerender(
+    view({
+      ...result,
+      id: 'newer',
+      request_status: {
+        status: 'supported',
+        request: {
+          kind: 'concordance',
+          request: { ...request, search: { ...request.search, query: 'edited' } },
+        },
+      },
+    }),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Add', exact: true }));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
   expect(concordanceApi.publishConcordance).toHaveBeenCalledWith(
@@ -94,7 +116,7 @@ it('publishes captured result and filters when a newer run arrives while the dia
     'matches',
     [
       expect.objectContaining({ source_index: 0, filter, name: 'My explicit name' }),
-      expect.objectContaining({ source_index: 1, name: 'Corpus_cc_3' }),
+      expect.objectContaining({ source_index: 1, name: 'Corpus_cc_climate_3' }),
     ],
   );
 });

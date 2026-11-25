@@ -415,3 +415,44 @@ it('keeps the Results card mounted when another presentation is loading', async 
   expect(screen.queryByRole('region', { name: 'Analysis progress' })).not.toBeInTheDocument();
   await act(async () => pending.resolve(page));
 });
+
+it.each(['preview', 'saved'] as const)(
+  'uses the captured %s search for the table download and preserves generated field keys',
+  async (mode) => {
+    const user = userEvent.setup();
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('[]'));
+    const save = vi.spyOn(downloads, 'saveGeneratedExport').mockResolvedValue(null);
+    try {
+      mount(result, mode);
+      await user.click(await screen.findByRole('tab', { name: 'Table' }));
+      expect(await screen.findByRole('columnheader', { name: 'Text found' })).toBeInTheDocument();
+      await user.click(
+        screen.getByRole('button', {
+          name: mode === 'saved' ? 'Download' : 'Download Preview',
+          exact: true,
+        }),
+      );
+      expect(screen.getByText('Text found', { selector: 'strong' })).toBeVisible();
+      await user.click(screen.getByRole('checkbox', { name: 'Match in context' }));
+      await user.click(screen.getByRole('button', { name: 'JSON', exact: true }));
+      await waitFor(() =>
+        expect(save).toHaveBeenCalledWith(expect.any(Blob), 'Corpus_cc_cat.json'),
+      );
+      const request = fetch.mock.calls.find(
+        ([url]) => typeof url === 'string' && url.endsWith('/download'),
+      );
+      const payload = request?.[1]?.body;
+      if (typeof payload !== 'string') throw new Error('Missing download payload');
+      const body = JSON.parse(payload) as { columns: unknown };
+      expect(body.columns).toEqual(
+        expect.arrayContaining([
+          { column: 'matched_text', metadata: false },
+          { column: 'extraction', metadata: false },
+        ]),
+      );
+    } finally {
+      fetch.mockRestore();
+      save.mockRestore();
+    }
+  },
+);

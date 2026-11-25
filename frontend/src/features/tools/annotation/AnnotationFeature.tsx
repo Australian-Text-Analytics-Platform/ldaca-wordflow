@@ -2,6 +2,7 @@ import {
   AdvancedParameters,
   useAdvancedParameters,
 } from '@/features/tools/common/components/AdvancedParameters';
+import HelpIcon from '@/components/help/HelpIcon';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -470,6 +471,7 @@ function AnnotationTab({
                   {start.isPending ? 'Starting…' : 'Start'}
                 </Button>
               )}
+              <HelpIcon targetKey="analysis.annotation.manual" label="About Start and Close" />
             </div>
           </>
         )}

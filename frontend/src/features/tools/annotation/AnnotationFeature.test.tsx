@@ -1,3 +1,4 @@
+import { useUIStore } from '@/stores';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import * as projectApi from '@/features/project/api';
 import { createProjectQueryClient } from '@/features/project/projectErrors';
@@ -205,6 +206,15 @@ it.each(['codes', 'missing_codes'])('preserves a saved Codebook card and allows 
 });
 it('restores supported Manual settings without starting an editing session automatically', async () => {
   const user = mount();
+  const checkHelp = async () => {
+    await user.click(await screen.findByRole('button', { name: 'About Start and Close' }));
+    expect(useUIStore.getState().documentTarget).toMatchObject({
+      file: 'tutorials/annotation.md',
+      anchor: 'help-annotation-manual',
+    });
+    useUIStore.getState().closeDocument();
+  };
+  await checkHelp();
   const start = await screen.findByRole('button', { name: 'Start', exact: true });
   expect(
     screen.queryByRole('button', { name: 'Start with current defaults' }),
@@ -213,6 +223,7 @@ it('restores supported Manual settings without starting an editing session autom
   expect(analysesApi.updateTab).not.toHaveBeenCalled();
   await user.click(start);
   await screen.findAllByRole('textbox', { name: 'Edit label' });
+  await checkHelp();
   expect(annotationApi.beginAnnotationEdit).toHaveBeenCalledExactlyOnceWith(
     'http://annotation',
     'tab',

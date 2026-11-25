@@ -391,6 +391,7 @@ function PlotTab({
           >
             Clear results
           </Button>
+          <HelpIcon targetKey="analysis.plots.parameters" label="About Run and Clear results" />
         </div>
       </section>
       <RunError

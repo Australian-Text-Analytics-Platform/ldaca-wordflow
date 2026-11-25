@@ -55,11 +55,22 @@ import { SqlTypeDialog } from './SqlTypeDialog';
 import { TopicCoverageBar } from './TopicCoverageBar';
 
 // --- Constants ---
-const WIDE_COLUMN_THRESHOLD = 120;
 const COLLAPSED_COLUMN_MAX_WIDTH = 320;
 const EXPANDED_COLUMN_MAX_WIDTH = 960;
-const WIDE_COLUMN_SAMPLE_LIMIT = 25;
 const ROW_ACTIONS_WIDTH = 72;
+
+const textCellClass =
+  'whitespace-nowrap border-r border-surface-border/60 px-1 py-1 text-body text-foreground';
+
+function cellText(value: unknown): string {
+  if (value == null) return '';
+  if (typeof value === 'string') return value;
+  return (
+    JSON.stringify(value, (_key, item: unknown) =>
+      typeof item === 'bigint' ? item.toString() : item,
+    ) ?? ''
+  );
+}
 
 // --- Props ---
 export interface ProjectTableProps {
@@ -257,28 +268,47 @@ export function ProjectTable({
     return Object.keys(mutationColumnFields);
   }, [backendColumns, mutationColumnFields]);
 
-  const wideColumns = useMemo(() => {
-    const sampleRows = sanitizedData.slice(0, WIDE_COLUMN_SAMPLE_LIMIT);
-    const result = new Set<string>();
-    columns.forEach((col) => {
-      let maxLen = col.length;
-      for (const row of sampleRows) {
-        // DataRow is typed non-null, but rows arrive from API/JSON so guard malformed (null) rows.
-        if (!row || typeof row !== 'object') continue;
-        const raw = row[col];
-        if (raw == null) continue;
-        // Cell values may be objects; default stringification matches the existing width heuristic.
-        // eslint-disable-next-line @typescript-eslint/no-base-to-string
-        const display = typeof raw === 'string' ? raw : String(raw);
-        maxLen = Math.max(maxLen, display.length);
-        if (maxLen > WIDE_COLUMN_THRESHOLD) {
-          result.add(col);
-          break;
-        }
-      }
-    });
-    return result;
-  }, [columns, sanitizedData]);
+  const widthProbe = useRef<HTMLSpanElement>(null);
+  const [wideColumns, setWideColumns] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    const probe = widthProbe.current;
+    if (!probe || !document.fonts) return;
+    const context = document.createElement('canvas').getContext('2d');
+    if (!context) return;
+    const measure = () => {
+      const style = getComputedStyle(probe);
+      context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const inset = [
+        style.paddingLeft,
+        style.paddingRight,
+        style.borderLeftWidth,
+        style.borderRightWidth,
+      ].reduce((sum, value) => sum + (Number.parseFloat(value) || 0), 0);
+      const fits = (value: unknown) =>
+        context.measureText(
+          cellText(value)
+            .replace(/[\t\n\r\f ]+/g, ' ')
+            .trim(),
+        ).width +
+          inset <=
+        COLLAPSED_COLUMN_MAX_WIDTH;
+      const next = new Set(
+        columns.filter(
+          (column) =>
+            !isTopicCoverageField(mutationColumnFields[column]) &&
+            (!fits(column) || sanitizedData.some((row) => !fits(row?.[column]))),
+        ),
+      );
+      setWideColumns((previous) =>
+        previous.size === next.size && [...next].every((column) => previous.has(column))
+          ? previous
+          : next,
+      );
+    };
+    measure();
+    document.fonts.addEventListener('loadingdone', measure);
+    return () => document.fonts.removeEventListener('loadingdone', measure);
+  }, [columns, sanitizedData, mutationColumnFields, loading, pageError]);
 
   /**
    * Cycles one column through ascending, descending, and unsorted states.
@@ -394,18 +424,7 @@ export function ProjectTable({
         if (isTopicCoverageField(currentField)) {
           return <TopicCoverageBar value={cellValue} />;
         }
-        const displayValue =
-          cellValue == null
-            ? ''
-            : typeof cellValue === 'object'
-              ? JSON.stringify(cellValue, (_key, value: unknown) =>
-                  typeof value === 'bigint' ? value.toString() : value,
-                )
-              : typeof cellValue === 'string'
-                ? cellValue
-                : JSON.stringify(cellValue, (_key, value: unknown) =>
-                    typeof value === 'bigint' ? value.toString() : value,
-                  );
+        const displayValue = cellText(cellValue);
         return (
           <span className="block truncate" title={displayValue}>
             {displayValue}
@@ -419,8 +438,7 @@ export function ProjectTable({
             ? COLLAPSED_COLUMN_MAX_WIDTH
             : EXPANDED_COLUMN_MAX_WIDTH
           : undefined,
-        cellClassName:
-          'whitespace-nowrap border-r border-surface-border/60 px-2 py-1.5 text-body text-foreground',
+        cellClassName: textCellClass,
         cellMaxWidth: isWideColumn
           ? isCollapsedColumn
             ? COLLAPSED_COLUMN_MAX_WIDTH
@@ -564,6 +582,11 @@ export function ProjectTable({
   return (
     <>
       <div className="flex h-full w-full flex-col min-h-0">
+        <span
+          ref={widthProbe}
+          aria-hidden
+          className={cn(textCellClass, 'pointer-events-none invisible absolute')}
+        />
         {pageError != null && (
           <OperationError
             title="Couldn't load Data Block"

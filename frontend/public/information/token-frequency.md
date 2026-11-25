@@ -4,7 +4,7 @@
 
 Frequency counts tokens in one or two text collections. A token is often a word, but the exact split depends on the selected tokenizer: punctuation, hyphens and contractions can be handled differently. Choose a tokenizer for each selected text column. Automatic language recommendations help with that choice without overriding your explicit selection.
 
-Word clouds provide a quick visual impression. Ranked lists retain exact counts and are better for checking numerical differences. Clouds display 50 tokens by default, with a maximum of 100; the complete vocabulary remains saved in the project.
+Word clouds provide a quick visual impression. Ranked lists retain exact counts and are better for checking numerical differences. Clouds display 40 tokens by default, with a maximum of 100; the complete vocabulary remains saved in the project.
 
 Raw counts depend on corpus size. With two collections, the reference/study comparison supplies relative frequencies and keyword statistics to help distinguish unusually frequent tokens. Juxtorpus combines both frequencies into word sizes and uses colour to show their relative association with each corpus.
 

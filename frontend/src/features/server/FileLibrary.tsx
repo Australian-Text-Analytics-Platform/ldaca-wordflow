@@ -19,6 +19,7 @@ import {
 import { useEditingNavigation } from '@/features/table-editing/useEditingNavigation';
 import type { Library } from './api';
 import { type ServerStatus } from './context';
+import { useLargeUploadConfirmation } from './useLargeUploadConfirmation';
 import { startUpload, UploadCards, useUploads } from './uploads';
 const parent = (name: string) => name.split('/').slice(0, -1).join('/');
 const basename = (name: string) => name.split('/').at(-1) ?? name;
@@ -62,6 +63,7 @@ export function FileLibrary({
   const searchInput = useRef<HTMLInputElement>(null);
   const cache = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
+  const confirmation = useLargeUploadConfirmation();
   const [remove, setRemove] = useState<string[] | null>(null);
   const [folder, setFolder] = useState('');
   const [newFolder, setNewFolder] = useState('');
@@ -147,7 +149,7 @@ export function FileLibrary({
   const heading = library === 'data' ? 'Data files' : 'Projects';
   const isOpen = (name: string) =>
     library === 'projects' && projects.some((project) => projectFilename(project) === name);
-  const upload = (files: File[]) => {
+  const upload = async (files: File[]) => {
     if (!ready || busy) return;
     if (
       library === 'projects' &&
@@ -158,6 +160,7 @@ export function FileLibrary({
       });
       return;
     }
+    if (library === 'data' && !(await confirmation.confirm(files.length))) return;
     for (const file of files) void startUpload(base, library, file, folder);
   };
   const chosen = [...selected];
@@ -267,7 +270,7 @@ export function FileLibrary({
         aria-label={library === 'data' ? 'Upload data files' : 'Upload projects'}
         accept={library === 'projects' ? '.wfpj' : undefined}
         onChange={(event) => {
-          upload(Array.from(event.target.files ?? []));
+          void upload(Array.from(event.target.files ?? []));
           event.target.value = '';
         }}
       />
@@ -391,7 +394,7 @@ export function FileLibrary({
           event.stopPropagation();
           dragDepth.current = 0;
           setDragging(false);
-          upload(Array.from(event.dataTransfer.files));
+          void upload(Array.from(event.dataTransfer.files));
         }}
       >
         <ul className="min-h-0 flex-1 overflow-auto divide-y divide-surface-border">
@@ -505,6 +508,7 @@ export function FileLibrary({
           </div>
         )}
       </div>
+      {confirmation.dialog}
       <Dialog
         open={remove !== null}
         onOpenChange={(open) => {

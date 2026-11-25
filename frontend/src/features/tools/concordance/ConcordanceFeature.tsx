@@ -367,7 +367,6 @@ function ConcordanceTab({
                     <label key={key} className="space-y-1">
                       <span>{key === 'left_context' ? 'Before match' : 'After match'} (words)</span>
                       <AnalysisNumberInput
-                        aria-label={key === 'left_context' ? 'Left context' : 'Right context'}
                         className="w-24"
                         min={0}
                         value={draft.search[key]}
@@ -454,6 +453,10 @@ function ConcordanceTab({
               >
                 Preview
               </AnalysisAction>
+              <HelpIcon
+                targetKey="analysis.concordance.workflow"
+                label="About Preview, Run and Clear results"
+              />
             </div>
           </>
         )}

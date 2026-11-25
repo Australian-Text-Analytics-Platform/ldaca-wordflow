@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { request, ProjectError } from '@/api/client';
+import { useLargeUploadConfirmation } from '@/features/server/useLargeUploadConfirmation';
 import { startUpload } from '@/features/server/uploads';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -80,6 +81,7 @@ export function useBrowserFileUpload(
   start: (paths: string[], options?: Options) => void,
 ) {
   const cache = useQueryClient();
+  const confirmation = useLargeUploadConfirmation();
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const waiting = useRef(new Map<string, Conflict>());
   const [error, setError] = useState<unknown>(null);
@@ -110,6 +112,7 @@ export function useBrowserFileUpload(
     // Capture both the destination and start callback before any asynchronous transfer.
     const destination = base;
     const publish = start;
+    if (!(await confirmation.confirm(entries.length))) return;
     const published = new Map<BrowserFile, string>();
     const failed = new Set<BrowserFile>();
     const names = new Map(entries.map((entry) => [entry, entry.path]));
@@ -281,6 +284,7 @@ export function useBrowserFileUpload(
     upload,
     feedback: (
       <>
+        {confirmation.dialog}
         {conflicts[0] && (
           <ConflictPrompt key={conflicts[0].id} conflict={conflicts[0]} finish={finish} />
         )}

@@ -199,7 +199,7 @@ export async function concordanceScenario(base: string, prefix: string) {
   await dialog.waitForExist({ reverse: true });
   await browser.waitUntil(async () =>
     (await projectApi.graph(base)).nodes.some(
-      (node) => node.table_name === suggestDataBlockName([name], 'cc_doc', []),
+      (node) => node.table_name === suggestDataBlockName([name], 'cc_doc', [], 'cat'),
     ),
   );
   for (const theme of ['light', 'dark']) {

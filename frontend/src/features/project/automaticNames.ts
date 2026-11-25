@@ -48,14 +48,23 @@ function sourcePrefix(sources: readonly string[]): string {
   );
 }
 
+export function dataBlockNameStem(
+  sources: readonly string[],
+  operation: DataBlockOperation,
+  qualifier = '',
+): string {
+  return [sourcePrefix(sources), operation, qualifier].filter(Boolean).join('_');
+}
+
 /** Suggestions only: creation still validates the captured name transactionally. */
 export function suggestDataBlockName(
   sources: readonly string[],
   operation: DataBlockOperation,
   existing: readonly string[],
+  qualifier?: string,
 ): string {
   const names = new Set(existing.map(fold));
-  const stem = `${sourcePrefix(sources)}_${operation}`;
+  const stem = dataBlockNameStem(sources, operation, qualifier);
   let number = 1;
   while (names.has(fold(`${stem}_${String(number)}`))) number++;
   return `${stem}_${String(number)}`;
@@ -63,11 +72,11 @@ export function suggestDataBlockName(
 
 /** Allocate a captured publication's outputs together, including identical truncated prefixes. */
 export function suggestDataBlockNames<
-  T extends { sources: readonly string[]; operation: DataBlockOperation },
+  T extends { sources: readonly string[]; operation: DataBlockOperation; qualifier?: string },
 >(outputs: readonly T[], existing: readonly string[]): (T & { name: string })[] {
   const reserved = [...existing];
   return outputs.map((output) => {
-    const name = suggestDataBlockName(output.sources, output.operation, reserved);
+    const name = suggestDataBlockName(output.sources, output.operation, reserved, output.qualifier);
     reserved.push(name);
     return { ...output, name };
   });

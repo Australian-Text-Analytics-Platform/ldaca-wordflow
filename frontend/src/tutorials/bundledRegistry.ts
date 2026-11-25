@@ -265,6 +265,11 @@ const tutorial = {
     anchor: 'help-concordance-section',
     label: 'Concordance overview',
   },
+  'analysis.concordance.workflow': {
+    file: 'tutorials/concordance.md',
+    anchor: 'help-concordance-run',
+    label: 'Preview and Run Concordance',
+  },
   'analysis.concordance.parameters': {
     file: 'tutorials/concordance.md',
     anchor: 'help-concordance-parameters',
@@ -299,6 +304,11 @@ const tutorial = {
     file: 'tutorials/topic-modeling.md',
     anchor: 'help-topic-modeling-section',
     label: 'Topic modelling overview',
+  },
+  'analysis.topic-modeling.workflow': {
+    file: 'tutorials/topic-modeling.md',
+    anchor: 'help-topic-modeling-run',
+    label: 'Run Topic Modelling',
   },
   'analysis.topic-modeling.parameters': {
     file: 'tutorials/topic-modeling.md',
@@ -360,6 +370,11 @@ const tutorial = {
     anchor: 'plots-grouping',
     label: 'Grouping',
   },
+  'analysis.plots.minimum-rows': {
+    file: 'tutorials/plots.md',
+    anchor: 'plots-minimum-rows',
+    label: 'Minimum rows per group',
+  },
   'analysis.sequential-analysis.tab': {
     file: 'tutorials/sequential-analysis.md',
     anchor: 'help-sequential-section',
@@ -400,10 +415,25 @@ const tutorial = {
     anchor: 'help-annotation-section',
     label: 'Annotation overview',
   },
+  'analysis.annotation.workflow': {
+    file: 'tutorials/annotation.md',
+    anchor: 'help-annotation-preview',
+    label: 'Preview and Run AI Annotation',
+  },
+  'analysis.annotation.manual': {
+    file: 'tutorials/annotation.md',
+    anchor: 'help-annotation-manual',
+    label: 'Manual Annotation workflow',
+  },
   'analysis.annotation.parameters': {
     file: 'tutorials/annotation.md',
     anchor: 'help-annotation-setup',
     label: 'Annotation setup',
+  },
+  'analysis.quotation.workflow': {
+    file: 'tutorials/quotation.md',
+    anchor: 'help-quotation-run',
+    label: 'Preview and Run Quotation',
   },
   'analysis.quotation.parameters': {
     file: 'tutorials/quotation.md',

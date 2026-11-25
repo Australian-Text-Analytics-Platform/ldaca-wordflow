@@ -1,4 +1,7 @@
 import { GeneratedFieldHint } from '../common/components/GeneratedFieldHint';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { dataBlockNameStem } from '@/features/project/automaticNames';
+import { concordanceFields, concordanceSearchSuffix } from './concordanceOutput';
 import { Input } from '@/components/ui/input';
 import { orderedResultColumns, readColumnOrder, resultColumnKey } from '../common/resultColumns';
 import { ResultColumnOrder } from '../common/components/ResultColumnOrder';
@@ -54,7 +57,7 @@ import {
 const matchLabels: Record<string, string> = {
   left_context: 'Left context',
   right_context: 'Right context',
-  matched_text: 'Match',
+  matched_text: concordanceFields.matched_text.label,
   l1: 'L1',
   r1: 'R1',
   l1_frequency: 'L1 frequency',
@@ -276,27 +279,44 @@ export function ConcordanceResults({
     });
     changePage(index, 0);
   };
-  const sortButton = (index: number, field: string, label: string, isMetadata = false) =>
-    combined || (!saved && !isMetadata) ? (
-      <>{label}</>
-    ) : (
-      <button
-        className="flex items-center gap-1 whitespace-nowrap"
-        onClick={() => {
-          chooseSort(index, field, isMetadata);
-        }}
-      >
-        {label}
-        {sorts[index]?.field === field ? (
-          sorts[index].descending ? (
-            <ArrowDown className="size-3" />
+  const sortButton = (index: number, field: string, label: string, isMetadata = false) => {
+    const explain = !isMetadata && field === 'matched_text';
+    const control =
+      combined || (!saved && !isMetadata) ? (
+        <span tabIndex={explain ? 0 : undefined}>{label}</span>
+      ) : (
+        <button
+          className="flex items-center gap-1 whitespace-nowrap"
+          onClick={() => {
+            chooseSort(index, field, isMetadata);
+          }}
+        >
+          {label}
+          {sorts[index]?.field === field ? (
+            sorts[index].descending ? (
+              <ArrowDown className="size-3" />
+            ) : (
+              <ArrowUp className="size-3" />
+            )
           ) : (
-            <ArrowUp className="size-3" />
-          )
-        ) : (
-          <ArrowUpDown className="size-3" />
-        )}
-      </button>
+            <ArrowUpDown className="size-3" />
+          )}
+        </button>
+      );
+    return explain ? (
+      <Tooltip>
+        <TooltipTrigger asChild>{control}</TooltipTrigger>
+        <TooltipContent>{concordanceFields.matched_text.description}</TooltipContent>
+      </Tooltip>
+    ) : (
+      control
+    );
+  };
+  const downloadStem = (source: number) =>
+    dataBlockNameStem(
+      [request?.inputs[source]?.source.name ?? ''],
+      'cc',
+      concordanceSearchSuffix(request?.search.query ?? ''),
     );
   const pagination = (index: number) => (
     <>
@@ -755,7 +775,9 @@ export function ConcordanceResults({
                                       column.column,
                                       matchLabels[column.column] ?? column.column,
                                     )}
-                            {!column.metadata && <GeneratedFieldHint field={column.column} />}
+                            {!column.metadata && column.column !== 'matched_text' && (
+                              <GeneratedFieldHint field={column.column} />
+                            )}
                           </TableHead>
                         ))}
                       </TableRow>
@@ -860,6 +882,8 @@ export function ConcordanceResults({
                             <ResultDownloadMenu
                               base={base}
                               id={result.id}
+                              filenameStem={downloadStem(source)}
+                              generatedFields={concordanceFields}
                               selection={{
                                 kind: 'concordance',
                                 query: {
@@ -898,6 +922,8 @@ export function ConcordanceResults({
                         key={source}
                         base={base}
                         captured={data[source]?.table}
+                        filenameStem={downloadStem(source)}
+                        generatedFields={concordanceFields}
                         columns={displayColumns.filter(
                           (column) =>
                             !column.metadata || sourceColumns[source]?.includes(column.column),

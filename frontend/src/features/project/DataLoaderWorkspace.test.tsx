@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vite-plus/test';
 import { ServerContext } from '@/features/server/context';
-import { useUploads } from '@/features/server/uploads';
+import * as uploads from '@/features/server/uploads';
 import { DataLoaderWorkspace } from './DataLoaderWorkspace';
 import { ProjectError } from '@/api/client';
 
@@ -28,7 +28,7 @@ let files: { name: string; size: number; modified: null }[];
 beforeEach(() => {
   vi.clearAllMocks();
   sessionStorage.clear();
-  useUploads.setState({ cards: [], revision: 0, visibleLibraries: {} });
+  uploads.useUploads.setState({ cards: [], revision: 0, visibleLibraries: {} });
   files = [];
   api.request.mockResolvedValue({ json: async () => files });
   api.upload.mockImplementation(
@@ -267,4 +267,50 @@ it('publishes no incomplete combined text and retries the complete text group on
     ]),
   );
   expect(api.import.mock.calls[1]?.[3]).not.toContainEqual({ path: 'table.csv', sheet: null });
+});
+
+it('warns before preparing large browser selections and imports only after confirmation', async () => {
+  const user = userEvent.setup();
+  const transfer = vi
+    .spyOn(uploads, 'startUpload')
+    .mockImplementation(async (_base, _library, file, _folder, _id, options) => ({
+      name: options?.name ?? file.name,
+      size: file.size,
+      modified: null,
+      is_directory: false,
+    }));
+  try {
+    mount();
+    api.inspect.mockResolvedValueOnce({
+      files: [{ path: 'corpus/file-0.csv', format: 'csv', sheets: [] }],
+      collection: true,
+      skipped: [],
+    });
+    const large = Array.from({ length: 1001 }, (_, index) => {
+      const file = new File(['text\nhello'], `file-${index}.csv`);
+      Object.defineProperty(file, 'webkitRelativePath', { value: `corpus/${file.name}` });
+      return file;
+    });
+    fireEvent.change(screen.getByLabelText('Choose data files'), { target: { files: large } });
+    const warning = await screen.findByRole('dialog', { name: /This upload has.*files/ });
+    expect(warning).toHaveTextContent('one ZIP');
+    expect(api.request).not.toHaveBeenCalled();
+    expect(transfer).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(warning).not.toBeInTheDocument();
+    expect(api.import).not.toHaveBeenCalled();
+
+    fireEvent.drop(screen.getByRole('region', { name: 'Data Loader' }), {
+      dataTransfer: { files: large, types: ['Files'] },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Upload anyway' }));
+    await user.click(await screen.findByRole('button', { name: 'Import selected' }));
+    await waitFor(() => expect(api.import).toHaveBeenCalledOnce());
+    expect(transfer).toHaveBeenCalledTimes(1001);
+    expect(
+      api.request.mock.calls.filter((call) => call[1] === '/api/server/files/folder'),
+    ).toHaveLength(1);
+  } finally {
+    transfer.mockRestore();
+  }
 });

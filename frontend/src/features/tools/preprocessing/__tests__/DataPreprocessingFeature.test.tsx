@@ -423,7 +423,7 @@ describe('Join shared-column defaults', () => {
     await waitFor(() => expect(restored.getByRole('combobox', { name: 'Right column:' })).toHaveTextContent('party'));
     expect(restored.getByRole('combobox', { name: 'Left column:' })).toHaveTextContent('tweet_id');
     const leftControls = within(restored.getByRole('group', { name: 'Left input controls' }));
-    await userEvent.click(leftControls.getByRole('button', { name: 'Clear all' }));
+    await userEvent.click(leftControls.getByRole('button', { name: 'Remove all inputs' }));
     await userEvent.click(leftControls.getByRole('button', { name: 'Add data block' }));
     await userEvent.click(screen.getByRole('button', { name: 'Tweets', exact: true }));
     await waitFor(() => expect(restored.getByRole('combobox', { name: 'Left column:' })).toHaveTextContent('username'));

@@ -469,13 +469,13 @@ export function QuotationResults({
                           key={`${String(metadata)}-${field}`}
                           className={
                             metadata && field === input.column
-                              ? 'min-w-56 max-w-3xl p-2'
+                              ? 'w-full min-w-56 p-2'
                               : 'whitespace-pre-wrap p-2'
                           }
                         >
                           {metadata && field === input.column ? (
                             <button
-                              className="w-full whitespace-pre-wrap text-left"
+                              className="block w-0 min-w-full whitespace-pre-wrap text-left"
                               aria-label={`Inspect document ${row.documentId}`}
                               onClick={() => {
                                 if (!window.getSelection()?.toString()) setDetail(index);
@@ -745,8 +745,12 @@ function QuotationPublishDialog({
             Add {projection === 'matches' ? 'quotations' : 'documents'} to Project
           </DialogTitle>
           <DialogDescription>
-            Creates an independent Table from every saved matching row. Existing objects are never
-            overwritten.
+            {projection === 'matches'
+              ? 'Each saved quotation becomes one row.'
+              : result.version === 2
+                ? 'Each processed document becomes one row, with its quotations together in one column. Documents without a quotation have an empty extraction.'
+                : 'Each document with a saved quotation becomes one row, with its quotations together in one column.'}{' '}
+            Choose the columns to keep.
           </DialogDescription>
         </DialogHeader>
         <p className="break-all">{input.source.name}</p>
@@ -759,10 +763,12 @@ function QuotationPublishDialog({
             }}
           />
         </label>
-        <p>
-          Required: {input.column}
-          {projection === 'documents' ? ' and QUOTE_extraction' : ''}
-        </p>
+        <p>Required: {input.column}</p>
+        {projection === 'documents' && (
+          <p className="text-description">
+            QUOTE_extraction contains only the extracted quotations, in document order.
+          </p>
+        )}
         <div className="flex gap-2">
           <Button
             variant="ghost"

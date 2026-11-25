@@ -33,16 +33,20 @@ Stopwords hide tokens from the displayed results and filtered downloads. They do
 Above the **Word clouds** and **Ranked lists** switch in the **Results** panel,
 use **Add data block** in **Stopword Data Block**,
 then choose its **Stopword column** in the selected card,
-or choose **Create empty** to create a visible Table with a `word` column. Import
+or choose **Create empty** to create a visible Table with a `word` column.
+To change a selected list, open its name in the stopword row. Import
 an existing list through Data Loader first. The same list filters both corpora
 and can be reused by other analysis tabs.
 
 - Turn the switch on to choose or create a list. Turn it off to hide the section’s
-  contents and keep the selection without filtering. The card's **×** or **Clear all** removes the
+  contents and keep the selection without filtering. The card's **×** or **Remove all inputs** removes the
   selection, leaving the Data Block intact. Remove the selection before choosing
   a different list.
-- The word list appears beside the selector (below it in narrow panes), in the Table's row order, keeping the
-  first occurrence of each word. Click the input area, type a word and press
+- Choose **Edit list** to show the word editor or **Hide list** to collapse it.
+  Turning on filtering without words opens the editor for setup. With the editor
+  closed, the summary shows up to eight filtered words and the number remaining.
+  The editor keeps the Table's row order, showing the first occurrence of each
+  word. Click the input area, type a word and press
   **Enter** to add it immediately. Paste comma- or newline-separated words to add
   a batch; use a bubble's **×** to remove it immediately.
   **Add language preset…** includes separately labelled **LDaCA provided** lists and licensed library lists; bundled References records their sources and licences. It expands inline with sampled recommendations first. **Add to list**
@@ -84,6 +88,8 @@ Old embedded stopword arrays are ignored; no list is created automatically.
 
 <h2 id="help-token-frequency-run">Step 4 — Run the analysis</h2>
 
+See [Clear results](#help-token-frequency-clear-results) for how to remove the saved output.
+
 Click **Run** after selecting the inputs, columns and models. Finish any active table-editing session first. Progress and cancellation are available in **Tasks**.
 
 Only one run may be active in a tab. You can continue editing its parameters while the captured request runs, or work in another tab. Navigating away does not cancel accepted work. After completion, matching settings disable Run; change execution parameters or Clear results before running again.
@@ -96,7 +102,11 @@ Results are saved privately in the project, separate from graph Data Blocks. Rea
 
 <h3 id="help-token-frequency-token-limit">Cloud display limit</h3>
 
-**Words per cloud** controls how many tokens are drawn, with a default of 50 and a range of 10–100. It does not truncate the saved vocabulary. Large vocabularies are queried in bounded projections rather than downloaded just to draw a small cloud.
+**Filter tokens**, the view buttons, and the active display limit share a
+control group that wraps as the results pane narrows. Press Enter or leave a
+limit field to apply it. Cloud and list limits are independent.
+
+**Words per cloud** controls how many tokens are drawn, with a default of 40 and a range of 10–100. It does not truncate the saved vocabulary. Large vocabularies are queried in bounded projections rather than downloaded just to draw a small cloud.
 
 <h3 id="help-token-frequency-list-limit">Ranked lists</h3>
 
@@ -108,8 +118,8 @@ The token filter, display mode, limits and statistics sorting/page size stay loc
 to this window. They survive tab/tool navigation and reset when the window reloads.
 Corpus colours and the selected stopword source remain saved with the tab.
 
-**Filter tokens** and **Stopwords** sit above the display switch and apply to both
-views. Each view keeps its own limit control below the switch.
+**Filter tokens** and **Stopwords** apply to both views. The display control
+group shows the limit for the current view.
 
 The shared token filter applies to the complete vocabulary before cloud or list limits. It affects the individual results, Juxtorpus and Keyness statistics. Wildcards let you match token patterns:
 
@@ -152,7 +162,7 @@ The **Keyness statistics** table compares the reference and study corpora. Sort 
 | O1 / O2 | Observed token count in reference / study corpus |
 | %1 / %2 | Share of the corpus's total tokens |
 | LL | Log-likelihood statistic |
-| Overuse | Corpus with the higher relative frequency, or Equal |
+| Overuse | Corpus with the higher relative frequency, or Equal. Sorts by the Signed LL shown. |
 | Signed LL | Positive for higher relative frequency in Study, negative for Reference, zero for equal proportions |
 | %DIFF | 100 × (Study relative frequency − Reference relative frequency) / Reference relative frequency |
 | Bayes | Bayes factor (BIC) |
@@ -198,7 +208,7 @@ The **×** on a named tab closes and deletes that analysis, including its privat
 | Saved output | One latest successful result per named tab |
 | Parameter drafts | Local until a successful submitted run; reload discards unrun changes |
 | Presentation | Stopwords, filtering and display preferences do not rerun the analysis |
-| Cloud limit | 50 by default; 10–100 |
+| Cloud limit | 40 by default; 10–100 |
 | Table exports | All matching rows, independent of the current page |
 | Project file | Results and artifacts travel with the `.wfpj` file |
 

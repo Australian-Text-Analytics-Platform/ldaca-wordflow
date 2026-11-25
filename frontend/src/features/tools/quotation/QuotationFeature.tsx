@@ -305,6 +305,10 @@ function QuotationTab({
               >
                 Preview
               </AnalysisAction>
+              <HelpIcon
+                targetKey="analysis.quotation.workflow"
+                label="About Preview, Run and Clear results"
+              />
             </div>
           </>
         )}

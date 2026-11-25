@@ -11,7 +11,7 @@ shortcut still downloads a single Data Block.
 <h2 id="help-export-parameters">Choose the output</h2>
 
 Add Data Blocks through the searchable picker, **Add all**, **Use graph selection**,
-or a Data Block's **+** button. Remove individual cards or use **Clear all**.
+or a Data Block's **+** button. Remove individual cards or use **Remove all inputs**.
 The picker normally shows visible Data Blocks. Open **Advanced** and enable **Include hidden and other
 schema objects** when needed. Add all respects the picker's search and scope.
 

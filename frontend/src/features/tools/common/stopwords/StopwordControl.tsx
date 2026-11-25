@@ -8,6 +8,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import HelpIcon from '@/components/help/HelpIcon';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -35,6 +37,7 @@ export function StopwordControl({
   enabled,
   disabled,
   active = true,
+  appliedWords,
   controller,
   onSelect,
   onEnabledChange,
@@ -45,12 +48,19 @@ export function StopwordControl({
   enabled: boolean;
   disabled: boolean;
   active?: boolean;
+  /** Enables the compact layout and supplies the words used by the displayed result. */
+  appliedWords?: string[];
   controller: ReturnType<typeof useStopwords>;
   onSelect: (selected: StopwordSource | null) => Promise<void>;
   onEnabledChange: (enabled: boolean) => void;
 }) {
   const id = useId();
-  const select = useMutation({ mutationFn: onSelect, meta: { reportError: false } });
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const select = useMutation({
+    mutationFn: onSelect,
+    meta: { reportError: false },
+    onSuccess: () => setPickerOpen(false),
+  });
   const savedKey = JSON.stringify(selected);
   const [draft, setDraft] = useState<{ savedKey: string; value: StopwordSource | null } | null>(
     null,
@@ -105,12 +115,170 @@ export function StopwordControl({
       node.id === choice?.source.name ? mapArrowColumnsToInfo(schema.data ?? []) : [],
     constraints: { maxNodes: 1 },
   });
+  const compact = appliedWords !== undefined;
+  const [editorOpen, setEditorOpen] = useState<boolean>();
+  const wordsKnown = !controller.words.isPlaceholderData && controller.words.data !== undefined;
+  const empty = !selected?.column || (wordsKnown && controller.words.data?.length === 0);
+  if (compact && enabled && editorOpen === undefined && (empty || wordsKnown)) {
+    // An editor opened for an empty list stays open after the first word is saved.
+    setEditorOpen(empty);
+  }
+  const showEditor = editorOpen ?? empty;
+  const showSetup = !pickerOpen && (!choice?.column || unavailable);
+  const feedback = (
+    <>
+      {active &&
+        !schema.isFetching &&
+        !controller.words.isFetching &&
+        readError &&
+        readError.name !== 'AbortError' && (
+          <OperationError
+            title="Could not load stopwords"
+            error={readError}
+            onRetry={() => {
+              void schema.refetch();
+              if (selected?.column) void controller.words.refetch();
+            }}
+          />
+        )}
+      {active &&
+        (select.error ??
+          controller.create.error ??
+          controller.edit.error ??
+          controller.add.error) && (
+          <OperationError
+            title="Could not update stopwords"
+            error={
+              select.error ??
+              controller.create.error ??
+              controller.edit.error ??
+              controller.add.error
+            }
+            onRetry={() => {
+              if (select.error) select.mutate(select.variables ?? null);
+              else if (controller.create.error) controller.create.mutate();
+              else if (controller.edit.error) controller.edit.mutate();
+              else if (controller.add.variables) controller.add.mutate(controller.add.variables);
+            }}
+          />
+        )}
+    </>
+  );
+  const sourceControls = (
+    <div className="min-w-0 flex-[1_1_16rem] space-y-2">
+      {selected && !choosing && choice && (
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={disabled}
+          onClick={() => {
+            setDraft({ savedKey, value: null });
+          }}
+        >
+          Replace stopword list
+        </Button>
+      )}
+      {!choice && selected && draft?.savedKey === savedKey && (
+        <p role="status" className="text-description">
+          Choose the replacement Data Block and stopword column. The previous applied words are
+          unchanged.
+        </p>
+      )}
+      <NodeInputsPanel
+        {...picker}
+
+        title="Stopword Data Block"
+        maxNodes={1}
+        columnLabel="Stopword column"
+        disabled={disabled}
+        resolvedNodes={picker.resolvedNodes.map((resolved) => ({
+          ...resolved,
+          // Saved choices remain explicit, including a missing or unchosen column.
+          column: choice?.column ?? '',
+        }))}
+        unavailableNodes={
+          choice && unavailable
+            ? [
+                {
+                  id: choice.source.name,
+                  name: choice.source.name,
+                  column: choice.column,
+                },
+              ]
+            : []
+        }
+        onAddNodes={picker.addNodes}
+        onRemoveNode={picker.removeNode}
+        onClear={picker.clear}
+        onColumnChange={picker.setColumn}
+      />
+      {choice && (unavailable || choosing) && (
+        <p className="break-words text-body-secondary text-description" role="status">
+          {unavailable
+            ? 'This Data Block is unavailable. Choose another list or disconnect it.'
+            : 'Choose the stopword column. The previous applied words are unchanged.'}
+        </p>
+      )}
+      {!compact && feedback}
+      <div className="flex flex-wrap gap-1.5">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={disabled || busy}
+          onClick={() => {
+            if (compact) setEditorOpen(true);
+            controller.create.mutate();
+          }}
+        >
+          {controller.create.isPending ? 'Creating…' : 'Create empty'}
+        </Button>
+      </div>
+      {controller.edit.isPending && (
+        <p role="status" className="text-body-secondary text-description">
+          Preparing editor…
+        </p>
+      )}
+    </div>
+  );
+  const editor = (
+    <div id={`${id}-editor`} hidden={compact && !showEditor} className="min-w-0 flex-[2_1_20rem]">
+      {selected?.column ? (
+        <StopwordEditor
+          key={JSON.stringify(selected)}
+          base={base}
+          target={selected}
+          inputs={controller.inputs}
+          disabled={disabled}
+          readOnly={appliedNode?.kind !== 'table'}
+          onCreateCopy={
+            appliedNode?.kind === 'view'
+              ? () => {
+                  controller.edit.mutate();
+                }
+              : undefined
+          }
+          copying={busy}
+          active={active}
+        />
+      ) : (
+        <p className="text-body-secondary text-description">
+          Choose a Data Block and column, or create an empty list to add words.
+        </p>
+      )}
+    </div>
+  );
   return (
     <section
       aria-label="Stopwords"
       className="min-w-0 space-y-2 border-y border-surface-border py-3"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div
+        className={
+          compact
+            ? 'flex flex-wrap items-center gap-x-2 gap-y-1'
+            : 'flex items-center justify-between gap-2'
+        }
+      >
         <Label htmlFor={`${id}-enabled`} className="text-body font-semibold">
           Stopwords
         </Label>
@@ -119,144 +287,67 @@ export function StopwordControl({
           aria-label="Filter stopwords from results"
           checked={enabled}
           disabled={disabled}
-          onCheckedChange={onEnabledChange}
+          onCheckedChange={(checked) => {
+            if (compact && checked) setEditorOpen(undefined);
+            onEnabledChange(checked);
+          }}
         />
+        {compact && enabled && (
+          <>
+            {!showSetup && (
+              <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="min-w-0 max-w-full"
+                    data-stopword-list-picker
+                  >
+                    <span className="truncate">
+                      {choice?.column
+                        ? `${node?.label ?? choice.source.name} · ${choice.column}`
+                        : 'Choose stopword list'}
+                    </span>
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                  align="start"
+                  data-stopword-list-options
+                  className="max-h-[min(65vh,28rem)] w-96 max-w-[90vw] overflow-y-auto"
+                >
+                  {sourceControls}
+                </PopoverContent>
+              </Popover>
+            )}
+            <span className="text-description text-label-secondary">
+              {appliedWords.length.toLocaleString()} {appliedWords.length === 1 ? 'word' : 'words'}
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={showEditor}
+              aria-controls={`${id}-editor`}
+              onClick={() => setEditorOpen(!showEditor)}
+            >
+              {showEditor ? 'Hide list' : 'Edit list'}
+            </Button>
+          </>
+        )}
+        {compact && (
+          <HelpIcon targetKey="analysis.token-frequency.stop-words" label="About stopwords" />
+        )}
       </div>
+      {compact && enabled && !showEditor && appliedWords.length > 0 && (
+        <p className="break-words text-description text-label-secondary">
+          Hidden words: {appliedWords.slice(0, 8).join(', ')}
+          {appliedWords.length > 8 && ` and ${String(appliedWords.length - 8)} more`}
+        </p>
+      )}
+      {compact && enabled && feedback}
       {enabled && (
         <div className="flex min-w-0 flex-wrap items-start gap-4">
-          <div className="min-w-0 flex-[1_1_16rem] space-y-2">
-            {selected && !choosing && choice && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={disabled}
-                onClick={() => {
-                  setDraft({ savedKey, value: null });
-                }}
-              >
-                Replace stopword list
-              </Button>
-            )}
-            {!choice && selected && draft?.savedKey === savedKey && (
-              <p role="status" className="text-description">
-                Choose the replacement Data Block and stopword column. The previous applied words
-                are unchanged.
-              </p>
-            )}
-            <NodeInputsPanel
-              {...picker}
-
-              title="Stopword Data Block"
-              maxNodes={1}
-              columnLabel="Stopword column"
-              disabled={disabled}
-              resolvedNodes={picker.resolvedNodes.map((resolved) => ({
-                ...resolved,
-                // Saved choices remain explicit, including a missing or unchosen column.
-                column: choice?.column ?? '',
-              }))}
-              unavailableNodes={
-                choice && unavailable
-                  ? [
-                      {
-                        id: choice.source.name,
-                        name: choice.source.name,
-                        column: choice.column,
-                      },
-                    ]
-                  : []
-              }
-              onAddNodes={picker.addNodes}
-              onRemoveNode={picker.removeNode}
-              onClear={picker.clear}
-              onColumnChange={picker.setColumn}
-            />
-            {choice && (unavailable || choosing) && (
-              <p className="break-words text-body-secondary text-description" role="status">
-                {unavailable
-                  ? 'This Data Block is unavailable. Choose another list or disconnect it.'
-                  : 'Choose the stopword column. The previous applied words are unchanged.'}
-              </p>
-            )}
-            {active &&
-              !schema.isFetching &&
-              !controller.words.isFetching &&
-              readError &&
-              readError.name !== 'AbortError' && (
-                <OperationError
-                  title="Could not load stopwords"
-                  error={readError}
-                  onRetry={() => {
-                    void schema.refetch();
-                    if (selected?.column) void controller.words.refetch();
-                  }}
-                />
-              )}
-            {active &&
-              (select.error ??
-                controller.create.error ??
-                controller.edit.error ??
-                controller.add.error) && (
-                <OperationError
-                  title="Could not update stopwords"
-                  error={
-                    select.error ??
-                    controller.create.error ??
-                    controller.edit.error ??
-                    controller.add.error
-                  }
-                  onRetry={() => {
-                    if (select.error) select.mutate(select.variables ?? null);
-                    else if (controller.create.error) controller.create.mutate();
-                    else if (controller.edit.error) controller.edit.mutate();
-                    else if (controller.add.variables)
-                      controller.add.mutate(controller.add.variables);
-                  }}
-                />
-              )}
-            <div className="flex flex-wrap gap-1.5">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={disabled || busy}
-                onClick={() => {
-                  controller.create.mutate();
-                }}
-              >
-                {controller.create.isPending ? 'Creating…' : 'Create empty'}
-              </Button>
-            </div>
-            {controller.edit.isPending && (
-              <p role="status" className="text-body-secondary text-description">
-                Preparing editor…
-              </p>
-            )}
-          </div>
-          <div className="min-w-0 flex-[2_1_20rem]">
-            {selected?.column ? (
-              <StopwordEditor
-                key={JSON.stringify(selected)}
-                base={base}
-                target={selected}
-                inputs={controller.inputs}
-                disabled={disabled}
-                readOnly={appliedNode?.kind !== 'table'}
-                onCreateCopy={
-                  appliedNode?.kind === 'view'
-                    ? () => {
-                        controller.edit.mutate();
-                      }
-                    : undefined
-                }
-                copying={busy}
-                active={active}
-              />
-            ) : (
-              <p className="text-body-secondary text-description">
-                Choose a Data Block and column, or create an empty list to add words.
-              </p>
-            )}
-          </div>
+          {(!compact || showSetup) && sourceControls}
+          {editor}
         </div>
       )}
     </section>

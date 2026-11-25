@@ -465,6 +465,10 @@ function TopicTab({
           >
             Preview
           </AnalysisAction>
+          <HelpIcon
+            targetKey="analysis.topic-modeling.workflow"
+            label="About Preview, Run and Clear results"
+          />
         </div>
       </section>
       <RunError

@@ -86,6 +86,9 @@ stability.
 
 <h2 id="help-topic-modeling-run">Step 4 — Run the analysis</h2>
 
+See [Preview and sampling](#help-topic-modeling-sampling) and
+[Clear results](#help-topic-modeling-clear-results) for related actions.
+
 Choose **Run**. The native pipeline constructs Topic Segments, embeds
 them with the configured sentence-transformer model, reduces the embeddings
 with PaCMAP, clusters them with HDBSCAN, calculates c-TF-IDF representative

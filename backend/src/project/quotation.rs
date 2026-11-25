@@ -835,6 +835,43 @@ mod tests {
                 .unwrap(),
             ""
         );
+        let snippet: String = p
+            .database
+            .conn
+            .query_row(
+                "SELECT QUOTE_extraction FROM data.live_quotes WHERE text=?",
+                [TEXT],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(
+            snippet.contains("The project will finish tomorrow morning"),
+            "{snippet:?}"
+        );
+        assert!(!snippet.contains("Alice said"));
+        use crate::project::result_downloads::{ResultColumn, ResultDownload, ResultSelection};
+        let file = p
+            .database
+            .download_result(
+                analysis.id,
+                ResultDownload {
+                    selection: ResultSelection::Quotation {
+                        query: query(Projection::Matches),
+                    },
+                    format: ExportFormat::Json,
+                    columns: vec![ResultColumn {
+                        column: "quote".into(),
+                        metadata: false,
+                    }],
+                },
+            )
+            .unwrap();
+        let downloaded = std::fs::read_to_string(file.path()).unwrap();
+        assert!(
+            downloaded.contains("The project will finish tomorrow morning"),
+            "{downloaded:?}"
+        );
+        assert!(!downloaded.contains("Alice said"));
         p.database.clear_analysis_tab(tab).unwrap();
         p.database.conn.execute("INSERT INTO data.docs(text,tags,document_id) VALUES (?,[3],'later'),('unchecked',[4],'new')",[TEXT]).unwrap();
         assert_eq!(

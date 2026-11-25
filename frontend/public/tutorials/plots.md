@@ -12,6 +12,8 @@ Trends keeps axis, interval, measure and grouping visible. **Advanced** holds Ev
 
 <h2 id="plots-parameters">Choose data and Run</h2>
 
+See [Clear results](#plots-clear-results) for removing the current result.
+
 Use **Add data block** to select one Table or View. Prepare joins, reshaping and
 text-to-date conversions in Data Editor. Select the mode's columns, then **Run**.
 There is no Preview. Run saves the submitted settings and replaces previous
@@ -59,13 +61,18 @@ NULL categories, empty strings and literal labels remain distinct.
 <h3 id="plots-grouping">Grouping</h3>
 
 **Uncased** merges string categories. Means and medians are recalculated from the
-saved rows. Trends' **Minimum rows per group** defaults to zero and applies to
-complete groups after merging. Legend buttons hide groups. Compare offers category
+saved rows. Legend buttons hide groups. Compare offers category
 or descending-total order and Horizontal/Vertical orientation. Long category names
 initially use horizontal bars. Category labels wrap instead of being skipped;
 large charts use local scrolling and category zoom to keep labels readable.
 Charts with more than 1,000 eligible groups show a display-capacity error while
 retaining their complete saved rows.
+
+<h4 id="plots-minimum-rows">Minimum rows per group</h4>
+
+Trends counts each group’s rows across all plotted periods after uncased merging.
+Groups below the minimum are hidden from the chart. Enter zero to show every
+group or raise the minimum to focus on groups with more observations.
 
 Heatmap identifies the measure and both category columns. Blank cells have no
 usable measurement or no observations; zero remains a measured value. Selected
@@ -126,7 +133,10 @@ for Frequency and Concordance visualizations. Downloads
 capture zoom, selections, source, the actual mode and its column names, measure,
 interval/timezone and legend. Selected/total legend counts appear only when a
 selection exists. They are
-unavailable while a projection is unresolved. Clear results removes analysis output
+unavailable while a projection is unresolved.
+
+<a id="plots-clear-results"></a>
+**Clear results** removes analysis output
 but never removes a Data Block previously added to the project.
 
 ## Large charts

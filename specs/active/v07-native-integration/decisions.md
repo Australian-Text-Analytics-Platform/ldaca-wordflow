@@ -342,3 +342,40 @@ Native baseline `4ad0c6d925`, previous review `3cd4deda4`, v0.7.12 `db48dc200`, 
 | V07-377 | Defer full-window Results and Data Editor. |
 | V07-378 | Defer automatic passage sizing. |
 | V07-379 | Defer outlier reassignment. |
+
+## V07-380–386 decisions
+
+| Entry | 0.8 decision and verification |
+| --- | --- |
+| V07-380 | **Implemented.** Data Editor uses the rendered font and cell insets to detect wide values on the loaded page. Chromium and Safari showed expand controls for a 107-character URL, CJK text and a structured value, and none for short text. The URL column measured 320 px collapsed, 960 px expanded and 320 px after collapse. Changing the page updated the controls. |
+| V07-381 | **Implemented.** Trends Help explains that Minimum rows per group counts across all periods and that zero shows every group. Chromium and Safari verified label focus, the zero default and navigation to the registered Help anchor. |
+| V07-382 | **Implemented.** Overuse sorts by the Signed LL displayed for the saved result. The sort key and default ordering are retained. Native tests verify both directions and matching CSV order for both saved orientations. |
+| V07-383 | **Already satisfied.** Both Frequency card tokeniser About links were visible and focusable in the Chromium and Safari fixtures at card widths of 190 and 220 px, respectively, with long model labels. |
+| V07-384 | **Already satisfied.** The Frequency pre-run hint omits stopwords. Bundled Help explains the stopword controls in Results. |
+| V07-385 | **Implemented.** The highlighted Quotation document takes the available table width, with a 14rem minimum and an existing three-line clamp. Chromium and Safari verified Preview and saved results at 280 and 900 px, with and without an extra metadata column. Horizontal scrolling remained available when metadata exceeded the narrow pane. |
+| V07-386 | **Retain native behavior.** Help and the publication dialog describe `QUOTE_extraction` as the extracted quotations in document order. The live UDPipe test verifies a published extraction and a matches download with only the generated Quote field. Both contain the extracted quotation and omit the surrounding introduction. |
+
+## Remaining 0.7.20 decisions
+
+| Entry | 0.8 decision and verification |
+| --- | --- |
+| V07-387 | **Implemented.** Browser Data Loader and the Data files library warn before uploading more than 1,000 files and suggest one ZIP. Chromium and Safari fixtures covered picker selection, drop, dismissal, cancellation, confirmation, 1,000 files, and one ZIP. Component tests verified no transfers before confirmation and the existing import flow after confirmation. Desktop continues to import from local paths. |
+| V07-388 | **Deferred.** Native Data Loader offers an inline file and sheet checklist. Revisit maximise if a pre-import table preview is added. |
+| V07-389 | **Implemented.** Concordance explains Text found and Match in context in Results, Add to Project, Download, and bundled Help. Browser checks covered Preview, saved results, and both publication modes. Download tests verified that the generated field keys stay stable. |
+| V07-390 | **Implemented.** Concordance includes a short, safe executed-search suffix in suggested Data Block and table download names. Native operation tokens and Data Block collision numbering are retained. Chromium and Safari verified Preview and saved download names and both publication names. Component tests cover Unicode truncation, empty suffixes, and collisions. |
+
+## 0.7.21 decisions through V07-398
+
+| Entry | 0.8 decision and verification |
+| --- | --- |
+| V07-391 | **Deferred.** Keep per-account AI connections. Revisit shared UniKey accounting and request labels when a deployment requires them, together with V07-408. |
+| V07-392 | **Already satisfied.** Keep the active theme, displayed zoom and slider-free figure. Chromium and Safari fixture checks decoded real Trends and Concordance Dispersion export output as SVG, PNG and JPEG in both themes. The exported SVGs retained the plot, grid and foreground colours. |
+| V07-393 | **Implemented.** The shared input panel action says Remove all inputs. Its behavior and the Clear results and Clear token filter labels are retained. Existing selection tests cover the renamed control. |
+| V07-394 | **Implemented.** Concordance and Quotation Add to Project descriptions identify the row unit. Live document outputs explain that included documents with no occurrences have an empty extraction. Historical results retain their original publication behavior. |
+| V07-395 | **Implemented.** Before match (words) and After match (words) provide both the visible and accessible names. Component coverage verifies the names in Advanced. |
+| V07-396 | **Implemented.** Frequency combines the filter, view and active limit, and offers a collapsible stopword editor with an applied-word summary. Chromium and Safari fixtures verified wrapping without horizontal overflow and opening and hiding the editor. The full Chromium stopword journey verified editing, shared updates and source replacement, including keeping the editor open after saving the first word. Topic Modelling layout is retained. |
+| V07-397 | **Implemented.** Each approved action row has one workflow Help link named for its actions. The bundled and generated Help indexes validate. Manual Annotation coverage opens the linked section before and after Start. |
+| V07-398 | **Implemented.** Fresh Frequency displays default to 40 words per cloud. Explicit cloud limits, independent list limits and saved vocabulary are retained. |
+
+The full browser Plots and Concordance scenarios passed. The Trends hover
+scenario failed its hover assertion before reaching chart export.

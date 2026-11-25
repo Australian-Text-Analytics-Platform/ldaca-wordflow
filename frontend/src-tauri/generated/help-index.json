@@ -409,6 +409,14 @@
   },
   {
     "kind": "tutorial",
+    "key": "analysis.concordance.workflow",
+    "file": "tutorials/concordance.md",
+    "anchor": "help-concordance-run",
+    "label": "Preview and Run Concordance",
+    "title": "Concordance tutorial — Preview and Run Concordance"
+  },
+  {
+    "kind": "tutorial",
     "key": "analysis.concordance.parameters",
     "file": "tutorials/concordance.md",
     "anchor": "help-concordance-parameters",
@@ -462,6 +470,14 @@
     "anchor": "help-topic-modeling-section",
     "label": "Topic modelling overview",
     "title": "Topic modelling tutorial — Topic modelling overview"
+  },
+  {
+    "kind": "tutorial",
+    "key": "analysis.topic-modeling.workflow",
+    "file": "tutorials/topic-modeling.md",
+    "anchor": "help-topic-modeling-run",
+    "label": "Run Topic Modelling",
+    "title": "Topic modelling tutorial — Run Topic Modelling"
   },
   {
     "kind": "tutorial",
@@ -561,6 +577,14 @@
   },
   {
     "kind": "tutorial",
+    "key": "analysis.plots.minimum-rows",
+    "file": "tutorials/plots.md",
+    "anchor": "plots-minimum-rows",
+    "label": "Minimum rows per group",
+    "title": "Plots — Minimum rows per group"
+  },
+  {
+    "kind": "tutorial",
     "key": "analysis.sequential-analysis.tab",
     "file": "tutorials/sequential-analysis.md",
     "anchor": "help-sequential-section",
@@ -625,11 +649,35 @@
   },
   {
     "kind": "tutorial",
+    "key": "analysis.annotation.workflow",
+    "file": "tutorials/annotation.md",
+    "anchor": "help-annotation-preview",
+    "label": "Preview and Run AI Annotation",
+    "title": "Annotation tutorial — Preview and Run AI Annotation"
+  },
+  {
+    "kind": "tutorial",
+    "key": "analysis.annotation.manual",
+    "file": "tutorials/annotation.md",
+    "anchor": "help-annotation-manual",
+    "label": "Manual Annotation workflow",
+    "title": "Annotation tutorial — Manual Annotation workflow"
+  },
+  {
+    "kind": "tutorial",
     "key": "analysis.annotation.parameters",
     "file": "tutorials/annotation.md",
     "anchor": "help-annotation-setup",
     "label": "Annotation setup",
     "title": "Annotation tutorial — Annotation setup"
+  },
+  {
+    "kind": "tutorial",
+    "key": "analysis.quotation.workflow",
+    "file": "tutorials/quotation.md",
+    "anchor": "help-quotation-run",
+    "label": "Preview and Run Quotation",
+    "title": "Quotation Extraction tutorial — Preview and Run Quotation"
   },
   {
     "kind": "tutorial",

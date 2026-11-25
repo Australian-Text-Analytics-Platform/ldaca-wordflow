@@ -30,7 +30,9 @@ from the local cache. Saved results remain readable without the model. Remote
 engines are not available in the native application. See
 [About Quotation](../information/quotation.md) for model and software notices.
 
-<h2 id="help-quotation-run">Step 2 — Preview</h2>
+<h2 id="help-quotation-run">Step 2 — Preview, Run and Clear results</h2>
+
+See [Run](#help-quotation-run-all) and [Clear results](#help-quotation-clear-results) for saved results.
 
 Click **Preview** to extract quotations from the requested page of current source
 documents. Typing or changing the source selection does not calculate anything.
@@ -101,8 +103,8 @@ Parquet. **Download Preview** uses only the completed current page. Document tex
 can be omitted from downloads, together with its dependent position fields.
 
 **Add to Project → Quotations** creates a live View with one row per saved quote.
-**Add to Project → Documents** creates a live View with `QUOTE_extraction` joining
-quotation text. Checked texts with no quotation remain included with empty outputs.
+**Add to Project → Documents** creates a live View with `QUOTE_extraction` containing only
+the extracted quotation snippets in document order. Checked texts with no quotation remain included with empty outputs.
 The original document is required. Publication copies generated outputs into
 independent hidden relations owned by the published Data Block, so later analysis
 cleanup cannot alter them. Metadata stays live; a missing source retains its SQL

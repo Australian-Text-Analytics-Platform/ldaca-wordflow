@@ -435,6 +435,12 @@ The same bounds apply to subsequent operations, without interpreting old suffixe
 | Topic documents, shared dictionary | `tm`, `tm_dict` |
 | Trends, Compare, Scatter, Heatmap, Sankey publication | `tr`, `cp`, `sc`, `hm`, `sk` |
 
+Concordance publication includes the executed search in its suggested names when
+the search has a usable suffix. The pattern is
+`<source-prefix>_<operation>_<search-suffix>_<number>`. The suffix retains letters,
+marks, and numbers, replaces other runs with underscores, and uses up to 20 Unicode
+characters with no surrounding underscores.
+
 Per-source outputs use their own source prefix; shared outputs use the multi-source
 prefix. Frontend suggestions avoid known registered names and reserve names within
 multi-output publication. Backend-created defaults also check catalogue relations

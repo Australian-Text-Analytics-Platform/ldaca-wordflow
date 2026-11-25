@@ -973,10 +973,24 @@ export async function frequencyStopwordsScenario(base: string, prefix: string) {
     await expect(list()).toHaveText(expect.stringContaining('apple'));
     await showFrequencyContent('[aria-label="Stopwords"]');
     const control = () => $('[aria-label="Stopwords"]');
+    const openStopwordEditor = async () => {
+      const edit = control().$('button=Edit list');
+      const hide = control().$('button=Hide list');
+      await browser.waitUntil(async () => (await edit.isDisplayed()) || (await hide.isDisplayed()));
+      if (await edit.isDisplayed()) await edit.click();
+      await hide.waitForDisplayed();
+    };
+    const openStopwordPicker = async () => {
+      const picker = control().$('[data-stopword-list-picker]');
+      if (await picker.isDisplayed()) await picker.click();
+    };
     await control().$('[role="switch"]').click();
     await captureState('empty');
     const expectedCreatedName = suggestDataBlockName([names.reference], 'sw', (await projectApi.graph(base)).nodes.map((node) => node.table_name));
     await control().$('button=Create empty').click();
+    await expect(control().$('[data-stopword-list-picker]')).toHaveText(
+      expect.stringContaining(expectedCreatedName),
+    );
     await expect(control()).toHaveText(expect.stringContaining('0 words'));
     const selection = async () =>
       (await analysesApi.listTabs(base, undefined, 'frequency')).find((t) => t.id === tab.id)?.settings
@@ -1127,18 +1141,22 @@ export async function frequencyStopwordsScenario(base: string, prefix: string) {
     await expect(control().$('[aria-label="Stopword editor"]')).not.toExist();
     await expect(control().$('button=Create empty')).not.toExist();
     await toggle.click();
+    await openStopwordEditor();
     const dialog = () => control().$('[aria-label="Stopword editor"]');
     const draft = () => dialog().$('input[aria-label="Add stopword"]');
-    await draft().waitForEnabled();
-    await draft().setValue('banana');
+    const enterWord = async (word: string) => {
+      await draft().waitForDisplayed();
+      await draft().execute((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await draft().waitForEnabled();
+      await draft().setValue(word);
+    };
+    await enterWord('banana');
     await browser.keys(Key.Enter);
     await expect(dialog().$('button[aria-label="Remove stopword banana"]')).toExist();
-    await draft().waitForEnabled();
-    await draft().setValue('Apple');
+    await enterWord('Apple');
     await browser.keys(Key.Enter);
     await expect(dialog().$('button[aria-label="Remove stopword apple"]')).toExist();
-    await draft().waitForEnabled();
-    await draft().setValue('apple');
+    await enterWord('apple');
     await browser.keys(Key.Enter);
     await expect(dialog()).toHaveText(expect.stringContaining('2 words'));
     await expect(list()).not.toHaveText(expect.stringContaining('apple'));
@@ -1221,8 +1239,8 @@ export async function frequencyStopwordsScenario(base: string, prefix: string) {
       await showFrequencyContent('[aria-label="Stopwords"]');
       await assertNoHorizontalOverflow();
       await captureState(`narrow-${theme}`);
-      await $('input[aria-label="Add stopword"]').waitForDisplayed();
-      await $('input[aria-label="Add stopword"]').setValue('example');
+      await openStopwordEditor();
+      await enterWord('example');
       await browser.keys(Key.Enter);
       await expect($('button[aria-label="Remove stopword example"]')).toExist();
       await captureState(`inline-editor-${theme}`);
@@ -1258,7 +1276,10 @@ export async function frequencyStopwordsScenario(base: string, prefix: string) {
     await showLoadedResults();
     const selectList = async (name: string, column: string) => {
       await showFrequencyContent('[aria-label="Stopwords"]');
-      await control().$('button=Clear all').click();
+      await openStopwordPicker();
+      const options = $('[data-stopword-list-options]');
+      const picker = (await options.isDisplayed()) ? options : control();
+      await picker.$('button=Remove all inputs').click();
       await control().$('button=Add data block').waitForEnabled();
       await control().$('button=Add data block').click();
       await $('input[placeholder="Search data blocks…"]').setValue(name);
@@ -1270,6 +1291,7 @@ export async function frequencyStopwordsScenario(base: string, prefix: string) {
       await $('[role="dialog"]').waitForExist({ reverse: true });
     };
     await selectList(view.source.name, 'code');
+    await openStopwordEditor();
     await expect(control()).toHaveText(expect.stringContaining('Read-only list.'));
     const expectedCopyName = suggestDataBlockName([view.source.name], 'sw', (await projectApi.graph(base)).nodes.map((node) => node.table_name));
     await control().$('button=Create editable copy').click();
@@ -1294,7 +1316,9 @@ export async function frequencyStopwordsScenario(base: string, prefix: string) {
     await selectTab(base, tab.id);
     await showLoadedResults();
     await results().$('button=Ranked lists').click();
-    await expect(control().$('[aria-label="Stopword column"]')).toHaveText('stop word');
+    await expect(control().$('[data-stopword-list-picker]')).toHaveText(
+      expect.stringContaining('stop word'),
+    );
     await expect(control()).toHaveText(expect.stringContaining('1 word'));
     expectAppError(/Database object is unavailable/);
     await projectApi.runSqlScript(
@@ -1310,7 +1334,7 @@ export async function frequencyStopwordsScenario(base: string, prefix: string) {
     ).toBeDisabled();
     await showFrequencyContent('[aria-label="Stopwords"]');
     await captureState('unavailable');
-    await control().$('button=Clear all').click();
+    await control().$('button=Remove all inputs').click();
     await expect(list()).toHaveText(expect.stringContaining('banana'));
     expect(outputAnalysisId((await analysesApi.listTabs(base, undefined, 'frequency')).find((t) => t.id === tab.id))).toBe(
       saved.id,
@@ -1378,13 +1402,18 @@ export async function compactSelectorsScenario(base: string, prefix: string) {
     const control = $('[aria-label="Stopwords"]');
     await control.$('[role="switch"]').click();
     await control.$('button=Create empty').click();
-    const content = control.$('[data-testid="node-input-card-content"]');
+    const sourcePicker = control.$('[data-stopword-list-picker]');
+    await sourcePicker.waitForDisplayed();
+    await sourcePicker.click();
+    const options = $('[data-stopword-list-options]');
+    const content = options.$('[data-testid="node-input-card-content"]');
     const field = content.$('[data-node-input-field]');
     await field.waitForDisplayed();
     expect(Math.abs((await field.getLocation('y')) - (await content.getLocation('y')))).toBeLessThan(10);
-    const picker = control.$('[role="combobox"]');
+    const picker = options.$('[role="combobox"]');
     await picker.click();
     await $('[role="option"]=word').waitForDisplayed();
+    await browser.keys('Escape');
     await browser.keys('Escape');
     await setAnalysisPaneSize('narrow');
     await assertNoHorizontalOverflow();

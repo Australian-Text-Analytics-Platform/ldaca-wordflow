@@ -1,3 +1,4 @@
+import HelpIcon from '@/components/help/HelpIcon';
 import {
   AdvancedParameters,
   useAdvancedParameters,
@@ -565,6 +566,10 @@ export function AnnotationAi({
           >
             Preview
           </AnalysisAction>
+          <HelpIcon
+            targetKey="analysis.annotation.workflow"
+            label="About Preview, Run and Clear results"
+          />
         </div>
       </section>
       <RunError

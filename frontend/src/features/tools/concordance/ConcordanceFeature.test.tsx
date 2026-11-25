@@ -331,6 +331,9 @@ it('keeps Text options when changing modes and restores Preview fields and docum
   mount();
   await waitFor(() => expect(previewButton()).toHaveAttribute('aria-disabled', 'false'));
   fireEvent.click(screen.getByRole('button', { name: 'Advanced', exact: true }));
+  for (const name of ['Before match (words)', 'After match (words)']) {
+    expect(screen.getByRole('spinbutton', { name })).toBeVisible();
+  }
   fireEvent.click(screen.getByRole('checkbox', { name: 'Regex', exact: true }));
   fireEvent.click(screen.getByRole('button', { name: 'Tokens', exact: true }));
   expect(screen.getByText(/Match exact tokens/)).toBeInTheDocument();

@@ -308,18 +308,25 @@ export function PlotResults({
                 Smooth curves
               </label>
             )}
-            <label>
-              Minimum rows per group
-              <Input
-                aria-label="Minimum rows per group"
-                type="number"
-                min={0}
-                value={minimum_rows}
-                onChange={(e) => {
-                  onSettings({ minimum_rows: Number(e.target.value) });
-                }}
+            <div className="flex items-end gap-1">
+              <label>
+                Minimum rows per group
+                <Input
+                  aria-label="Minimum rows per group"
+                  type="number"
+                  min={0}
+                  value={minimum_rows}
+                  onChange={(e) => {
+                    onSettings({ minimum_rows: Number(e.target.value) });
+                  }}
+                />
+              </label>
+              <HelpIcon
+                targetKey="analysis.plots.minimum-rows"
+                label="About minimum rows per group"
+                tooltip="Hides groups with fewer rows than the minimum across all periods. Enter 0 to show every group."
               />
-            </label>
+            </div>
           </>
         )}
         {countTrends && (

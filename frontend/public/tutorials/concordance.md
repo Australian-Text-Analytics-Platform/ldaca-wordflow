@@ -63,7 +63,9 @@ Documents without matches produce no visible rows; several matches in one
 document produce several KWIC rows. An empty page does not mean later pages are
 empty. Next uses a lookahead row rather than counting the complete source.
 
-<h2 id="help-concordance-run">Preview</h2>
+<h2 id="help-concordance-run">Preview, Run and Clear results</h2>
+
+See [Run](#help-concordance-run-all) and [Clear results](#help-concordance-clear-results) for saved results.
 
 Click **Preview** to submit the current draft. Typing does not calculate matches.
 Paging, page-size changes and metadata sorting use the last submitted settings.
@@ -188,14 +190,22 @@ without changing sorting; drag a column or use the arrow buttons or Alt + ↑ / 
 **Download** exports all filtered and sorted pages as CSV, XLSX, JSON or Parquet in
 that column order. Omit document text only in downloads; its position fields are
 omitted too. **Download Preview** uses only the completed current page.
-The download menu also offers extraction and start/end offsets without adding
-them to the KWIC table or sorting choices.
+**Text found** is the exact source text matched. It can differ from the typed query
+in case-insensitive, regular-expression, and multi-term searches. **Match in context**
+combines the text before, the text found, and the text after it in one passage.
+Choose it in the download menu alongside optional start/end offsets. These options
+leave the table columns and sort choices as they are.
 
 **Add to Project → Matches** creates a live View with one row per saved occurrence.
-**Add to Project → Documents** creates a live View with `CONC_extraction` assembled
-from surviving contexts. Processed texts with no matches are included with empty
+**Add to Project → Documents** creates a live View with `CONC_extraction` containing
+one passage per surviving match, one per line. Processed texts with no matches are included with empty
 outputs. Dispersion applies term/bin filters; Table publishes without those filters.
 Publication keeps current source order independently of review sorting.
+
+Suggested Data Block names include the executed search, such as
+`speeches_cc_climate_1` for matches or `speeches_cc_doc_climate_1` for documents.
+Table downloads also include the search, such as `speeches_cc_climate.csv`. Preview
+downloads use the search submitted for that Preview.
 
 Choose sources, output names and optional metadata/generated fields. The original
 document is required. All selected outputs commit atomically. Each published

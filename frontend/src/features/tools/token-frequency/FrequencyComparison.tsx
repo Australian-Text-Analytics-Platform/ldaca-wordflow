@@ -58,7 +58,7 @@ const columns: ComparisonColumn[] = [
     key: 'overuse',
     label: 'Overuse',
     explanation:
-      'The corpus with the higher relative token frequency. Equal means matching proportions, regardless of corpus size.',
+      'The corpus with the higher relative token frequency. Equal means matching proportions. Sorts by the Signed LL shown.',
     format: 'direction',
   },
   {

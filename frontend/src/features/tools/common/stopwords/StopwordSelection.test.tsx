@@ -1,7 +1,8 @@
+import { TooltipProvider } from '@/components/ui/tooltip';
 import * as projectApi from '@/features/project/api';
 import * as filesApi from '@/features/project/filesApi';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Field, Int32, Utf8 } from 'apache-arrow';
 import { useState } from 'react';
@@ -41,6 +42,7 @@ function mount(
   _carried = false,
   initiallyEnabled = true,
   kind: projectApi.ProjectNode['kind'] = 'table',
+  appliedWords?: string[],
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   function Harness() {
@@ -54,7 +56,7 @@ function mount(
       base: 'http://project',
       selected,
       inputs: [],
-      active: false,
+      active: appliedWords !== undefined,
       onSelect,
     });
     return (
@@ -65,16 +67,22 @@ function mount(
         enabled={enabled}
         disabled={false}
         controller={controller}
+        appliedWords={appliedWords}
         onSelect={onSelect}
         onEnabledChange={setEnabled}
       />
     );
   }
-  return render(
-    <QueryClientProvider client={client}>
-      <Harness />
-    </QueryClientProvider>,
-  );
+  return {
+    client,
+    ...render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <Harness />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    ),
+  };
 }
 beforeEach(() => {
   vi.clearAllMocks();
@@ -131,7 +139,7 @@ it('keeps a missing saved column visible and clears the selection without deleti
     ),
   );
   expect(changed).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove all inputs' }));
   await waitFor(() => expect(changed).toHaveBeenCalledWith(null));
 });
 
@@ -195,4 +203,43 @@ it('shows View words read-only without implicitly creating an editable Table', a
     expect(filesApi.prepareStopwords).toHaveBeenCalledWith('http://project', words, []),
   );
   await waitFor(() => expect(changed).toHaveBeenCalledWith(copied));
+});
+
+it('summarizes applied words when the compact editor is closed', async () => {
+  const user = userEvent.setup();
+  const applied = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+  mount(words, false, true, 'table', applied);
+  expect(screen.getByText(/Hidden words:/)).toHaveTextContent('eight and 1 more');
+  expect(screen.getByText(/Hidden words:/)).not.toHaveTextContent('nine');
+  expect(screen.queryByRole('button', { name: 'Sort', exact: true })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Edit list' }));
+  expect(await screen.findByRole('button', { name: 'Sort', exact: true })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Hide list' }));
+  expect(screen.getByRole('switch', { name: 'Filter stopwords from results' })).toBeChecked();
+  expect(screen.queryByRole('button', { name: 'Sort', exact: true })).not.toBeInTheDocument();
+});
+
+it('opens compact list setup when enabling filtering without a list', async () => {
+  const user = userEvent.setup();
+  mount(null, false, false, 'table', []);
+  await user.click(screen.getByRole('switch', { name: 'Filter stopwords from results' }));
+  expect(screen.getByRole('button', { name: 'Hide list' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  expect(screen.getByRole('button', { name: 'Create empty' })).toBeVisible();
+});
+
+it('keeps the automatically opened editor visible after the first word arrives', async () => {
+  vi.mocked(filesApi.readStopwords).mockResolvedValue([]);
+  const { client } = mount(words, false, true, 'table', []);
+  await screen.findByRole('button', { name: 'Hide list' });
+  await act(async () => {
+    client.setQueryData(
+      ['native', 'http://project', 'rows', 'data', 'Shared words', 'stopwords', 'code'],
+      ['first'],
+    );
+  });
+  expect(screen.getByRole('button', { name: 'Hide list' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Remove stopword first' })).toBeVisible();
 });

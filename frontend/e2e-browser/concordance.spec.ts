@@ -16,7 +16,7 @@ it('Concordance previews on demand, saves typed matches, publishes live document
   await results.$('button=Column order').click();
   await $('[aria-label="Move matched_text up"]').click();
   await browser.keys('Escape');
-  const resultFile = resolve(outputDir, 'downloads', 'results.json');
+  const resultFile = resolve(outputDir, 'downloads', 'browser_concorda_cc_cat.json');
   await rm(resultFile, { force: true });
   await results.$('button=Download').click();
   await $('button=JSON').click();
