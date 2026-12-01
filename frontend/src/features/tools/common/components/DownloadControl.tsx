@@ -61,6 +61,7 @@ interface Props<Format extends string> {
   actionLabel?: string;
   onExport: (format: Format) => Promise<string | null>;
   onError?: (error: unknown) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   children?: (pending: boolean) => ReactNode;
 }
 
@@ -84,6 +85,7 @@ function DownloadOptions<Format extends string>({
   actionLabel = 'Download',
   onExport,
   onError,
+  onCloseAutoFocus,
   children,
 }: Props<Format>) {
   const id = useId();
@@ -113,7 +115,7 @@ function DownloadOptions<Format extends string>({
     }
   };
   return (
-    <DialogContent>
+    <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
       <DialogHeader>
         <DialogTitle className="break-words">{title}</DialogTitle>
         <DialogDescription>

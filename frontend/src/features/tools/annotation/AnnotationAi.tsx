@@ -1,3 +1,14 @@
+import { ProjectError } from '@/api/client';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import HelpIcon from '@/components/help/HelpIcon';
 import {
   AdvancedParameters,
@@ -20,9 +31,9 @@ import * as tasksApi from '@/features/project/tasksApi';
 import * as editingApi from '@/features/table-editing/api';
 import * as annotationApi from '@/features/tools/annotation/api';
 import * as analysesApi from '@/features/tools/common/analysisApi';
-import { isArrowStringField } from '@/lib/arrow/decodeArrowTable';
+import { arrowTypeDisplayName, isArrowStringField } from '@/lib/arrow/decodeArrowTable';
 import { mapArrowColumnsToInfo } from '@/features/project/data-view/utils/columnTypes';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   decodeAnalysisRequest,
@@ -44,6 +55,9 @@ import { useAnnotationPreview } from './useAnnotationPreview';
 
 const PROMPT =
   'Read each document and assign the single most appropriate code from the Codebook. Use null if none applies.';
+type RunInput = { request: annotationApi.AnnotationRequest; basic: boolean };
+type RunCheck = Awaited<ReturnType<typeof annotationApi.checkAnnotationDestination>>;
+
 export function AnnotationAi({
   base,
   tab,
@@ -114,11 +128,31 @@ export function AnnotationAi({
   const recovery = useAnalysisRecovery(base, id);
   const restored = useRequestRestoration('annotation', tab.analysis, [base, tab.id]);
   const running = tasks.find((t) => t.tab_id === tab.id && t.finished_at === null);
+  const [confirmation, setConfirmation] = useState<{ input: RunInput; result: RunCheck } | null>(
+    null,
+  );
   const run = useMutation({
     meta: { reportError: false },
-    mutationFn: (value: annotationApi.AnnotationRequest) =>
-      annotationApi.runAnnotation(base, tab.id, value, !advanced.open),
+    mutationFn: ({ input, token }: { input: RunInput; token: string }) =>
+      annotationApi.runAnnotation(base, tab.id, input.request, input.basic, token),
+    onError: (error, { input }) => {
+      if (error instanceof ProjectError && error.code === 'annotation_confirmation_stale')
+        check.mutate({ input, requireConfirmation: true });
+    },
     onSettled: () => cache.invalidateQueries({ queryKey: ['native', base, 'tabs', 'annotation'] }),
+  });
+  const check = useMutation({
+    meta: { reportError: false },
+    mutationFn: ({ input }: { input: RunInput; requireConfirmation?: boolean }) =>
+      annotationApi.checkAnnotationDestination(base, tab.id, input.request, input.basic),
+    onSuccess: (result, { input, requireConfirmation }) => {
+      if (requireConfirmation || result.fit.valid || result.fit.incompatible || !result.affected) {
+        setConfirmation({ input, result });
+      } else {
+        preview.clear();
+        run.mutate({ input, token: result.confirmation });
+      }
+    },
   });
   const clear = useMutation({
     mutationFn: () => clearSavedAnalysis(cache, base, tab),
@@ -177,7 +211,7 @@ export function AnnotationAi({
     enabled: active && Boolean(request.examples?.source.name),
   });
   const exampleColumns = (examples.data ?? [])
-    .filter((c) => isArrowStringField(c.field))
+    .filter((c) => isArrowStringField(c.field) || arrowTypeDisplayName(c.field) === 'category')
     .map((c) => c.name);
   const exampleNode = nodes.find((node) => node.table_name === request.examples?.source.name);
   const examplePicker = useNodeInputs({
@@ -233,6 +267,9 @@ export function AnnotationAi({
         : !ready
           ? 'Choose a source, document column, Codebook and provider/model first.'
           : advanced.error;
+  const currentRunInput = { request: effective, basic: !advanced.open };
+  const confirmCurrent =
+    confirmation && hashKey([confirmation.input]) === hashKey([currentRunInput]);
   const displayedSetup =
     editor?.setup ??
     (preview.state
@@ -332,7 +369,7 @@ export function AnnotationAi({
             }}
           />
         </label>
-        <AdvancedParameters {...advanced}>
+        <AdvancedParameters {...advanced} reminderTool="annotation">
           <div className="mt-3 space-y-3">
             {capabilities.isError && (
               <p role="status">
@@ -532,7 +569,7 @@ export function AnnotationAi({
           <AnalysisAction
             data-guidance-stage={undefined}
             reason={
-              reason ??
+              (check.isPending ? 'Checking the annotation destination.' : reason) ??
               (!writable
                 ? 'Materialise the source in place before Run.'
                 : !request.setup.annotation
@@ -540,9 +577,9 @@ export function AnnotationAi({
                   : undefined)
             }
             onClick={() => {
-              preview.clear();
+              run.reset();
               onChange(request);
-              run.mutate(structuredClone(effective));
+              check.mutate({ input: structuredClone(currentRunInput) });
             }}
           >
             {recovery.failed || partial || (id && restored.issues.length > 0) ? 'Rerun' : 'Run'}
@@ -572,11 +609,73 @@ export function AnnotationAi({
           />
         </div>
       </section>
+      <AlertDialog
+        open={Boolean(confirmation)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmation(null);
+        }}
+      >
+        {confirmation && (
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {!confirmation.result.affected
+                  ? 'No eligible rows to annotate'
+                  : confirmation.input.request.processing === 'all'
+                    ? 'Annotate all eligible rows?'
+                    : 'Fill rows without annotation?'}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {confirmation.result.affected} eligible rows in {confirmation.result.fit.column}.{' '}
+                {confirmation.result.fit.valid} existing labels match the Codebook.
+                {confirmation.result.fit.incompatible > 0 && (
+                  <>
+                    {' '}
+                    {confirmation.result.fit.incompatible} existing labels are outside the current
+                    Codebook
+                    {confirmation.result.fit.examples.length > 0 && (
+                      <> (for example {confirmation.result.fit.examples.join(', ')})</>
+                    )}
+                    .
+                  </>
+                )}
+                {confirmation.result.affected > 0 &&
+                  (confirmation.input.request.processing === 'all'
+                    ? ' Labels on eligible rows can be replaced.'
+                    : ' Existing nonblank labels will be kept.')}
+                {!confirmCurrent &&
+                  ' Settings changed. Check the destination again before running.'}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>
+                {confirmation.result.affected ? 'Cancel' : 'OK'}
+              </AlertDialogCancel>
+              {confirmation.result.affected > 0 && (
+                <AlertDialogAction
+                  disabled={!confirmCurrent}
+                  onClick={() => {
+                    preview.clear();
+                    run.mutate({
+                      input: confirmation.input,
+                      token: confirmation.result.confirmation,
+                    });
+                  }}
+                >
+                  {confirmation.input.request.processing === 'all'
+                    ? 'Annotate all eligible rows'
+                    : 'Fill empty rows'}
+                </AlertDialogAction>
+              )}
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        )}
+      </AlertDialog>
       <RunError
         tabId={tab.id}
         name="AI Annotation"
         tasks={tasks}
-        error={run.error ?? rememberConcurrency.error}
+        error={check.error ?? run.error ?? rememberConcurrency.error}
         active={active}
         busy={busy}
       />

@@ -171,7 +171,14 @@ fn measurement(request: &PlotRequest) -> String {
     let value = field(value.unwrap_or(""));
     format!("CASE WHEN isfinite({value}) THEN {value} END")
 }
-/// Fixed-point integer arithmetic avoids rounding large integer axes through DOUBLE.
+fn floating_interval_args(axis: &str, width: &str, origin: Option<&str>, table: &str) -> String {
+    let origin = origin.map(literal).unwrap_or_else(|| {
+        format!("CAST((SELECT min({axis}) FROM {table} WHERE isfinite({axis})) AS VARCHAR)")
+    });
+    format!("{},{origin}", literal(width))
+}
+
+/// Group integer axes exactly and floating axes by their decimal representations.
 fn numeric_interval(
     axis: &str,
     width: &str,
@@ -181,17 +188,12 @@ fn numeric_interval(
     bucket_ref: &str,
 ) -> Result<(String, String, String)> {
     if matches!(kind, "FLOAT" | "DOUBLE") {
-        let width = literal(width);
-        let origin = origin
-            .map(literal)
-            .unwrap_or_else(|| format!("(SELECT min({axis}) FROM {table} WHERE isfinite({axis}))"));
+        let args = floating_interval_args(axis, width, origin, table);
         return Ok((
             format!(
-                "CASE WHEN isfinite({axis}) THEN floor(({axis}-({origin}))/CAST({width} AS DOUBLE))::BIGINT END"
+                "wordflow_decimal_bucket(CAST(CASE WHEN isfinite({axis}) THEN {axis} END AS VARCHAR),{args})"
             ),
-            format!(
-                "CAST(CAST({origin} AS DOUBLE)+{bucket_ref}*CAST({width} AS DOUBLE) AS VARCHAR)"
-            ),
+            format!("wordflow_decimal_boundary({bucket_ref},{args},false)"),
             "1".into(),
         ));
     }
@@ -203,8 +205,6 @@ fn numeric_interval(
             .next_back()
             .and_then(|s| s.trim().parse().ok())
             .unwrap_or(0)
-    } else if matches!(kind, "FLOAT" | "DOUBLE") {
-        12
     } else {
         0
     };
@@ -460,6 +460,20 @@ pub(super) fn chart_projection(
     let sql = match request {
         PlotRequest::Trends(r) => {
             let (_, text, step) = trend_interval(conn, r, columns, axis_table, "grid.bucket")?;
+            let interval_end = match &r.interval {
+                Interval::Numeric { width, origin }
+                    if matches!(column_type(columns, &r.axis)?, "FLOAT" | "DOUBLE") =>
+                {
+                    let args = floating_interval_args(
+                        &field(&r.axis),
+                        width,
+                        origin.as_deref(),
+                        axis_table,
+                    );
+                    format!(",wordflow_decimal_boundary(grid.bucket,{args},true) AS interval_end")
+                }
+                _ => String::new(),
+            };
             let empty = if matches!(r.measure, Measure::Count | Measure::Sum) {
                 "0"
             } else {
@@ -478,7 +492,7 @@ pub(super) fn chart_projection(
                 )
             };
             format!(
-                "{common}, {grid}, aggregated AS (SELECT bucket,group_key,{agg} AS value,count(*) AS row_count,count(measurement) AS contributing_count FROM eligible GROUP BY bucket,group_key) SELECT {text} AS interval_key,CAST({text} AS VARCHAR) AS axis_value,g.group_key,g.group_count,CASE WHEN a.row_count IS NULL THEN {empty} ELSE a.value END AS value,coalesce(a.row_count,0)::UBIGINT AS row_count,coalesce(a.contributing_count,0)::UBIGINT AS contributing_count{reference_values} FROM grid CROSS JOIN groups g LEFT JOIN aggregated a ON a.bucket=grid.bucket AND a.group_key=g.group_key{reference_join} ORDER BY grid.bucket,g.group_key"
+                "{common}, {grid}, aggregated AS (SELECT bucket,group_key,{agg} AS value,count(*) AS row_count,count(measurement) AS contributing_count FROM eligible GROUP BY bucket,group_key) SELECT {text} AS interval_key,CAST({text} AS VARCHAR) AS axis_value,g.group_key,g.group_count,CASE WHEN a.row_count IS NULL THEN {empty} ELSE a.value END AS value,coalesce(a.row_count,0)::UBIGINT AS row_count,coalesce(a.contributing_count,0)::UBIGINT AS contributing_count{reference_values}{interval_end} FROM grid CROSS JOIN groups g LEFT JOIN aggregated a ON a.bucket=grid.bucket AND a.group_key=g.group_key{reference_join} ORDER BY grid.bucket,g.group_key"
             )
         }
         PlotRequest::Compare(_) => format!(

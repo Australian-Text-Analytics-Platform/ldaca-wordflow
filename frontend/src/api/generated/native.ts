@@ -1521,6 +1521,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/project/tabs/{id}/annotation/code-designer': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['analysis_api_design_codebook'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/project/tabs/{id}/annotation/edit': {
     parameters: {
       query?: never;
@@ -1531,6 +1547,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['analysis_api_annotation_edit'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/project/tabs/{id}/annotation/preflight': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['analysis_api_annotation_preflight'];
     delete?: never;
     options?: never;
     head?: never;
@@ -2293,7 +2325,14 @@ export interface components {
       outdated: boolean;
       row_refs: (string | null)[];
     };
+    AnnotationPreflight: {
+      /** Format: int64 */
+      affected: number;
+      confirmation: string;
+      fit: components['schemas']['LabelFit'];
+    };
     AnnotationPreviewMetadata: {
+      category_order?: string[];
       /** Format: int64 */
       excluded_examples: number;
       has_next: boolean;
@@ -2428,6 +2467,40 @@ export interface components {
       code: string;
       description: string;
     };
+    CodeDesignInference: {
+      model: string;
+      /** Format: uuid */
+      provider: string;
+      reasoning?: components['schemas']['Reasoning'];
+      thinking?: components['schemas']['Thinking'] | null;
+    };
+    CodeDesignRequest: {
+      brief: string;
+      document: string;
+      inference: components['schemas']['CodeDesignInference'];
+      max_classes: number;
+      prompt: string;
+      sample_size: number;
+      /** Format: int32 */
+      seed: number;
+      source: components['schemas']['ObjectTarget'];
+    };
+    CodeDesignUpdate:
+      | {
+          stage: string;
+          /** @enum {string} */
+          state: 'progress';
+        }
+      | {
+          codes: components['schemas']['DesignedCode'][];
+          /** @enum {string} */
+          state: 'complete';
+        }
+      | {
+          error: components['schemas']['Error'];
+          /** @enum {string} */
+          state: 'failed';
+        };
     Codebook: {
       code: string;
       description: string;
@@ -2522,6 +2595,10 @@ export interface components {
       /** Format: double */
       kappa: number | null;
       matrix: components['schemas']['Confusion'][];
+      /** Format: double */
+      ordinal_alpha?: number | null;
+      /** Format: double */
+      weighted_kappa?: number | null;
     };
     ConcordanceCorpus: {
       columns: [string, string][];
@@ -2729,6 +2806,11 @@ export interface components {
       object: components['schemas']['Relation'];
       registered: boolean;
       visible: boolean;
+    };
+    DesignedCode: {
+      catch_all: boolean;
+      code: string;
+      description: string;
     };
     /** @enum {string} */
     DirectoryCategory: 'config' | 'data' | 'local_data' | 'cache' | 'logs' | 'temporary';
@@ -3063,6 +3145,16 @@ export interface components {
     Label: {
       code: string;
       description: string;
+    };
+    LabelFit: {
+      column: string;
+      examples: string[];
+      /** Format: int64 */
+      incompatible: number;
+      /** Format: int64 */
+      missing: number;
+      /** Format: int64 */
+      valid: number;
     };
     LayoutPatch: {
       /** Format: double */
@@ -3543,10 +3635,12 @@ export interface components {
       filter?: components['schemas']['RowFilter'] | null;
     };
     ReviewSummary: {
+      category_order?: string[];
       comparisons: components['schemas']['Comparison'][];
       /** Format: int64 */
       filtered_rows: number;
       includes_unsaved_changes: boolean;
+      label_fit: components['schemas']['LabelFit'][];
       /** Format: int64 */
       total_rows: number;
     };
@@ -11580,7 +11674,9 @@ export interface operations {
   };
   analysis_api_run_annotation: {
     parameters: {
-      query?: never;
+      query?: {
+        confirmation?: string;
+      };
       header?: never;
       path: {
         id: string;
@@ -11673,6 +11769,87 @@ export interface operations {
       };
     };
   };
+  analysis_api_design_codebook: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CodeDesignRequest'];
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'text/event-stream': string;
+        };
+      };
+      /** @description Invalid request, extractor rejection or operation failure */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+          'text/plain; charset=utf-8': string;
+        };
+      };
+      /** @description Origin not allowed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Resource unavailable */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Operation conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Internal operation error */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+      /** @description Backend stopping */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
   analysis_api_annotation_edit: {
     parameters: {
       query?: never;
@@ -11745,6 +11922,41 @@ export interface operations {
       };
       /** @description Backend stopping */
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorEnvelope'];
+        };
+      };
+    };
+  };
+  analysis_api_annotation_preflight: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AnnotationRequest'];
+      };
+    };
+    responses: {
+      /** @description Read-only destination check */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AnnotationPreflight'];
+        };
+      };
+      /** @description Invalid annotation target */
+      400: {
         headers: {
           [name: string]: unknown;
         };

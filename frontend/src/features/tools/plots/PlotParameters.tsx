@@ -2,16 +2,17 @@ import { AdvancedParameters, useAdvancedParameters } from '../common/components/
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SearchableSelect } from '@/components/ui/searchable-select';
-import * as projectApi from '@/features/project/api';
-import * as objectsApi from '@/features/project/objects';
-import { objectDependencies } from '@/features/project/projectChanges';
+import { identifier } from '@/features/project/objects';
 import * as plotsApi from '@/features/tools/plots/api';
-import type { ArrowField } from '@/lib/arrow/decodeArrowTable';
+import { arrowTypeDisplayName, type ArrowField } from '@/lib/arrow/decodeArrowTable';
 import { useQuery } from '@tanstack/react-query';
 import { DataType } from 'apache-arrow';
 import { Plus, X } from 'lucide-react';
 import HelpIcon from '@/components/help/HelpIcon';
 import { NodeColumnSelector } from '../common/components/NodeColumnSelector';
+import { groupedColumnLabel, useDistinctColumnCounts } from '../common/useDistinctColumnCounts';
+
+const TRENDS_GROUP_WARNING = 16;
 export function usePlotAdvanced(r: plotsApi.PlotRequest) {
   const timeStep =
     'axis' in r &&
@@ -82,42 +83,37 @@ export function PlotParameters({
   const localAdvanced = usePlotAdvanced(r);
   const advanced = advancedMode ?? localAdvanced;
   const hasAdvanced = 'x' in r || 'axis' in r;
-  const groups = 'groups' in r ? r.groups.filter((name) => all.includes(name)) : [];
-  const distinct = useQuery({
-    queryKey: [
-      'native',
-      base,
-      'preprocessing-options',
-      'plot-groups',
-      r.source.schema,
-      r.source.name,
-      groups,
-    ],
-    queryFn: ({ signal }) =>
-      projectApi.querySql(
-        base,
-        [
-          {
-            sql: `SELECT ${groups.map((name, i) => `count(DISTINCT json_array(${objectsApi.identifier(name)})) AS ${objectsApi.identifier(String(i))}`).join(',')} FROM ${objectsApi.identifier(r.source.schema ?? 'data')}.${objectsApi.identifier(r.source.name)}`,
-          },
-        ],
-        signal,
+  const distinct = useDistinctColumnCounts(
+    base,
+    r.source,
+    active && Boolean(r.source.name) && 'groups' in r && r.groups.length > 0,
+    all.map((name) => ({ name, expression: `CAST(${identifier(name)} AS VARCHAR)` })),
+  );
+  const groupLabels = new Map(
+    fields.map((field) => [
+      field.name,
+      groupedColumnLabel(
+        field.name,
+        arrowTypeDisplayName(field),
+        distinct.data?.get(field.name),
+        TRENDS_GROUP_WARNING,
       ),
-    enabled: active && Boolean(r.source.name) && groups.length > 0,
-    meta: objectDependencies(r.source),
-  });
+    ]),
+  );
   const column = (
     label: string,
     value: string | null,
     change: (v: string) => void,
     columns = all,
     optional = false,
+    columnLabels?: ReadonlyMap<string, string>,
   ) => (
     <NodeColumnSelector
       label={label}
       value={value ?? ''}
       preserveValue={value ?? undefined}
       columns={columns}
+      columnLabels={columnLabels}
       clearOptionValue={optional ? '__none' : undefined}
       clearOptionLabel="None"
       onChange={(v) => {
@@ -263,6 +259,8 @@ export function PlotParameters({
                         });
                       },
                       all.filter((column) => column === name || !r.groups.includes(column)),
+                      false,
+                      groupLabels,
                     )}
                     {name && (
                       <p className="text-description text-label-secondary">
@@ -270,7 +268,9 @@ export function PlotParameters({
                           ? 'Column unavailable'
                           : distinct.isError
                             ? 'Distinct count unavailable'
-                            : `${String(distinct.data?.getChild(String(groups.indexOf(name)))?.get(0) ?? '…')} distinct values`}
+                            : (distinct.data?.get(name) ?? 0) > TRENDS_GROUP_WARNING
+                              ? 'This column can create many series.'
+                              : null}
                       </p>
                     )}
                   </div>
@@ -380,7 +380,11 @@ export function PlotParameters({
       )}
       {!('axis' in r) && measure}
       {hasAdvanced && (
-        <AdvancedParameters {...advanced} className="col-span-full">
+        <AdvancedParameters
+          {...advanced}
+          className="col-span-full"
+          reminderTool={'axis' in r ? 'trends' : undefined}
+        >
           {referenceControls}
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
             {'axis' in r && r.interval.type === 'numeric' && (

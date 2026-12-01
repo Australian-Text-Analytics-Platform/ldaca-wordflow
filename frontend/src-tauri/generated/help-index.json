@@ -9,6 +9,94 @@
   },
   {
     "kind": "tutorial",
+    "key": "settings.overview",
+    "file": "tutorials/settings.md",
+    "anchor": "help-settings-overview",
+    "label": "Settings",
+    "title": "Settings"
+  },
+  {
+    "kind": "tutorial",
+    "key": "settings.appearance",
+    "file": "tutorials/settings.md",
+    "anchor": "help-settings-appearance",
+    "label": "Appearance",
+    "title": "Settings — Appearance"
+  },
+  {
+    "kind": "tutorial",
+    "key": "settings.updates",
+    "file": "tutorials/settings.md",
+    "anchor": "help-settings-updates",
+    "label": "Desktop Updates",
+    "title": "Settings — Desktop Updates"
+  },
+  {
+    "kind": "tutorial",
+    "key": "settings.diagnostics",
+    "file": "tutorials/settings.md",
+    "anchor": "help-settings-diagnostics",
+    "label": "Diagnostics",
+    "title": "Settings — Diagnostics"
+  },
+  {
+    "kind": "tutorial",
+    "key": "settings.ai",
+    "file": "tutorials/settings.md",
+    "anchor": "help-settings-ai",
+    "label": "AI connections",
+    "title": "Settings — AI connections"
+  },
+  {
+    "kind": "tutorial",
+    "key": "settings.portal",
+    "file": "tutorials/settings.md",
+    "anchor": "help-settings-portal",
+    "label": "Portal access",
+    "title": "Settings — Portal access"
+  },
+  {
+    "kind": "tutorial",
+    "key": "settings.storage",
+    "file": "tutorials/settings.md",
+    "anchor": "help-settings-storage",
+    "label": "Storage locations",
+    "title": "Settings — Storage locations"
+  },
+  {
+    "kind": "tutorial",
+    "key": "settings.caches",
+    "file": "tutorials/settings.md",
+    "anchor": "help-settings-caches",
+    "label": "Reusable caches",
+    "title": "Settings — Reusable caches"
+  },
+  {
+    "kind": "tutorial",
+    "key": "settings.guidance",
+    "file": "tutorials/settings.md",
+    "anchor": "help-settings-guidance",
+    "label": "Contextual guidance",
+    "title": "Settings — Contextual guidance"
+  },
+  {
+    "kind": "tutorial",
+    "key": "settings.reset-hints",
+    "file": "tutorials/settings.md",
+    "anchor": "help-settings-reset-hints",
+    "label": "Reset hint history",
+    "title": "Settings — Reset hint history"
+  },
+  {
+    "kind": "tutorial",
+    "key": "glossary.overview",
+    "file": "tutorials/glossary.md",
+    "anchor": "help-glossary",
+    "label": "Glossary",
+    "title": "Glossary"
+  },
+  {
+    "kind": "tutorial",
     "key": "ui.tool-choice",
     "file": "tutorials/ui.md",
     "anchor": "help-ui-tool-choice",
@@ -204,16 +292,16 @@
     "key": "preprocessing.slice.offset",
     "file": "tutorials/preprocessing.md",
     "anchor": "help-preprocessing-slice-offset",
-    "label": "Slice offset",
-    "title": "Data Editor and Data Builder — Slice offset"
+    "label": "Row range start",
+    "title": "Data Editor and Data Builder — Row range start"
   },
   {
     "kind": "tutorial",
     "key": "preprocessing.slice.length",
     "file": "tutorials/preprocessing.md",
     "anchor": "help-preprocessing-slice-length",
-    "label": "Slice length",
-    "title": "Data Editor and Data Builder — Slice length"
+    "label": "Row range length",
+    "title": "Data Editor and Data Builder — Row range length"
   },
   {
     "kind": "tutorial",
@@ -641,6 +729,14 @@
   },
   {
     "kind": "tutorial",
+    "key": "analysis.annotation.code-designer",
+    "file": "tutorials/annotation.md",
+    "anchor": "help-annotation-code-designer",
+    "label": "AI Code Designer",
+    "title": "Annotation tutorial — AI Code Designer"
+  },
+  {
+    "kind": "tutorial",
     "key": "analysis.annotation.tab",
     "file": "tutorials/annotation.md",
     "anchor": "help-annotation-section",
@@ -654,6 +750,14 @@
     "anchor": "help-annotation-preview",
     "label": "Preview and Run AI Annotation",
     "title": "Annotation tutorial — Preview and Run AI Annotation"
+  },
+  {
+    "kind": "tutorial",
+    "key": "analysis.annotation.table-toolbar",
+    "file": "tutorials/annotation.md",
+    "anchor": "help-annotation-table-toolbar",
+    "label": "Annotation table toolbar",
+    "title": "Annotation tutorial — Annotation table toolbar"
   },
   {
     "kind": "tutorial",

@@ -1,3 +1,4 @@
+import HelpIcon from '@/components/help/HelpIcon';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { formatSessionErrors, useSessionErrors, type SessionError } from './sessionErrors';
@@ -16,7 +17,10 @@ export function SessionErrors() {
   };
   return (
     <section className="min-w-0 space-y-3 border-t border-surface-border pt-4">
-      <h3 className="text-body font-semibold">Diagnostics</h3>
+      <div className="flex items-center gap-2">
+        <h3 className="text-body font-semibold">Diagnostics</h3>
+        <HelpIcon targetKey="settings.diagnostics" label="About diagnostics" />
+      </div>
       <details className="min-w-0">
         <summary className="cursor-pointer rounded-sm text-body font-medium focus-visible:outline-2 focus-visible:outline-focus">
           Session errors ({entries.length})

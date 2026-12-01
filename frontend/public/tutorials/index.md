@@ -56,6 +56,8 @@ A toast reports a failure when its responsible panel is not visible.
 
 ## Help sections
 
+- [Settings](./settings.md) — preferences, connections, storage and hints.
+- [Glossary](./glossary.md) — terms used in Wordflow.
 - [Interface](./ui.md) — navigation, Editor, graph, Tasks and project files.
 - [Data Loader](./data-loader.md) — files, folders, workbooks and LDaCA.
 - [Data Editor and Data Builder](./preprocessing.md) — column edits and derived Data Blocks.

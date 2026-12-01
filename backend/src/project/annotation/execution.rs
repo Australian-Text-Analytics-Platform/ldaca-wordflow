@@ -99,7 +99,7 @@ pub(in crate::project) struct Preview {
     stamp: changes::MutationStamp,
     relation: Relation,
 }
-fn fields(conn: &Connection, source: &ObjectTarget, names: &[&str]) -> Result<Relation> {
+pub(super) fn fields(conn: &Connection, source: &ObjectTarget, names: &[&str]) -> Result<Relation> {
     let relation = source.resolve(conn)?.relation;
     let columns = mutations::columns(conn, &relation)?;
     for name in names {
@@ -153,13 +153,21 @@ impl Request {
             .codebook
             .as_ref()
             .ok_or_else(|| Error::invalid("Choose a Codebook"))?;
+        let relation = self.setup.source.resolve(conn)?.relation;
+        let levels = category_order(conn, &relation, &self.setup.annotation)?;
         let codes = read_codebook(conn, book)?
             .into_iter()
+            .filter(|c| levels.is_empty() || levels.contains(&c.code))
             .map(|c| Label {
                 code: c.code,
                 description: c.description,
             })
             .collect::<Vec<_>>();
+        if !levels.is_empty() && codes.is_empty() {
+            return Err(Error::invalid(
+                "No Codebook codes match the annotation categories",
+            ));
+        }
         let mut context = Context {
             codes,
             examples: Vec::new(),
@@ -171,9 +179,20 @@ impl Request {
         if examples.per_code == 0 || examples.per_code > 10 {
             return Err(Error::invalid("Choose 1–10 examples per code"));
         }
-        let relation = fields(conn, &examples.source, &[&examples.text, &examples.label])?;
+        let relation = fields(conn, &examples.source, &[&examples.text])?;
+        if !mutations::columns(conn, &relation)?
+            .iter()
+            .any(|(name, kind)| name == &examples.label && is_label_type(kind))
+        {
+            return Err(Error::invalid(
+                "Choose a text or categorical example label column",
+            ));
+        }
         let text = query::quote(&examples.text);
-        let label = trimmed(&query::quote(&examples.label));
+        let label = trimmed(&format!(
+            "CAST({} AS VARCHAR)",
+            query::quote(&examples.label)
+        ));
         let usable_text = trimmed(&text);
         let codes = context
             .codes
@@ -213,18 +232,127 @@ impl Request {
 }
 fn eligible(request: &Request) -> String {
     let document = trimmed(&query::quote(&request.setup.document));
-    let label = trimmed(&query::quote(&request.setup.annotation));
+    let label = trimmed(&format!(
+        "CAST({} AS VARCHAR)",
+        query::quote(&request.setup.annotation)
+    ));
     let missing = match request.processing {
         Processing::All => "TRUE".into(),
         Processing::Missing => format!("({label} IS NULL OR {label}='')"),
     };
     format!("{document} IS NOT NULL AND {document}<>'' AND {missing}")
 }
+#[derive(Serialize, utoipa::ToSchema)]
+pub(crate) struct AnnotationPreflight {
+    pub fit: LabelFit,
+    pub affected: u64,
+    pub confirmation: String,
+}
+
+pub(in crate::project) fn request_signature(tab: Uuid, request: &Request) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    Ok(hex::encode(Sha256::digest(serde_json::to_vec(&(
+        tab, request,
+    ))?)))
+}
+
+impl Request {
+    fn confirmation(
+        &self,
+        conn: &Connection,
+        changes: &changes::Notifications,
+        relation: &Relation,
+        signature: &str,
+        source_stamp: changes::MutationStamp,
+        codes: &[Code],
+    ) -> Result<String> {
+        use sha2::{Digest, Sha256};
+        let mut codes = codes
+            .iter()
+            .map(|c| (&c.code, &c.description))
+            .collect::<Vec<_>>();
+        codes.sort_unstable();
+        let book = self
+            .setup
+            .codebook
+            .as_ref()
+            .ok_or_else(|| Error::invalid("Choose a Codebook"))?;
+        let book_relation = book.source.resolve(conn)?.relation;
+        let payload = serde_json::to_vec(&(
+            changes.identity(),
+            signature,
+            source_stamp,
+            changes.stamp(&book_relation),
+            codes,
+        ))?;
+        if source_stamp != changes.stamp(relation) {
+            return Err(stale_confirmation());
+        }
+        Ok(hex::encode(Sha256::digest(payload)))
+    }
+
+    pub(in crate::project) fn preflight(
+        &self,
+        db: &mut Database,
+        tab: Uuid,
+    ) -> Result<AnnotationPreflight> {
+        let relation = self.validate(&db.conn, tab, true)?;
+        let source_stamp = db.changes.stamp(&relation);
+        let tx = db.conn.transaction()?;
+        let book = self
+            .setup
+            .codebook
+            .as_ref()
+            .ok_or_else(|| Error::invalid("Choose a Codebook"))?;
+        let codes = read_codebook(&tx, book)?;
+        let levels = category_order(&tx, &relation, &self.setup.annotation)?;
+        let allowed = codes
+            .iter()
+            .filter(|code| levels.is_empty() || levels.contains(&code.code))
+            .map(|code| code.code.as_str())
+            .collect::<Vec<_>>();
+        if !levels.is_empty() && allowed.is_empty() {
+            return Err(Error::invalid(
+                "No Codebook codes match the annotation categories",
+            ));
+        }
+        let (fit, affected) = label_fit(
+            &tx,
+            &relation.sql(),
+            &self.setup.annotation,
+            &normalized_label(&self.setup.annotation, !levels.is_empty()),
+            Some(&allowed),
+            &eligible(self),
+        )?;
+        let confirmation = self.confirmation(
+            &tx,
+            &db.changes,
+            &relation,
+            &request_signature(tab, self)?,
+            source_stamp,
+            &codes,
+        )?;
+        Ok(AnnotationPreflight {
+            fit,
+            affected,
+            confirmation,
+        })
+    }
+}
+
+fn stale_confirmation() -> Error {
+    Error::new(
+        "annotation_confirmation_stale",
+        "The destination or Codebook changed. Check the current values and confirm again.",
+    )
+}
+
 impl Run {
     pub(in crate::project) fn capture(
         mut db: Database,
         request: Request,
         tab: Uuid,
+        confirmation: Option<(String, String)>,
     ) -> Result<Self> {
         let relation = request.validate(&db.conn, tab, true)?;
         let row_type = mutations::columns(&db.conn, &relation)?
@@ -238,7 +366,27 @@ impl Run {
             ));
         }
         cell_edit::validate_identifiers(&db.conn, &relation)?;
+        let source_stamp = db.changes.stamp(&relation);
         let tx = db.conn.transaction()?;
+        if let Some((expected, signature)) = confirmation {
+            let book = request
+                .setup
+                .codebook
+                .as_ref()
+                .ok_or_else(|| Error::invalid("Choose a Codebook"))?;
+            let codes = read_codebook(&tx, book)?;
+            if request.confirmation(
+                &tx,
+                &db.changes,
+                &relation,
+                &signature,
+                source_stamp,
+                &codes,
+            )? != expected
+            {
+                return Err(stale_confirmation());
+            }
+        }
         let context = request.capture_context(&tx)?;
         let document = trimmed(&query::quote(&request.setup.document));
         let (total, eligible_count, skipped) = tx.query_row(&format!("SELECT count(*),count(*) FILTER(WHERE {}),count(*) FILTER(WHERE {document} IS NULL OR {document}='') FROM {}",eligible(&request),relation.sql()),[],|r| Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
@@ -331,7 +479,7 @@ impl Run {
         }
         let label = query::quote(&self.request.setup.annotation);
         tx.execute_batch(&format!(
-            "UPDATE {} AS target SET {label}=p.label FROM annotation_predictions p JOIN annotation_inputs i ON i.id=CAST(p.row_ref AS UBIGINT) JOIN annotation_eligible e ON e.text=encode(i.text) WHERE p.failure IS NULL AND p.row_ref IN ({selected}) AND target.rowid=CAST(e.row_ref AS {}) AND CAST(target.rowid AS VARCHAR)=e.row_ref AND encode(target.{})=e.text",
+            "UPDATE {} AS target SET {label}=cast_to_type(p.label, target.{label}) FROM annotation_predictions p JOIN annotation_inputs i ON i.id=CAST(p.row_ref AS UBIGINT) JOIN annotation_eligible e ON e.text=encode(i.text) WHERE p.failure IS NULL AND p.row_ref IN ({selected}) AND target.rowid=CAST(e.row_ref AS {}) AND CAST(target.rowid AS VARCHAR)=e.row_ref AND encode(target.{})=e.text",
             self.relation.sql(), self.row_type, query::quote(&self.request.setup.document)
         ))?;
         pending.commit(tx, &self.db.changes, &self.db.cancellation)?;
@@ -487,6 +635,11 @@ impl Preview {
                 page: self.request.page,
                 skipped: self.rows - self.texts.len(),
                 excluded_examples: self.context.excluded_examples,
+                category_order: category_order(
+                    &self.db.conn,
+                    &self.relation,
+                    &self.request.request.setup.annotation,
+                )?,
             })?,
         );
         let schema = Arc::new(Schema::new_with_metadata(
@@ -548,6 +701,91 @@ mod tests {
         (project, tab, request)
     }
     #[test]
+    fn preflight_counts_incompatible_labels_and_rejects_a_changed_codebook() {
+        let (mut project, tab, mut request) = fixture();
+        request.processing = Processing::Missing;
+        let before = request.preflight(&mut project.database, tab).unwrap();
+        assert_eq!(
+            (
+                before.fit.missing,
+                before.fit.valid,
+                before.fit.incompatible,
+                before.affected
+            ),
+            (1, 0, 4, 1)
+        );
+        assert_eq!(before.fit.examples, ["keep", "old"]);
+        let signature = request_signature(tab, &request).unwrap();
+        project
+            .database
+            .conn
+            .execute_batch("UPDATE data.codes SET description='updated' WHERE code='A'")
+            .unwrap();
+        let connection = project
+            .database
+            .connection(CancellationToken::new())
+            .unwrap();
+        let error = Run::capture(
+            connection,
+            request,
+            tab,
+            Some((before.confirmation, signature)),
+        )
+        .err()
+        .expect("changed Codebook must require fresh confirmation");
+        assert_eq!(error.code, "annotation_confirmation_stale");
+        assert!(
+            project
+                .database
+                .analysis_tab(tab)
+                .unwrap()
+                .analysis
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn run_writes_enum_labels_and_missing_predictions_as_sql_null() {
+        let (project, tab, request) = fixture();
+        project.database.conn.execute_batch(
+            "UPDATE data.docs SET label=NULL; ALTER TABLE data.docs ALTER COLUMN label SET DATA TYPE ENUM ('A', 'B', 'C') USING label::VARCHAR"
+        ).unwrap();
+        assert!(request.validate(&project.database.conn, tab, true).is_ok());
+        let mut run = Run::capture(
+            project
+                .database
+                .connection(CancellationToken::new())
+                .unwrap(),
+            request,
+            tab,
+            None,
+        )
+        .unwrap();
+        let batch = run.next().unwrap();
+        let predictions = batch
+            .texts
+            .iter()
+            .map(|text| Prediction::Success {
+                label: (text == "same").then(|| "B".to_owned()),
+            })
+            .collect();
+        run.stage(batch.refs, predictions).unwrap();
+        let labels = project
+            .database
+            .conn
+            .prepare("SELECT label::VARCHAR FROM data.docs ORDER BY rowid")
+            .unwrap()
+            .query_map([], |row| row.get::<_, Option<String>>(0))
+            .unwrap()
+            .collect::<duckdb::Result<Vec<_>>>()
+            .unwrap();
+        assert_eq!(
+            labels,
+            vec![Some("B".into()), Some("B".into()), None, None, None]
+        );
+    }
+
+    #[test]
     fn bounded_batches_send_each_distinct_eligible_text_once() {
         let (project, tab, mut request) = fixture();
         request.inference.batch_size = 1;
@@ -559,6 +797,7 @@ mod tests {
                 .unwrap(),
             request,
             tab,
+            None,
         )
         .unwrap();
         let mut ids = Vec::new();
@@ -589,6 +828,7 @@ mod tests {
                 .unwrap(),
             request,
             tab,
+            None,
         )
         .unwrap();
         let captured = started.elapsed();
@@ -665,6 +905,7 @@ mod tests {
                 .unwrap(),
             request,
             tab,
+            None,
         )
         .unwrap();
         let id = run
@@ -758,6 +999,7 @@ mod tests {
                 .unwrap(),
             request,
             tab,
+            None,
         )
         .unwrap();
         let id = run
@@ -807,6 +1049,7 @@ mod tests {
                     .unwrap(),
                 request,
                 tab,
+                None,
             )
             .unwrap();
             let id = run
@@ -862,6 +1105,7 @@ mod tests {
             project.database.connection(cancellation.clone()).unwrap(),
             request,
             tab,
+            None,
         )
         .unwrap();
         let batch = run.next().unwrap();
@@ -959,4 +1203,6 @@ pub(crate) struct PreviewMetadata {
     page: u64,
     skipped: usize,
     excluded_examples: u64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    category_order: Vec<String>,
 }

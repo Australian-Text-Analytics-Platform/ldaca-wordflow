@@ -2,7 +2,7 @@ import { execFileSync, execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite-plus';
+import { defineConfig, type ViteUserConfig } from 'vite-plus';
 import { configDefaults } from 'vite-plus/test/config';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import babel from '@rolldown/plugin-babel';
@@ -50,7 +50,7 @@ process.env.VITE_APP_BUILD_DATE ??= (() => {
   return `${day}/${month}/${String(now.getFullYear())}`;
 })();
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode }): ViteUserConfig => {
   if (mode !== 'test') {
     execFileSync(process.execPath, [path.join(frontendRootDir, 'scripts/sync-language-assets.mjs')], { stdio: 'inherit' });
     execFileSync(process.execPath, [path.join(frontendRootDir, 'scripts/sync-pdf-assets.mjs')], { stdio: 'inherit' });

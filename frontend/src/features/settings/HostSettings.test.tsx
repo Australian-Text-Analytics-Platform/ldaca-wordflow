@@ -190,3 +190,19 @@ it('Portal shortcut opens the Portal section without changing project state', as
   expect(screen.getByText(/token stays in this window’s memory/)).toBeVisible();
   expect(request).not.toHaveBeenCalled();
 });
+
+it('opens contextual Help above Settings and returns to its opener and section', async () => {
+  const user = userEvent.setup();
+  setup(<NativeSettings />);
+  await user.click(screen.getByRole('button', { name: 'Open settings' }));
+  await user.click(screen.getByRole('button', { name: 'Guidance', exact: true }));
+  const opener = screen.getByRole('button', { name: 'About resetting hint history' });
+  await user.click(opener);
+  expect(await screen.findByRole('dialog', { name: 'Help' })).toBeVisible();
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(opener).toHaveFocus());
+  expect(screen.getByRole('button', { name: 'Guidance', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+});

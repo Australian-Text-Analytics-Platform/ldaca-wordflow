@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import { CircleHelp, Info, Quote, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -69,13 +70,13 @@ export function DocLinkIcon<Kind extends DocLinkKind>({
   const Icon = config.Icon;
 
   /** Called by: the DocLinkIcon button onClick prop. */
-  const handleClick = () => {
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     const target = getDocumentTarget(kind, targetKey);
     if (!target) {
       toast(config.missingMessage);
       return;
     }
-    useUIStore.getState().openDocument(target);
+    useUIStore.getState().openDocument(target, event.currentTarget);
   };
 
   return (

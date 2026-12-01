@@ -160,11 +160,42 @@ it('native graph menus, preview switching and full exports reuse existing intera
   );
   expect((await readFile(path, 'utf8')).trim().split('\n')).toHaveLength(56);
   await expect(dialog).not.toExist();
+
   await role('button', { name: 'Delete (1)', exact: true }).click();
   await role('button', { name: /Delete/ }, role('alertdialog')).click();
   await expect(role('button', { name: 'Select export_rows', exact: true })).not.toExist();
   await expect(text('No Data Block Selected')).not.toExist();
   await expect(role('separator', { name: 'Resize graph and data panels' })).not.toExist();
+});
+
+it('exports the full Data Block from the sidebar menu', async () => {
+  await browser.url('/');
+  await expect(role('heading', { name: 'Data Loader', exact: true })).toBeDisplayed();
+  const seed = await post('/api/project/sql', {
+    statements: [
+      { sql: 'CREATE TABLE data.sidebar_export AS SELECT i::BIGINT x FROM range(55) t(i)' },
+      { sql: "INSERT INTO wordflow.nodes(table_name) VALUES ('sidebar_export')" },
+    ],
+  });
+  expect(seed.ok).toBe(true);
+  await browser.refresh();
+  const path = `${outputDir}/downloads/sidebar_export.csv`;
+  await rm(path, { force: true });
+  const sidebarRow = role('button', { name: 'Select sidebar_export', exact: true });
+  await expect(sidebarRow).toBeDisplayed();
+  await hover(sidebarRow);
+  await role('button', { name: 'Actions for sidebar_export', exact: true }).click();
+  await role('menuitem', { name: 'Export', exact: true }).click();
+  const sidebarDialog = role('dialog', { name: 'Export “sidebar_export”', exact: true });
+  await expect(sidebarDialog).toBeDisplayed();
+  await role('button', { name: 'Export', exact: true }, sidebarDialog).click();
+  await browser.waitUntil(async () => access(path).then(() => true, () => false));
+  expect((await readFile(path, 'utf8')).trim().split(/\r?\n/)).toEqual([
+    'x',
+    ...Array.from({ length: 55 }, (_, i) => String(i)),
+  ]);
+  await expect(sidebarDialog).not.toExist();
+  await expect(sidebarRow).toBeDisplayed();
 });
 
 for (const kind of ['table', 'view'] as const) {

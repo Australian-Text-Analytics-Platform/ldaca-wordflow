@@ -379,3 +379,162 @@ Native baseline `4ad0c6d925`, previous review `3cd4deda4`, v0.7.12 `db48dc200`, 
 
 The full browser Plots and Concordance scenarios passed. The Trends hover
 scenario failed its hover assertion before reaching chart export.
+
+
+## 0.7.21 decisions through V07-405
+
+| Entry | 0.8 decision and verification |
+| --- | --- |
+| V07-399 | **Implemented.** Topic word highlights follow typing. Apply or Enter changes map and list eligibility. Clearing resets search. The lasso and selected-row presentation use the applied filter. |
+| V07-400 | **Implemented.** Topic Modelling uses the shared compact stopword editor, with Topic-specific Help and a current summary of up to eight words from the applied list. Edits still apply to the shared list immediately. |
+| V07-401 | **Implemented.** Both Annotation modes use the same categorical Code Designer. Draft generation samples distinct text and builds a validated, localized Codebook through the selected connection. Confirmed replacement stages changes in the open editor and uses its Save, Discard or Stay prompt. Ordered scales remain with V07-410. |
+| V07-402 | **Implemented.** Sidebar Data Blocks use the same drag transfer as graph cards and the same eligible input boxes. |
+| V07-403 | **Implemented.** Settings and each native group have contextual Help. The host owns the document dialog so Help is available before project selection. |
+| V07-404 | **Implemented.** Bundled Settings Help covers native settings and hint history and is linked from Help home and indexed by native Help. Interface anchors remain in place. |
+| V07-405 | **Implemented.** Bundled Glossary covers the native product terms and includes the Plain words example verified against the tokenizer test fixture. |
+
+Chrome acceptance covered Topic filtering, lasso and stopwords, sidebar and
+graph drag, and Settings Help from the workspace and web welcome. The Code
+Designer browser fixture covered Stop, malformed output, replacement, Stay,
+Discard, failed Save and successful Save in the shared editor. The native
+HTTP fixture verified repeatable distinct-text sampling and a Japanese
+catch-all. The published-doc mirror validated in a temporary directory.
+
+Resume the migration review at V07-406.
+
+## Decisions through V07-414
+
+| Entry | Native v0.8 decision |
+| --- | --- |
+| V07-406 | Audit the active Cargo and pnpm lockfiles. Apply compatible advisory fixes to resolved packages. Keep major upgrades and packages with no compatible patch visible in the audit notes. |
+| V07-407 | Skip the repeat CI run on the release merge push to `main`. Run full CI for release PRs and manual dispatch. |
+| V07-408 | Defer shared gateway account labels with V07-391. |
+| V07-409 | Use trusted custom or OpenRouter model context metadata to plan Annotation Run and Preview batches before sending. Reserve response and instruction space and retain existing splitting on a refusal. |
+| V07-410 | Use native DuckDB categories with Data Editor’s Category order. Missing predictions use SQL NULL. Nominal scoring is the default. Weighted Kappa and ordinal Alpha are available with an explicit selection when the annotation column has a category order. The Designer remains categorical. |
+| V07-411 | Add tooltips and one table-toolbar Help link to Manual, Preview and Review. Keep the current Examples action. |
+| V07-412 | Verify request-scoped credentials in the native Designer. Shared gateway bindings remain deferred. |
+| V07-413 | Open the existing Data Block Export dialog from the sidebar menu. |
+| V07-414 | Use mixed-language excerpt limits and Chinese/Japanese guidance for briefs and outputs. Require exactly one localized catch-all marker. |
+
+### V07-406 audit notes
+
+The pnpm registry audit fell from 50 to four advisories after compatible updates.
+The remaining reports are in the WebdriverIO toolchain. The two extract-zip
+reports have no patched release and the glob and minimatch reports need a
+major upgrade in their dependency paths.
+
+The RustSec version check found remaining non-maintenance reports in
+calamine, crypto-bigint, glib, libsqlite3-sys, ocipkg, rsa, and the older zip
+versions. These require a breaking update or a change to an upstream dependency
+path. The lockfile also retains maintenance notices for chrono, humantime,
+ocipkg, paste, proc-macro-error, zbus_names, zvariant, and zvariant_derive.
+Reachability depends on how Wordflow uses each dependency.
+
+Tauri Updater 2.14.1 resolves a newer ZIP dependency for Windows. Signed
+release-to-release acceptance on macOS and Windows is pending signed builds
+and isolated test environments.
+
+### Local verification
+
+The macOS desktop compile, backend tests and Clippy, frontend build and unit
+tests, CI scope tests, and generated API and Help checks passed. The Chrome
+Annotation suite exercised explicit ordinal scoring, saving a missing category,
+and the Code Designer workflow. The native tests verified context-aware batch
+sizing, request-scoped Designer credentials and mixed-language excerpt limits.
+The focused sidebar Export scenario downloaded and checked all 55 fixture
+rows. The full Chrome run recorded 33 passing and 13 failing spec files,
+including failures in graph interactions, saved-request compatibility, and
+Trends. The full browser suite remains open for triage.
+
+Resume the migration review at V07-415.
+
+## Decisions through V07-425
+
+| Entry | Native v0.8 decision |
+| --- | --- |
+| V07-415–418 | Defer branding, citation and the installer change. |
+| V07-419 | Retain the host-resolved model cache. Verify first use, reuse and task error details on Windows. |
+| V07-420 | Clarify the fixed Trends tooltip. Keep zero as the default and count rows across all periods. |
+| V07-421 | Keep native Cargo CI. The Python wheel shortcut applies to v0.7. |
+| V07-422 | Explain excluded labels in Manual Annotation without changing session bindings. Preview and saved Review explain that comparisons use live Codebook codes. |
+| V07-423 | Check the destination before AI Run. Warn about incompatible labels and confirm the chosen fill or replace mode. A stale check requires another confirmation. |
+| V07-424 | Open fresh Sample forms on Random sample and display Row range for the existing slice operation. Blank Length still means through the end. |
+| V07-425 | Describe each Data Builder tool in its tab tooltip. Retain the full title as the fallback on other tabs. |
+
+The backend and frontend suites, Clippy, frontend build, generated API and Help
+checks, and focused Chrome Annotation and Quotation scenarios passed locally.
+The Annotation checks covered cancelling a confirmation and preserving nonblank
+labels in missing-only mode. The native backend rejected a stale Codebook check
+before recording a Run.
+
+Windows cold-cache download, cache reuse, and Task Centre failure details remain
+pending on an isolated Windows system. The local Quotation browser run exercised
+the pinned UDPipe model on macOS.
+
+Resume the migration review at V07-426.
+
+## Decisions through V07-434
+
+| Entry | Native v0.8 decision |
+| --- | --- |
+| V07-426 | Keep automatic JSON import. |
+| V07-427 | Defer sticky preview headings and visible resize dividers until there is a pre-import data preview. |
+| V07-428 | Add Left and Right shortcuts to shared Row Details. Keep the existing navigation guards and leave Topic Modelling’s separate document list as it is. |
+| V07-429 | Retain Download Preview for the completed page. Show disabled Add to Project in the results header with a full Run explanation. |
+| V07-430 | Identify Concordance Preview in result headings and Dispersion chart titles and filenames. |
+| V07-431 | Use “Choose Run to check all documents” in Concordance and Quotation without computing a new population total. |
+| V07-432 | Export the native pairwise reliability score and matrix as SVG, PNG or JPEG. Preserve masking and identify Preview scope. |
+| V07-433 | Show a per-tool Advanced reminder using native Contextual Guidance and its versioned acknowledgment. |
+| V07-434 | Verify the Codebook editor on a short window. Chrome confirmed that a 14-code Codebook at 1280 × 600 keeps the table, Designer controls, Save and Cancel reachable with Advanced open. The existing layout passed. |
+
+Focused Chrome Annotation, Concordance and Quotation checks passed. They
+covered the three reliability image formats, the Preview Dispersion SVG,
+and the existing Codebook save and discard flows. Shared row navigation and
+Advanced reminder behavior were also exercised in frontend tests.
+
+Resume the migration review at V07-435.
+
+## Decisions through V07-447
+
+| Entry | Native v0.8 decision |
+| --- | --- |
+| V07-435 | Verify the native text-to-integer cast through Tables and Views. Preserve exact large integers and reject an invalid conversion atomically. |
+| V07-436 | Reserve sanitized ZIP member names before assigning duplicate suffixes. Keep native case comparison. |
+| V07-437 | Place floating-point Trends boundary values using their decimal representations. Show exact interval bounds and use the same grouping for reference rows and publication. |
+| V07-438 | Defer source provenance and collision rules with combined JSON Records. |
+| V07-439 | Correct punctuation boundaries for literal Concordance Whole word in Preview and Run. |
+| V07-440 | The native JSON Lines reader preserves Unicode line separators inside strings. |
+| V07-441 | Native Deduplicate already allocates working names around source columns. |
+| V07-442 | Keep the native CI pipeline. The upstream wheel script is only used by v0.7. |
+| V07-443 | Defer the Rows from default with the JSON Records workflow. |
+| V07-444 | Verify chart controls in narrow Trends, Concordance and Topic Modelling panes. Fix confirmed clipping. |
+| V07-445 | Show candidate counts in Trends and warn above 16 values while keeping selections and Run available. |
+| V07-446 | Show text, category and Boolean candidate counts in Group and warn above 50 while preserving publication of selected groups. |
+| V07-447 | Show native type labels in the Trends grouping and Data Builder Group pickers. |
+
+Backend tests covered exact Table and View casts, overflow rejection and retry,
+ZIP member contents, and Trends boundary labels, reference counts, and selected
+rows. The shared Concordance tests covered punctuation and character offsets.
+Chrome displayed both large integers distinctly and confirmed that the Trends,
+Concordance, and Topic Modelling chart controls fit in the narrow pane.
+
+Resume the migration review after V07-447.
+
+## Decisions through V07-455
+
+| Entry | Native v0.8 decision |
+| --- | --- |
+| V07-448 | Keep the native desktop layout. Upstream reverted the change. |
+| V07-449 | Defer the mixed-shape file preview and per-file Rows from controls with combined JSON Records. |
+| V07-450 | Native datetime discovery handles the spaced UTC offset. Keep regression coverage for the preserved instant. |
+| V07-451 | Keep automatic conversion and add selectable DuckDB format examples to the manual fallback. |
+| V07-452 | Keep the single typed format. The date-part editor and its search-in-text toggle are outside the chosen scope. |
+| V07-453 | Keep strict conversion and the existing failure count and examples. |
+| V07-454 | Reflow Help text under zoom, preserve heading offsets, and capture shortcuts in the active Help layer. |
+| V07-455 | Add a fitted screenshot viewer with image zoom, scrolling, and focus return. |
+
+Chrome verified wrapping at 200% in a narrow viewport and linked headings below
+the pinned header. The instrumented macOS debug Test bundle verified Help and
+image shortcut ownership, fit, scrolling, and focus return. Its datetime
+scenario verified automatic offset detection, a failed manual retry, and
+successful conversion using a format example.

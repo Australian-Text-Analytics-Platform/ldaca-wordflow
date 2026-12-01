@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -57,6 +57,50 @@ describe('RowDetailPanel', () => {
     await user.click(next);
     expect(controls.onPrevious).toHaveBeenCalledOnce();
     expect(controls.onNext).toHaveBeenCalledOnce();
+  });
+
+  it('uses unmodified arrows in Row Details and leaves editor controls alone', () => {
+    const controls = navigation({ canPrevious: false });
+    const view = render(
+      <RowDetailPanel
+        open
+        onOpenChange={vi.fn()}
+        payload={{ record: { label: 'First row' } }}
+        customization={{
+          summaryFields: [{ label: 'Control', value: <input aria-label="Editable detail" /> }],
+        }}
+        navigation={controls}
+      />,
+    );
+    const dialog = screen.getByRole('dialog');
+    fireEvent.keyDown(dialog, { key: 'ArrowRight' });
+    fireEvent.keyDown(dialog, { key: 'ArrowLeft' });
+    fireEvent.keyDown(dialog, { key: 'ArrowRight', ctrlKey: true });
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Editable detail' }), {
+      key: 'ArrowRight',
+    });
+    expect(controls.onNext).toHaveBeenCalledOnce();
+    expect(controls.onPrevious).not.toHaveBeenCalled();
+    view.rerender(
+      <RowDetailPanel
+        open
+        onOpenChange={vi.fn()}
+        payload={{ record: { label: 'Second row' } }}
+        navigation={{ ...controls, canPrevious: true, pendingDirection: 'next' }}
+      />,
+    );
+    fireEvent.keyDown(dialog, { key: 'ArrowLeft' });
+    expect(controls.onPrevious).not.toHaveBeenCalled();
+    view.rerender(
+      <RowDetailPanel
+        open
+        onOpenChange={vi.fn()}
+        payload={{ record: { label: 'Second row' } }}
+        navigation={{ ...controls, canPrevious: true }}
+      />,
+    );
+    fireEvent.keyDown(dialog, { key: 'ArrowLeft' });
+    expect(controls.onPrevious).toHaveBeenCalledOnce();
   });
 
   it('shows pending and error states and resets scroll for a new payload', async () => {

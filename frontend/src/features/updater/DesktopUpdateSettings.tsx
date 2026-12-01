@@ -1,3 +1,4 @@
+import HelpIcon from '@/components/help/HelpIcon';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Label } from '@/components/ui/label';
@@ -19,7 +20,10 @@ export function DesktopUpdateSettings() {
   if (preferences.data === null) {
     return (
       <section className="space-y-3 border-t border-surface-border/60 pt-4">
-        <h3 className="text-body font-semibold">Desktop Updates</h3>
+        <div className="flex items-center gap-2">
+          <h3 className="text-body font-semibold">Desktop Updates</h3>
+          <HelpIcon targetKey="settings.updates" label="About desktop updates" />
+        </div>
         <p className="text-body text-description">Updates are disabled for this build.</p>
       </section>
     );
@@ -27,7 +31,10 @@ export function DesktopUpdateSettings() {
   return (
     <section className="space-y-3 border-t border-surface-border/60 pt-4">
       <div>
-        <h3 className="text-body font-semibold">Desktop Updates</h3>
+        <div className="flex items-center gap-2">
+          <h3 className="text-body font-semibold">Desktop Updates</h3>
+          <HelpIcon targetKey="settings.updates" label="About desktop updates" />
+        </div>
         <p className="text-body text-description">
           Check for a signed Wordflow update at most once per day.
         </p>

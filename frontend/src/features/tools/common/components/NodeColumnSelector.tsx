@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 
 export interface NodeColumnSelectorProps {
   columns: string[];
+  columnLabels?: ReadonlyMap<string, string>;
   value?: string;
   onChange: (value: string) => void;
   label?: React.ReactNode;
@@ -32,6 +33,7 @@ export interface NodeColumnSelectorProps {
  */
 export function NodeColumnSelector({
   columns,
+  columnLabels,
   value,
   onChange,
   label,
@@ -70,7 +72,10 @@ export function NodeColumnSelector({
   if (preserveValue && preserveValue.length > 0 && !optionValues.includes(preserveValue)) {
     optionValues.push(preserveValue);
   }
-  const options: SearchableSelectOption[] = optionValues.map((column) => ({ value: column }));
+  const options: SearchableSelectOption[] = optionValues.map((column) => ({
+    value: column,
+    label: columnLabels?.get(column),
+  }));
 
   return (
     <NodeInputField
@@ -87,6 +92,7 @@ export function NodeColumnSelector({
           ariaLabel={triggerAriaLabel}
           placeholder={placeholder}
           searchPlaceholder="Filter columns… (* and ? wildcards)"
+          filterByValue={columnLabels !== undefined}
           emptyMessage="No matching columns"
           pinnedOptions={
             clearOptionValue ? [{ value: clearOptionValue, label: clearOptionLabel }] : undefined

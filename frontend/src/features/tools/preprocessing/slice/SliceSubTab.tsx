@@ -74,11 +74,11 @@ function SliceSubTabContent(props: SliceSubTabComponentProps) {
             <div>
               <CardTitle className="flex items-center gap-2">
                 <Shuffle className="h-5 w-5" />
-                Sample Rows
+                Sample a Data Block
                 <HelpIcon
                   targetKey="preprocessing.slice.tab"
                   label="Sample sub-tab overview"
-                  tooltip="Create either a contiguous slice or a random sample from the selected data block."
+                  tooltip="Take a random sample or a consecutive range of rows."
                 />
               </CardTitle>
             </div>
@@ -95,15 +95,19 @@ function SliceSubTabContent(props: SliceSubTabComponentProps) {
             }}
           >
             <TabsList>
-              <TabsTrigger value="slice" disabled={!hasSelection}>
-                Slice
-              </TabsTrigger>
               <TabsTrigger value="random_sample" disabled={!hasSelection}>
                 Random sample
               </TabsTrigger>
+              <TabsTrigger value="slice" disabled={!hasSelection}>
+                Row range
+              </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="slice" className="mt-4">
+            <TabsContent value="slice" className="mt-4 space-y-3">
+              <p className="text-description">
+                Take consecutive rows starting at the chosen row. Leave Length blank to take the
+                remaining rows.
+              </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
@@ -125,7 +129,7 @@ function SliceSubTabContent(props: SliceSubTabComponentProps) {
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
                     <Label htmlFor="slice-length">Length</Label>
-                    <HelpIcon targetKey="preprocessing.slice.length" label="Slice length" />
+                    <HelpIcon targetKey="preprocessing.slice.length" label="Row range length" />
                   </div>
                   <Input
                     id="slice-length"
@@ -146,7 +150,10 @@ function SliceSubTabContent(props: SliceSubTabComponentProps) {
               </div>
             </TabsContent>
 
-            <TabsContent value="random_sample" className="mt-4">
+            <TabsContent value="random_sample" className="mt-4 space-y-3">
+              <p className="text-description">
+                Pick a random fraction or number of rows from the Data Block.
+              </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="sample-fraction">Fraction / Count</Label>

@@ -34,8 +34,8 @@ test('[ci] runs CI, with the backend only when non-frontend files changed', () =
   assert.equal(frontend.backend, false);
 });
 
-test('pushes to main and runs by hand check everything', () => {
-  assert.equal(ciScope({ event: 'push', ref: 'refs/heads/main', files: ['README.md'] }).backend, true);
+test('main merge pushes skip CI and manual runs check everything', () => {
+  assert.equal(ciScope({ event: 'push', ref: 'refs/heads/main', messages: ['Release 0.8.0'] }).run, false);
   assert.equal(ciScope({ event: 'workflow_dispatch' }).backend, true);
 });
 

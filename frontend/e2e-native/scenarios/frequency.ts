@@ -353,8 +353,8 @@ export async function frequencyConcordanceScenario(base: string, prefix: string)
     const studyPreview = previews[1];
     if (!referencePreview || !studyPreview)
       throw new Error('Both Concordance previews are required');
-    await expect(referencePreview.$('h3')).toHaveText(names.reference);
-    await expect(studyPreview.$('h3')).toHaveText(names.study);
+    await expect(referencePreview.$('h3')).toHaveText(`${names.reference} (Preview)`);
+    await expect(studyPreview.$('h3')).toHaveText(`${names.study} (Preview)`);
     await expect(referencePreview).toHaveText(expect.stringContaining('2 matches'));
     await expect(studyPreview).toHaveText(expect.stringContaining('1 matches'));
     const tabs = await analysesApi.listTabs(base, undefined, 'concordance');

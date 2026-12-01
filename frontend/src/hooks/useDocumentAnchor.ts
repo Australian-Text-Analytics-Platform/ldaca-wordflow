@@ -39,7 +39,8 @@ export const useDocumentAnchor = ({
       return;
     }
     missingAnchorRef.current = null;
-    anchorElement.style.scrollMarginTop = `${String((headerRef.current?.getBoundingClientRect().height ?? 0) + 12)}px`;
+    const offset = (headerRef.current?.getBoundingClientRect().height ?? 0) + 12;
+    anchorElement.style.scrollMarginTop = `calc(${String(offset)}px / var(--doc-zoom, 1))`;
     anchorElement.scrollIntoView({ block: 'start' });
     const highlightTarget =
       anchorElement.closest('p, li, section, h2, h3, h4, h5') ?? anchorElement;

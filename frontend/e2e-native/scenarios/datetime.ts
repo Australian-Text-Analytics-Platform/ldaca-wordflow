@@ -34,7 +34,8 @@ export async function datetimeScenario(base: string) {
   await expect(browser.$$('[data-sonner-toast]')).toBeElementsArrayOfSize(0);
   await expect(dialog).toBeDisplayed();
   await expect(input).toHaveValue('%Y-%m-%d');
-  await input.setValue('%d/%m/%Y');
+  await dialog.$('button*=17/10/2020').click();
+  await expect(input).toHaveValue('%d/%m/%Y');
   await dialog.$('button=Convert').click();
   await expect(dialog).not.toExist();
   await expect(ambiguous).toHaveText(expect.stringContaining('date and time'));

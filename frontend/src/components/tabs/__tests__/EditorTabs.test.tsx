@@ -122,6 +122,19 @@ describe('EditorTabs', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Analysis 1');
   });
 
+  it('describes a tool tab without changing its accessible name', async () => {
+    const user = userEvent.setup();
+    renderTabs({
+      tabs: [{ id: 'tab-1', title: 'Filter', tooltip: 'Keep rows that match your conditions' }],
+    });
+    const tab = screen.getByRole('tab', { name: 'Filter' });
+    await user.tab();
+    expect(tab).toHaveFocus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Keep rows that match your conditions',
+    );
+  });
+
   it('keeps a single click as activation and double-clicks to rename', async () => {
     const user = userEvent.setup();
     const { onRename, onActivate } = renderTabs();

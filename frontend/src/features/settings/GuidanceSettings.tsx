@@ -1,3 +1,4 @@
+import HelpIcon from '@/components/help/HelpIcon';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -10,7 +11,10 @@ export function GuidanceSettings() {
   return (
     <section className="max-w-prose space-y-5" aria-label="Contextual guidance">
       <div>
-        <h2 className="text-heading-3 font-semibold">Contextual guidance</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-heading-3 font-semibold">Contextual guidance</h2>
+          <HelpIcon targetKey="settings.guidance" label="About contextual guidance" />
+        </div>
         <p className="mt-2 text-description text-body-secondary">
           Short hints explain setup, actions, results and next steps in each tool. They stay out of
           the way while you edit or run work.
@@ -33,13 +37,16 @@ export function GuidanceSettings() {
         Got it remembers a hint. Not now pauses hints until you revisit the tool. Reset history lets
         acknowledged hints appear again and keeps your enable choice.
       </p>
-      <Button
-        variant="outline"
-        onClick={() => setReset(true)}
-        disabled={Object.keys(guidance.acknowledgments).length === 0}
-      >
-        Reset hint history
-      </Button>
+      <div className="flex items-center gap-2">
+        <Button
+          variant="outline"
+          onClick={() => setReset(true)}
+          disabled={Object.keys(guidance.acknowledgments).length === 0}
+        >
+          Reset hint history
+        </Button>
+        <HelpIcon targetKey="settings.reset-hints" label="About resetting hint history" />
+      </div>
       {reset && (
         <ConfirmAction
           title="Reset hint history?"

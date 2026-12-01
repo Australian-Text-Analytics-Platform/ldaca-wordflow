@@ -419,10 +419,12 @@ export function buildPlot(
         data: (grouped.get(key) ?? []).map((r) => {
           const k = text(r, 'interval_key'),
             v = value(r);
+          const end = text(r, 'interval_end');
+          const intervalLabel = end ? `[${k}, ${end})` : k;
           return {
             ...mark(
               k,
-              `${k} · ${categoryLabel(key)}: ${rateLabel(v) ?? text(r, 'value') + (display.normalize ? ` (${String(v)}%)` : '')} · ${text(r, 'contributing_count')} contributing rows`,
+              `${intervalLabel} · ${categoryLabel(key)}: ${rateLabel(v) ?? text(r, 'value') + (display.normalize ? ` (${String(v)}%)` : '')} · ${text(r, 'contributing_count')} contributing rows`,
               x(r),
               v ?? 0,
             ),

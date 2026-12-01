@@ -1,10 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import rehypeRaw from 'rehype-raw';
 import { PartnerLogos } from './help/PartnerLogos';
+import { DocImageViewer, type DocImage } from './help/DocImageViewer';
 import 'katex/dist/katex.min.css';
 import { BUNDLED_DOCUMENT_FILES, type DocumentTarget } from '@/tutorials/documentationRegistry';
 import { APP_VERSION } from '@/config/env';
@@ -118,6 +119,7 @@ function DocumentView({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [documentSourceRoot, setDocumentSourceRoot] = useState<string>('');
+  const [image, setImage] = useState<DocImage | null>(null);
   const [navigationState, setNavigationState] = useState<NavigationState>(() => ({
     propTarget: target,
     currentTarget: target,
@@ -126,7 +128,7 @@ function DocumentView({
     navigationState.propTarget !== target ? target : navigationState.currentTarget;
   const activeAnchor = currentTarget.anchor;
 
-  const { zoom, zoomIn, zoomOut, zoomReset } = useZoom({ keyboardShortcuts: true });
+  const { zoom, zoomIn, zoomOut, zoomReset } = useZoom({ keyboardShortcuts: image === null });
 
   const waiting = loading || loadedFile !== currentTarget.file;
   useDocumentAnchor({
@@ -183,84 +185,99 @@ function DocumentView({
    * Why: bundled docs should keep internal links inside the viewer while external links retain normal browser behavior.
    * Flow: constrain image sizing and alt text, rewrite internal markdown anchors to viewer state, then leave external links opening safely.
    */
-  const markdownComponents: Components = {
-    /** Called by: ReactMarkdown when rendering markdown image nodes inside DocumentView. */
-    img: ({ node: _node, className, alt, src, ...props }) => {
-      const mergedClassName = ['max-w-full h-auto', className].filter(Boolean).join(' ');
-      const resolvedAlt = typeof alt === 'string' ? alt : '';
-      return (
-        <img
-          {...props}
-          src={resolveAssetUrl(src, documentSourceRoot)}
-          className={mergedClassName.trim()}
-          alt={resolvedAlt}
-        />
-      );
-    },
-    /**
-     * Rewrites markdown anchors so document consumers stay inside the modal navigation flow.
-     * Flow: resolve relative markdown hrefs against the current file, route internal `.md` links through navigation state, and pass external links through.
-     */
-    a: ({ node: _node, children, href, target: linkTarget, rel, ...props }) => {
-      const baseFile = currentTarget.file;
-      /**
-       * Called by: the markdown anchor onClick prop to route internal links through DocumentView state.
-       * Flow: parse the clicked href path/hash, resolve the next markdown file, prevent default navigation, then store the next file/anchor target.
-       */
-      const handleClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
-        if (!href || isExternalLink(href)) return;
-        const [rawPath, rawHash] = href.split('#');
-        const nextAnchor = rawHash ? rawHash.trim() : '';
-        let nextFile = baseFile;
-        if (rawPath?.trim()) {
-          const trimmed = rawPath.trim();
-          if (trimmed.startsWith('/')) {
-            nextFile = normalizePath(trimmed.replace(/^\/+/, ''));
-          } else {
-            const baseDir = baseFile.includes('/')
-              ? baseFile.slice(0, baseFile.lastIndexOf('/') + 1)
-              : '';
-            nextFile = normalizePath(`${baseDir}${trimmed}`);
-          }
-        }
-        if (!nextFile.endsWith('.md')) return;
-        event.preventDefault();
-        setNavigationState({
-          propTarget: target,
-          currentTarget: {
-            kind: currentTarget.kind,
-            key: `link:${nextFile}#${nextAnchor}`,
-            file: nextFile,
-            anchor: nextAnchor,
-          },
-        });
-      };
-
-      if (isExternalLink(href)) {
+  // ReactMarkdown treats these renderers as component types. Keep them stable
+  // across zoom and viewer changes so opening a picture preserves its trigger.
+  const markdownComponents = useMemo<Components>(
+    () => ({
+      /** Called by: ReactMarkdown when rendering markdown image nodes inside DocumentView. */
+      img: ({ node: _node, className, alt, src, ...props }) => {
+        const mergedClassName = ['max-w-full h-auto', className].filter(Boolean).join(' ');
+        const resolvedAlt = typeof alt === 'string' ? alt : '';
+        const resolvedSrc = resolveAssetUrl(src, documentSourceRoot);
+        const picture = (
+          <img {...props} src={resolvedSrc} className={mergedClassName.trim()} alt={resolvedAlt} />
+        );
+        if (!resolvedSrc || !resolvedAlt.trim() || props.style) return picture;
         return (
-          <a
-            {...props}
-            href={href}
-            onClick={externalLink}
-            target={linkTarget ?? '_blank'}
-            rel={rel ?? 'noopener noreferrer'}
+          <button
+            type="button"
+            className="block max-w-full cursor-zoom-in rounded-sm focus-visible:outline-2 focus-visible:outline-focus mx-auto"
+            aria-label={`Enlarge image: ${resolvedAlt}`}
+            title="Enlarge image"
+            onClick={({ currentTarget: opener }) =>
+              setImage({ src: resolvedSrc, alt: resolvedAlt, opener })
+            }
           >
+            {picture}
+          </button>
+        );
+      },
+      /**
+       * Rewrites markdown anchors so document consumers stay inside the modal navigation flow.
+       * Flow: resolve relative markdown hrefs against the current file, route internal `.md` links through navigation state, and pass external links through.
+       */
+      a: ({ node: _node, children, href, target: linkTarget, rel, ...props }) => {
+        const baseFile = currentTarget.file;
+        /**
+         * Called by: the markdown anchor onClick prop to route internal links through DocumentView state.
+         * Flow: parse the clicked href path/hash, resolve the next markdown file, prevent default navigation, then store the next file/anchor target.
+         */
+        const handleClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+          if (!href || isExternalLink(href)) return;
+          const [rawPath, rawHash] = href.split('#');
+          const nextAnchor = rawHash ? rawHash.trim() : '';
+          let nextFile = baseFile;
+          if (rawPath?.trim()) {
+            const trimmed = rawPath.trim();
+            if (trimmed.startsWith('/')) {
+              nextFile = normalizePath(trimmed.replace(/^\/+/, ''));
+            } else {
+              const baseDir = baseFile.includes('/')
+                ? baseFile.slice(0, baseFile.lastIndexOf('/') + 1)
+                : '';
+              nextFile = normalizePath(`${baseDir}${trimmed}`);
+            }
+          }
+          if (!nextFile.endsWith('.md')) return;
+          event.preventDefault();
+          setNavigationState({
+            propTarget: target,
+            currentTarget: {
+              kind: currentTarget.kind,
+              key: `link:${nextFile}#${nextAnchor}`,
+              file: nextFile,
+              anchor: nextAnchor,
+            },
+          });
+        };
+
+        if (isExternalLink(href)) {
+          return (
+            <a
+              {...props}
+              href={href}
+              onClick={externalLink}
+              target={linkTarget ?? '_blank'}
+              rel={rel ?? 'noopener noreferrer'}
+            >
+              {children}
+            </a>
+          );
+        }
+
+        const renderedHref =
+          href?.endsWith('.md') || href?.includes('.md#')
+            ? href
+            : resolveAssetUrl(href, documentSourceRoot);
+        return (
+          <a {...props} href={renderedHref} onClick={handleClick}>
             {children}
           </a>
         );
-      }
-
-      const renderedHref =
-        href?.endsWith('.md') || href?.includes('.md#')
-          ? href
-          : resolveAssetUrl(href, documentSourceRoot);
-      return (
-        <a {...props} href={renderedHref} onClick={handleClick}>
-          {children}
-        </a>
-      );
-    },
-  };
+      },
+    }),
+    [currentTarget, documentSourceRoot, target],
+  );
 
   return (
     <div ref={documentRef} className="@container/document min-h-screen bg-editor">
@@ -321,11 +338,13 @@ function DocumentView({
       </header>
       <main className="max-w-4xl mx-auto bg-surface rounded-lg border border-surface-border mt-6 mb-10 p-6">
         <div
-          className="prose prose-vscode prose-img:mx-auto mx-auto"
-          style={{
-            transform: `scale(${String(zoom)})`,
-            transformOrigin: 'top center',
-          }}
+          className="prose prose-vscode prose-img:mx-auto mx-auto wrap-anywhere"
+          style={
+            {
+              zoom,
+              '--doc-zoom': zoom,
+            } as React.CSSProperties
+          }
         >
           {waiting && <div className="text-center text-description">Loading…</div>}
           {error && <div className="text-error">{error}</div>}
@@ -340,6 +359,7 @@ function DocumentView({
           )}
         </div>
       </main>
+      {image && <DocImageViewer image={image} onClose={() => setImage(null)} />}
     </div>
   );
 }

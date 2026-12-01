@@ -47,6 +47,9 @@ preview; click again to deselect while leaving the preview open. Graph and sideb
 selection agree. Clear selection leaves previews open. Use **Add to tool** or
 double-click a graph card to add Builder inputs.
 
+Use **Export** in a sidebar Data Block’s **More options** menu to open the
+same export dialog as the Project Graph.
+
 Selected input cards show the source, document column and, where relevant,
 tokeniser and source colour. Choices wrap in narrow panes. Shortened names have
 immediate hover/focus tooltips; fully visible names do not. Removing an input card
@@ -94,7 +97,7 @@ The sidebar and Builder inputs continue to use visible Data Blocks.
   Plain drag previews a transfer to an input panel. Hold **Command** on macOS or
   **Ctrl** elsewhere while dragging to move the graph card. Double-click does not
   zoom the graph.
-- Data Block drags highlight only active inputs that can add that block in the
+- Drag a Data Block from the sidebar or graph. Data Block drags highlight only active inputs that can add that block in the
   current project. File drags highlight file-import areas instead. Dropping a
   Data Block back onto the graph leaves the active tool unchanged.
   Valid destinations show a translucent **Add data block here** mask as soon as dragging starts;
@@ -151,13 +154,16 @@ Multiple-column deletion is atomic: Tables show a permanent-change warning;
 Views support one Undo. [Column tools](./preprocessing.md) explain each operation.
 
 Type labels remain plain while Row Details and exports retain exact stored types
-and values. Text-to-datetime conversion offers three source examples, bounded
-format detection and explicit DuckDB formats. Conversion validates the complete
-source and fails atomically with examples if any value is invalid.
+and values. If automatic datetime conversion cannot choose a format, compare
+the source samples with the format examples. Select an example to fill the field
+or enter your own format. Match the punctuation and spaces, including the space
+in `.%f %z` when fractional seconds are followed by a spaced UTC offset.
+Conversion validates the complete source and leaves the column intact on failure.
 
 Click a row to open **Row Details** with complete document and metadata contents,
 including nested JSON and source fields beginning with `__`. Previous/Next follows
-the displayed ordering across pages. Missing cells remain compact; selection
+the displayed ordering across pages. With Row Details open, press **Left** or
+**Right** to step between rows. Missing cells remain compact; selection
 controls distinguish missing, empty text and blank text. Mouse wheel scrolls the
 pane; Shift provides horizontal movement where supported.
 
@@ -190,48 +196,20 @@ and background tasks alive.
 <h2 id="help-ui-appearance">Appearance</h2>
 
 Settings → General → Appearance offers Light 2026 and Dark 2026. The choice applies
-immediately and is saved to this device. Charts retain source identity colours;
-figure exports have a white ground. Opaque headers keep text readable while
+immediately. Charts retain source identity colours.
+Opaque headers keep text readable while
 scrolling. Long names and CJK text wrap within their available panes.
 
-Settings is available from the workspace cog and the web welcome dialog. Its
-five sections are **General**, **AI**, **Portal**, **Storage** and **Guidance**.
-Closing Settings returns to the same workspace or welcome dialog without losing
-drafts. Preferences belong to this desktop installation, single-user web host,
-or signed-in web account, as described in the dialog.
-
-**AI** manages connections and their credentials. Annotation's **Manage
-connections** shortcut opens the same manager; choosing a provider and model
-still happens in Annotation. Built-in connections cannot be edited or deleted.
-Custom connections support renaming, credential replacement/removal and confirmed
-individual deletion.
-
-**Portal** explains LDaCA access. Enter a token inline in Data Loader’s LDaCA
-source for restricted collections. It stays in this window’s memory until the
-window closes. Public collections work without a token.
-
-**Storage** shows the application's resolved folders and web project/data
-libraries. Web locations are on the server or worker, not your local computer.
-Desktop can open existing folders; web can copy their paths. This page does not
-change storage locations. **Inspect cache sizes** reads reusable token and
-embedding cache sizes on demand. Each **Clear** requires its own confirmation and
-is unavailable while that cache is in use. Models, assets, projects and saved
-analysis outputs are retained. After clearing embeddings, a Topic adjustment may
-ask you to Rerun if it needs segment vectors that are no longer cached.
-
-**Guidance** enables contextual hints and resets their history after confirmation.
-Hints explain the active tool's setup, main action, results and next steps.
-An outline highlights the area the hint explains. **Got it** or using the target
-control remembers the hint and removes its outline. Another hint waits until a
-later user action;
-**Not now**, its close icon, clicking outside or Escape pauses hints until the
-next visit to that tool. **Disable hints** turns
-them off. Hints leave keyboard focus alone and pause during dialogs, editing or
-running work. Resetting history keeps your current enable choice.
+See [Settings](./settings.md) for the available sections and preference scope.
 
 <h2 id="help-ui-help-feedback">Help and Feedback</h2>
 
 Help opens bundled guides with a pinned title, partner logos and zoom controls.
+Text wraps at the chosen zoom. While Help is open, **Cmd/Ctrl** with **+**,
+**−**, or **0** controls Help zoom. Select a screenshot to open it in a larger
+viewer. Zoom in and scroll to inspect details, or select **Fit** to reset the
+picture. The same shortcuts control the picture while its viewer is open.
+Press **Escape** to return to the screenshot in the article.
 The desktop **Help → Wordflow Help** menu opens the Help home. On macOS, the
 native Help search also finds bundled Wordflow sections. Help stays available
 while an analysis is running.
@@ -266,8 +244,9 @@ Your manual toggle is retained while that form remains mounted.
 
 In Trends, Concordance, AI Annotation and Topic Modelling, turning Advanced
 off applies the backend defaults on the next Preview or Run. Turn it back on
-to recover the settings you entered. The current result stays on screen. In
-other panels, Advanced is a disclosure and collapsing it keeps the active
+to recover the settings you entered. The current result stays on screen. With
+Contextual Guidance enabled, a reminder appears while Advanced is off. Choose
+**Got it** to dismiss it for that tool. In other panels, Advanced is a disclosure and collapsing it keeps the active
 settings. Hidden controls cannot receive keyboard focus or Data Block drops.
 Advanced validation errors reveal the section; primary actions, output names,
 recovery controls and blocking warnings stay outside it. Simple panels omit an

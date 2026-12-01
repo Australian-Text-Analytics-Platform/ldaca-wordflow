@@ -1,3 +1,4 @@
+import { AdvancedReminder, type AdvancedReminderTool } from '@/features/guidance/AdvancedReminder';
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -34,12 +35,14 @@ export function AdvancedParameters({
   error,
   children,
   className,
+  reminderTool,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   error?: string;
   children: ReactNode;
   className?: string;
+  reminderTool?: AdvancedReminderTool;
 }) {
   const body = useRef<HTMLDivElement>(null);
   const revealError = useEffectEvent(() => {
@@ -57,16 +60,19 @@ export function AdvancedParameters({
       onOpenChange={onOpenChange}
       className={cn('flex min-w-0 flex-col gap-3', className)}
     >
-      <CollapsibleTrigger asChild>
-        <Button type="button" variant="ghost" className="self-start">
-          <ChevronRight
-            data-icon="inline-start"
-            className={open ? 'rotate-90' : undefined}
-            aria-hidden="true"
-          />
-          Advanced
-        </Button>
-      </CollapsibleTrigger>
+      <div className="flex flex-wrap items-center gap-x-2">
+        <CollapsibleTrigger asChild>
+          <Button type="button" variant="ghost" className="self-start">
+            <ChevronRight
+              data-icon="inline-start"
+              className={open ? 'rotate-90' : undefined}
+              aria-hidden="true"
+            />
+            Advanced
+          </Button>
+        </CollapsibleTrigger>
+        {!open && reminderTool && <AdvancedReminder tool={reminderTool} />}
+      </div>
       {error && (
         <p role="alert" className="text-body text-error">
           {error}

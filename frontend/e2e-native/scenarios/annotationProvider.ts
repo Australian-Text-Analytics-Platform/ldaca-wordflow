@@ -4,6 +4,8 @@ type Mode = 'success' | 'authentication' | 'hold' | 'partial';
 /** Only the external service is controlled; app HTTP, batching, retries and publication are real. */
 export async function annotationProvider() {
   let mode: Mode = 'success';
+  let designs = 0;
+  let designMode: 'success' | 'hold' | 'invalid' = 'success';
   const calls: string[][] = [];
   let active = 0,
     peak = 0;
@@ -32,7 +34,28 @@ export async function annotationProvider() {
         response.end('{}');
         return;
       }
-      const documents = JSON.parse(message.content) as string[];
+      const input = JSON.parse(message.content) as string[] | { brief: string; sample: string[] };
+      if (!Array.isArray(input)) {
+        designs++;
+        const codes = [
+          { code: 'Transport', description: 'Mentions transport policy', catch_all: false },
+          { code: 'Housing', description: 'Mentions housing policy', catch_all: false },
+          { code: 'Other', description: 'Neither class applies', catch_all: true },
+        ];
+        const reply = () => {
+          held.delete(reply);
+          const answer = designMode === 'invalid'
+            ? { codes: [codes[0], codes[0], codes[2]] }
+            : { codes };
+          response.end(JSON.stringify({
+            choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(answer) } }],
+          }));
+        };
+        if (designMode === 'hold') held.add(reply);
+        else reply();
+        return;
+      }
+      const documents = input;
       calls.push(documents);
       active++;
       peak = Math.max(peak, active);
@@ -71,6 +94,10 @@ export async function annotationProvider() {
     endpoint: `http://127.0.0.1:${String(address.port)}/v1`,
     calls,
     requests: () => calls.length,
+    designs: () => designs,
+    setDesignMode(value: typeof designMode) {
+      designMode = value;
+    },
     peak: () => peak,
     setMode(value: Mode) {
       mode = value;

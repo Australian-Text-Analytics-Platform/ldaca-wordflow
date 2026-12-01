@@ -49,7 +49,10 @@ impl Concordance {
             return Self::new(query, options);
         }
         options.regex = true;
-        Self::new(&literal_word_pattern(query), options)
+        Self::new(
+            &literal_pattern(query, r"\b{start-half}", r"\b{end-half}"),
+            options,
+        )
     }
     pub fn new(query: &str, options: ConcordanceOptions) -> Result<Self> {
         let pattern = if options.regex {
@@ -77,6 +80,10 @@ impl Concordance {
 /// Escape literal text and relax boundaries at edges written without word spaces.
 /// Hangul keeps boundaries because Korean normally separates words with spaces.
 pub fn literal_word_pattern(query: &str) -> String {
+    literal_pattern(query, r"\b", r"\b")
+}
+
+fn literal_pattern(query: &str, left_edge: &str, right_edge: &str) -> String {
     let unspaced = |c: char| {
         matches!(c as u32,
         0x0e00..=0x0eff | 0x1000..=0x109f | 0x1780..=0x17ff | 0x3005..=0x3007 |
@@ -86,12 +93,12 @@ pub fn literal_word_pattern(query: &str) -> String {
     let start = if query.chars().next().is_some_and(unspaced) {
         ""
     } else {
-        r"\b"
+        left_edge
     };
     let end = if query.chars().next_back().is_some_and(unspaced) {
         ""
     } else {
-        r"\b"
+        right_edge
     };
     format!("{start}(?:{}){end}", regex::escape(query))
 }
@@ -519,6 +526,32 @@ mod tests {
             .all(|hit| hit.left_context.is_empty() && hit.right_context.is_empty()));
         assert!(search.find(" ").unwrap().is_empty());
     }
+    #[test]
+    fn whole_word_punctuation_checks_the_characters_outside_the_literal() {
+        let cases = [
+            ("C++", "😀 C++ C++17 C++.", vec![(2, 5), (12, 15)]),
+            (
+                "#reef",
+                "#reef abc#reef #reefs (#reef)",
+                vec![(0, 5), (23, 28)],
+            ),
+            ("(sic)", "x(sic)y (sic)", vec![(8, 13)]),
+            ("++", "++ a++ ++a", vec![(0, 2)]),
+        ];
+        for (query, text, offsets) in cases {
+            let search = Concordance::literal_whole_word(query, Default::default()).unwrap();
+            let hits = search.find(text).unwrap();
+            assert_eq!(
+                hits.iter()
+                    .map(|hit| (hit.start_idx, hit.end_idx))
+                    .collect::<Vec<_>>(),
+                offsets,
+                "{query}: {text}"
+            );
+            assert!(hits.iter().all(|hit| hit.matched_text == query));
+        }
+    }
+
     #[test]
     fn whole_word_literals_follow_script_edges_without_weakening_latin_or_hangul() {
         for (query, text, expected) in [

@@ -85,6 +85,7 @@ pub struct PreparedInference {
     connection: Connection,
     key: Option<String>,
     config: Inference,
+    context_window: Option<usize>,
 }
 impl AiConfiguration {
     pub async fn prepare_inference(
@@ -130,6 +131,7 @@ impl AiConfiguration {
             connection,
             key,
             config,
+            context_window: None,
         })
     }
 }
@@ -156,6 +158,52 @@ fn interrupted() -> Error {
 }
 
 impl PreparedInference {
+    /// Probe only providers whose catalogues can supply an explicit context limit.
+    pub(crate) async fn discover_context_window(&mut self, cancellation: &CancellationToken) {
+        let provider = self.connection.provider;
+        if !matches!(provider, Provider::Openrouter | Provider::Custom) {
+            return;
+        }
+        let Ok(base) = endpoint(&self.connection) else {
+            return;
+        };
+        let paths: &[_] = if provider == Provider::Custom {
+            &["/model/info", "/models"]
+        } else {
+            &["/models"]
+        };
+        for path in paths {
+            let request = authorize(
+                self.client.get(format!("{base}{path}")),
+                provider,
+                self.key.as_deref(),
+            )
+            .timeout(Duration::from_secs(2));
+            let fetch = async {
+                request
+                    .send()
+                    .await
+                    .ok()?
+                    .error_for_status()
+                    .ok()?
+                    .json::<Value>()
+                    .await
+                    .ok()
+            };
+            let payload = tokio::select! {
+                () = cancellation.cancelled() => return,
+                payload = fetch => payload,
+            };
+            if let Some(window) = payload
+                .as_ref()
+                .and_then(|value| context_window(value, self.config.model.trim()))
+            {
+                self.context_window = Some(window);
+                return;
+            }
+        }
+    }
+
     /// Call with bounded document batches. No source metadata or row identifiers enter provider payloads.
     pub async fn predict(
         &self,
@@ -203,15 +251,20 @@ impl PreparedInference {
             serde_json::to_string(codes)?,
             serde_json::to_string(examples)?
         );
-        let jobs = texts
-            .chunks(self.config.batch_size)
-            .enumerate()
-            .map(move |(index, chunk)| {
+        let budget = self.context_window.map(|window| {
+            let thinking =
+                thinking_budget(self.connection.provider, &self.config).unwrap_or_default();
+            (window - window / 10)
+                .saturating_sub(4096 + thinking as usize + estimated_tokens(&system))
+        });
+        let jobs = batch_ranges(texts, self.config.batch_size, budget)
+            .into_iter()
+            .map(move |(start, end)| {
                 let system = system.clone();
                 async move {
-                    self.predict_batch(chunk, codes, &system, cancellation)
+                    self.predict_batch(&texts[start..end], codes, &system, cancellation)
                         .await
-                        .map(|rows| (index * self.config.batch_size, rows))
+                        .map(|rows| (start, rows))
                 }
             });
         Ok(stream::iter(jobs).buffer_unordered(self.config.concurrency))
@@ -284,6 +337,22 @@ impl PreparedInference {
             })
             .collect()
     }
+    /// Use the same provider transport for a categorical Codebook draft.
+    pub(crate) async fn design_codebook(
+        &self,
+        system: &str,
+        user: &str,
+        cancellation: &CancellationToken,
+    ) -> Result<String> {
+        if self.connection.provider == Provider::Apple {
+            return super::apple::design_codebook(system, user, cancellation)
+                .await
+                .map_err(|(_, error)| error);
+        }
+        self.complete(system, user, &[], 0, cancellation)
+            .await
+            .map_err(|failure| failure.error)
+    }
     async fn complete(
         &self,
         system: &str,
@@ -346,6 +415,61 @@ impl PreparedInference {
             result = operation => result,
         }
     }
+}
+fn context_window(body: &Value, model: &str) -> Option<usize> {
+    body.get("data")?
+        .as_array()?
+        .iter()
+        .filter(|row| {
+            ["id", "model_name"]
+                .iter()
+                .any(|key| row.get(key).and_then(Value::as_str) == Some(model))
+        })
+        .filter_map(|row| {
+            [
+                "/model_info/max_input_tokens",
+                "/context_length",
+                "/top_provider/context_length",
+                "/max_model_len",
+                "/model_info/max_tokens",
+            ]
+            .iter()
+            .filter_map(|path| row.pointer(path)?.as_u64())
+            .filter_map(|value| usize::try_from(value).ok())
+            .filter(|value| *value >= 1024)
+            .min()
+        })
+        .min()
+}
+
+fn estimated_tokens(text: &str) -> usize {
+    let non_ascii = text
+        .chars()
+        .filter(|c| !c.is_ascii())
+        .map(char::len_utf8)
+        .sum::<usize>();
+    (text.len() - non_ascii).div_ceil(3) + text.chars().filter(|c| !c.is_ascii()).count() * 2
+}
+
+fn batch_ranges(texts: &[String], max_rows: usize, budget: Option<usize>) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    let mut start = 0;
+    let mut tokens = 0;
+    for (end, text) in texts.iter().enumerate() {
+        let size = budget.map_or(0, |_| estimated_tokens(text) + 4);
+        if end - start == max_rows
+            || (end > start && budget.is_some_and(|limit| tokens + size > limit))
+        {
+            ranges.push((start, end));
+            start = end;
+            tokens = 0;
+        }
+        tokens += size;
+    }
+    if start < texts.len() {
+        ranges.push((start, texts.len()));
+    }
+    ranges
 }
 fn transport_failure(error: reqwest::Error) -> Failure {
     Failure {
@@ -631,9 +755,37 @@ mod tests {
             },
             key: None,
             config: config(),
+            context_window: None,
         };
         (inference, calls, stop, task)
     }
+    #[test]
+    fn known_model_limits_split_long_batches_before_submission() {
+        let texts = vec![
+            "x".repeat(300),
+            "x".repeat(300),
+            "短い".into(),
+            "short".into(),
+        ];
+        assert_eq!(batch_ranges(&texts, 4, None), vec![(0, 4)]);
+        assert_eq!(batch_ranges(&texts, 4, Some(125)), vec![(0, 1), (1, 4)]);
+        assert_eq!(batch_ranges(&texts, 2, None), vec![(0, 2), (2, 4)]);
+        assert_eq!(
+            context_window(
+                &json!({"data":[{"id":"test","context_length":8192},{"model_name":"test","model_info":{"max_input_tokens":6144}}]}),
+                "test"
+            ),
+            Some(6144)
+        );
+        assert_eq!(
+            context_window(
+                &json!({"data":[{"id":"other","context_length":8192}]}),
+                "test"
+            ),
+            None
+        );
+    }
+
     #[tokio::test]
     async fn splitting_preserves_duplicates_null_predictions_and_failed_rows() {
         let (inference, calls, stop, task) = fixture(StatusCode::OK).await;

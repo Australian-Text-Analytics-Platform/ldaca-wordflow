@@ -1,8 +1,10 @@
+import type { CodeDesignerSettings } from './CodeDesigner';
 import type { AnnotationRequest, AnnotationSetup } from '@/features/tools/annotation/api';
 import { createAnalysisDraftStore } from '../common/analysisDraftStore';
 import { renameInput, type Rename } from '../common/renameReferences';
 export interface AnnotationDraft {
   setup: AnnotationSetup;
+  designer?: CodeDesignerSettings;
   execution?: Omit<AnnotationRequest, 'setup'>;
 }
 export const useAnnotationState = createAnalysisDraftStore<AnnotationDraft>(renameAnnotationDraft);

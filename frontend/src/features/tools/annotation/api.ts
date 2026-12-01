@@ -1,4 +1,5 @@
-import { request } from '@/api/client';
+import { readEventStream } from '@/api/readEventStream';
+import { ProjectError, request } from '@/api/client';
 import type { components } from '@/api/generated/native';
 import { type CellEditSession } from '@/features/table-editing/api';
 import { type Analysis } from '@/features/tools/common/analysisApi';
@@ -98,14 +99,30 @@ export type AnnotationPreview = components['schemas']['AnnotationPreviewMetadata
   table: Table<TypeMap>;
 };
 
+export async function checkAnnotationDestination(
+  base: string,
+  tab: string,
+  input: AnnotationRequest,
+  basic: boolean,
+): Promise<components['schemas']['AnnotationPreflight']> {
+  return (
+    await request(base, '/api/project/tabs/{id}/annotation/preflight', 'post', {
+      path: { id: tab },
+      body: wireAnnotation(input, basic),
+    })
+  ).json();
+}
+
 export async function runAnnotation(
   base: string,
   tab: string,
   input: AnnotationRequest,
   basic = false,
+  confirmation?: string,
 ) {
   await request(base, '/api/project/tabs/{id}/annotation', 'post', {
     path: { id: tab },
+    query: { confirmation },
     body: wireAnnotation(input, basic),
   });
 }
@@ -205,4 +222,34 @@ export async function annotationDiagnostics(
     signal,
   });
   return decodeArrowData(tableFromIPC<TypeMap>(new Uint8Array(await response.arrayBuffer())));
+}
+
+export type CodeDesignRequest = components['schemas']['CodeDesignRequest'];
+export type DesignedCode = components['schemas']['DesignedCode'];
+
+export async function designCodebook(
+  base: string,
+  tab: string,
+  body: CodeDesignRequest,
+  signal: AbortSignal,
+  onProgress: (stage: string) => void,
+) {
+  const response = await request(base, '/api/project/tabs/{id}/annotation/code-designer', 'post', {
+    path: { id: tab },
+    body,
+    signal,
+  });
+  return readEventStream(
+    response,
+    signal,
+    (data) => {
+      const update = JSON.parse(data) as components['schemas']['CodeDesignUpdate'];
+      if (update.state === 'failed')
+        throw new ProjectError(update.error.message, JSON.stringify({ error: update.error }));
+      if (update.state === 'complete') return update.codes;
+      onProgress(update.stage);
+    },
+    'Code Designer streaming is unavailable.',
+    'The Code Designer connection closed. Try designing the Codebook again.',
+  );
 }

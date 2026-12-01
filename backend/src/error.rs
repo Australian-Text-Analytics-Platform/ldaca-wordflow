@@ -65,6 +65,7 @@ impl IntoResponse for Error {
             | "nothing_to_undo"
             | "task_active"
             | "analysis_busy"
+            | "annotation_confirmation_stale"
             | "topic_adjustment_stale"
             | "session_changed"
             | "file_exists"

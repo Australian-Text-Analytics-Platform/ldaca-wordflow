@@ -38,14 +38,20 @@ still encounter incompatible values later, reported through the error notificati
 
 Width defaults to 1. Leave origin empty to use the smallest usable axis value,
 or enter an origin explicitly. Fractional widths and negative axes are supported.
+Each numeric interval includes its lower bound and excludes its upper bound.
+For floating-point axes, Trends uses the decimal representation of each value
+to place it at a boundary. Point descriptions show both bounds.
 For extremely large exact values, the renderer may label an offset axis to keep
 adjacent observations distinct; tooltips retain original values.
 
 <h3 id="help-sequential-group-by">Group the observations</h3>
 
-Use **Add** in Grouping to select distinct columns. Each row shows its
-distinct-value count and a remove button; removing all groups restores a single
-series for all rows. Exact spellings remain distinct unless Uncased is enabled in Results.
+Use **Add** in Grouping to select distinct columns. The picker shows column types
+and counts distinct values, including a group for missing values when present.
+It flags columns above 16 values to help you anticipate a crowded chart. These
+columns are still selectable, and combining columns can create more series.
+Removing all groups restores a single series for all rows. Exact spellings
+remain distinct unless Uncased is enabled in Results.
 Choose Count rows (default), Sum, Mean or Median. The last three require a numeric
 measurement column. Invalid measurements are reported separately.
 

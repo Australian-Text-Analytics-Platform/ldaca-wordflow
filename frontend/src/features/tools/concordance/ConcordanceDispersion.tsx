@@ -109,6 +109,8 @@ export function ConcordanceDispersion({
     gridColor,
     series,
   );
+  const previewLabel = saved ? '' : ' (Preview)';
+  const chartTitle = `Where matches occur in the documents${previewLabel}`;
   const chartHost = useRef<HTMLDivElement>(null);
   const anchor = useRef<{ key: string; bin: number } | null>(null);
   const selectedCount = (counts: number[]) =>
@@ -133,7 +135,7 @@ export function ConcordanceDispersion({
         for (const text of wrapFigureText(label, Math.max(12, Math.floor((width - 24) / 8))))
           lines.push({ text, color: fill, hidden });
       };
-      appendLabel(`Concordance: ${search.query} · ${chartMode} · ${String(binCount)} bins`);
+      appendLabel(`Concordance${previewLabel}: ${search.query} · ${chartMode} · ${String(binCount)} bins`);
       appendLabel(
         sourceIndices.map((index) => inputs[index]?.source.name ?? 'Unavailable').join(' / '),
       );
@@ -169,7 +171,7 @@ export function ConcordanceDispersion({
       clone.setAttribute('viewBox', `0 0 ${String(width)} ${String(fullHeight)}`);
       return saveGeneratedExport(
         await buildChartExport(clone, format),
-        `concordance-${chartMode}.${format}`,
+        `concordance-${chartMode}${saved ? '' : '_preview'}.${format}`,
       );
     },
   });
@@ -349,6 +351,7 @@ export function ConcordanceDispersion({
       </div>
       {!proportional && ready && (
         <div ref={chartHost}>
+          <h4 className="font-semibold">{chartTitle}</h4>
           <p className="text-description">
             {scope}
             {sourceIndices.length > 1 ? ' Counts are pooled by term across both Data Blocks.' : ''}
@@ -358,7 +361,7 @@ export function ConcordanceDispersion({
             height={240}
             pointCount={binCount}
             dataResetKey={dataKey}
-            ariaLabel={`Concordance ${chartMode} distribution`}
+            ariaLabel={`Concordance ${chartMode} distribution${previewLabel}`}
             selectedIndices={new Set(bins)}
             onSelect={
               saved && !outdated

@@ -1,5 +1,5 @@
 import { objectRef, type DataTarget, type ObjectRef } from '@/features/project/objects';
-import { createContext, use, useEffect, useId, useRef } from 'react';
+import { createContext, use, useEffect, useId, useRef, type DragEvent } from 'react';
 import { toast } from 'sonner';
 import { create } from 'zustand';
 import type { ToolId } from '../toolIds';
@@ -9,6 +9,23 @@ export const ToolInputScope = createContext<{ base: string; tool: ToolId; active
   null,
 );
 export const DATA_BLOCK_TRANSFER = 'application/x-wordflow-data-block';
+export function dataBlockDragProps(base: string | undefined, target: DataTarget) {
+  return {
+    draggable: base !== undefined,
+    onDragStart: (event: DragEvent) => {
+      if (base === undefined) {
+        event.preventDefault();
+        return;
+      }
+      event.dataTransfer.effectAllowed = 'copy';
+      const transfer = { base, target: objectRef(target) };
+      useInputDestinations.setState({ dragged: transfer, hovered: null, dropHandled: false });
+      event.dataTransfer.setData(DATA_BLOCK_TRANSFER, JSON.stringify(transfer));
+    },
+    onDragEnd: () => useInputDestinations.setState({ dragged: null, hovered: null }),
+  };
+}
+
 interface Destination {
   id: string;
   base: string;

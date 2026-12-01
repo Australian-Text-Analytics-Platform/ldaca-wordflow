@@ -30,6 +30,7 @@ export interface SearchableSelectProps {
   /** Custom button rendered through the Popover's accessible trigger. */
   trigger?: React.ReactElement;
   searchPlaceholder?: string;
+  filterByValue?: boolean;
   emptyMessage?: React.ReactNode;
   disabled?: boolean;
   ariaLabel?: string;
@@ -55,6 +56,7 @@ export function SearchableSelect({
   triggerPrefix,
   trigger,
   searchPlaceholder = 'Type to filter… (* and ? wildcards)',
+  filterByValue = false,
   emptyMessage = 'No matches',
   disabled,
   ariaLabel,
@@ -73,7 +75,9 @@ export function SearchableSelect({
   const matcher = createWildcardMatcher(query);
   const matchedOptions = matcher
     ? options.filter(
-        (option) => matcher(option.value) || (option.label !== undefined && matcher(option.label)),
+        (option) =>
+          matcher(option.value) ||
+          (!filterByValue && option.label !== undefined && matcher(option.label)),
       )
     : options;
   const pinnedRows = pinnedOptions ?? [];

@@ -8,7 +8,7 @@ import * as projectApi from '@/features/project/api';
 import * as objectsApi from '@/features/project/objects';
 import * as analysesApi from '@/features/tools/common/analysisApi';
 import * as tasksApi from '@/features/project/tasksApi';
-export async function concordanceScenario(base: string, prefix: string) {
+export async function concordanceScenario(base: string, prefix: string, verifyPreview?: () => Promise<void>) {
   const name = `${prefix}_documents`;
   await projectApi.executeSql(
     base,
@@ -53,6 +53,10 @@ export async function concordanceScenario(base: string, prefix: string) {
   await expect(results.$('[role="tab"]=Table')).toHaveAttribute('aria-selected', 'true');
   await expect(results.$('button=Preview')).not.toExist();
   await expect(results.$('button=Saved results')).not.toExist();
+  await expect(results.$('button=Add to Project')).toBeDisabled();
+  await expect(results.$('button=Download Preview')).toBeEnabled();
+  await expect(results).toHaveText(expect.stringContaining('Choose Run to check all documents.'));
+  await verifyPreview?.();
   await results.$('button*=Metadata').click();
   const columns = $('[role="dialog"][aria-label="Concordance metadata columns"]');
   await columns.waitForDisplayed();

@@ -111,7 +111,7 @@ export interface UseSliceSubTabResult {
 const PREVIEW_DEBOUNCE_MS = 400;
 const DEFAULT_RANDOM_SEED = '0';
 const DEFAULT_SLICE_FORM_VALUES: SliceFormValues = {
-  mode: 'slice',
+  mode: 'random_sample',
   offsetInput: '0',
   lengthInput: '',
   sampleSizeInput: '',
@@ -387,7 +387,7 @@ export const useSliceSubTab = (props: SliceSubTabProps): UseSliceSubTabResult =>
         },
       });
     } catch (error) {
-      const operationLabel = mode === 'slice' ? 'Slice' : 'Random sample';
+      const operationLabel = mode === 'slice' ? 'Row range' : 'Random sample';
       const message = error instanceof Error ? error.message : `${operationLabel} operation failed`;
       onAlert(`${operationLabel} failed: ${message}`);
     }

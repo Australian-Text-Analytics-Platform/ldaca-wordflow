@@ -2,6 +2,16 @@ import { browser, expect } from '@wdio/globals';
 import { it } from 'mocha';
 import { Key } from 'webdriverio';
 import { post, role, screenshot, testId } from './fixtures';
+import { helpZoomScenario } from '../e2e-native/scenarios/helpZoom';
+
+it('reflows Help and enlarges an image in a narrow window', async () => {
+  await browser.url('/');
+  await helpZoomScenario({
+    afterOpen: async () => {
+      await browser.setViewport({ width: 700, height: 650 });
+    },
+  });
+});
 
 it('fits Tools, resizes from its visible height and keeps bundled Help anchors below the pinned header', async () => {
   await browser.url('/');
@@ -55,6 +65,8 @@ it('fits Tools, resizes from its visible height and keeps bundled Help anchors b
   ));
   await role('link', { name: 'Interface', exact: false }, dialog).click();
   await expect(dialog.$('#help-ui-overview')).toHaveText('Interface');
+  const zoomIn = role('button', { name: 'Zoom in', exact: true }, dialog);
+  for (let step = 0; step < 10; step++) await zoomIn.click();
   await role('link', { name: 'How Preview, Run and Clear work', exact: true }, dialog).click();
   const target = dialog.$('#help-analysis-lifecycle');
   await browser.waitUntil(async () => target.execute((element) => {
@@ -67,4 +79,22 @@ it('fits Tools, resizes from its visible height and keeps bundled Help anchors b
   await role('button', { name: 'Close', exact: true }, dialog).click();
   await screenshot('v07-shell-dark.png');
   await browser.execute(() => { document.documentElement.dataset.theme = 'light-2026'; document.documentElement.style.colorScheme = 'light'; });
+});
+
+it('opens Settings Help above the workspace dialog and returns to the same section', async () => {
+  await browser.url('/');
+  await role('button', { name: 'Open settings', exact: true }).click();
+  const settings = role('dialog', { name: 'Settings', exact: true });
+  await role('button', { name: 'Guidance', exact: true }, settings).click();
+  const opener = role('button', { name: 'About resetting hint history', exact: true }, settings);
+  await opener.click();
+  const help = role('dialog', { name: 'Help', exact: true });
+  await expect(help.$('#help-settings-reset-hints')).toHaveText('Reset hint history');
+  await browser.keys(Key.Escape);
+  await expect(help).not.toExist();
+  await expect(role('button', { name: 'Guidance', exact: true }, settings)).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  expect(await opener.execute((element) => document.activeElement === element)).toBe(true);
 });

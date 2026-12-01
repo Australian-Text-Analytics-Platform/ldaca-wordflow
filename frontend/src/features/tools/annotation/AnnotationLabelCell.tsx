@@ -14,7 +14,7 @@ export function AnnotationLabelCell({
   hasCodebook: boolean;
   loading: boolean;
 }) {
-  if (!hasCodebook)
+  if (!hasCodebook && !cell.options)
     return (
       <div className="flex min-w-40 items-center gap-1">
         <Input
@@ -39,13 +39,16 @@ export function AnnotationLabelCell({
         {cell.changed && <span className="sr-only">Unsaved</span>}
       </div>
     );
+  const allowed = cell.options
+    ? cell.options.filter((label) => !hasCodebook || codes?.some((code) => code.code === label))
+    : (codes ?? []).map((code) => code.code);
+  const label = cell.options ? cell.value : cell.value?.trim();
   const valid =
-    cell.value === null ? true : codes?.some((code) => code.code === cell.value?.trim());
-  const options =
-    codes?.map((code) => ({
-      value: JSON.stringify(code.code),
-      label: code.code,
-    })) ?? [];
+    label == null ||
+    (!cell.options && label === '') ||
+    (hasCodebook && !codes) ||
+    allowed.includes(label);
+  const options = allowed.map((label) => ({ value: JSON.stringify(label), label }));
   if (cell.value !== null && !options.some((o) => o.value === JSON.stringify(cell.value)))
     options.unshift({
       value: JSON.stringify(cell.value),
@@ -65,7 +68,7 @@ export function AnnotationLabelCell({
       />
       {cell.changed && <span className="text-description text-label-secondary">Unsaved</span>}
       {valid === false && (
-        <span className="text-description text-label-secondary">Not in current Codebook</span>
+        <span className="text-description text-label-secondary">Outside the allowed codes</span>
       )}
     </div>
   );

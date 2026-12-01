@@ -3,8 +3,10 @@ use super::analyses::*;
 use super::document_matches::{arrow_page, temporary_name};
 use super::*;
 mod contracts;
+mod numeric_intervals;
 mod projection;
 pub(crate) use contracts::*;
+pub(super) use numeric_intervals::register as register_numeric_intervals;
 use projection::*;
 
 fn saved(

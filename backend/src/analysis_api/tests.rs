@@ -585,3 +585,129 @@ async fn quotation_preview_tasks_and_saved_publication_use_native_ownership() {
     assert!(publish.headers().contains_key("x-wordflow-task-id"));
     project.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn code_design_stream_samples_distinct_documents_and_keeps_the_localized_catch_all() {
+    use axum::{extract::State, routing::post};
+    use std::sync::{Arc, Mutex};
+
+    let storage = tempfile::tempdir().unwrap();
+    let project = ProjectRuntime::with_ai(
+        CancellationToken::new(),
+        crate::AiConfiguration::browser_owned(storage.path().join("account-providers.json")),
+    );
+    project.create(None).await.unwrap();
+    let router = crate::api::router()
+        .split_for_parts()
+        .0
+        .with_state(project.clone());
+    project
+        .sql(SqlBatch {
+            script: Some(
+                "CREATE TABLE documents(text VARCHAR); INSERT INTO documents VALUES ('Alpha beta alpha'), ('Alpha beta alpha'), (' '), ('　'), ('合意を示す例')".into(),
+            ),
+            response: SqlResponse::Command,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let tab = json_body(
+        send(
+            &router,
+            "POST",
+            "/api/project/tabs",
+            json!({"kind":"annotation"}),
+        )
+        .await,
+    )
+    .await;
+    let tab = tab["id"].as_str().unwrap();
+
+    type CapturedRequests = Arc<Mutex<Vec<(String, Value)>>>;
+    let requests: CapturedRequests = Arc::new(Mutex::new(Vec::new()));
+    let fixture = Router::new()
+        .route("/v1/chat/completions", post(|State(requests): State<CapturedRequests>, headers: axum::http::HeaderMap, Json(body): Json<Value>| async move {
+            let Some(key) = headers.get("authorization") else {
+                return (StatusCode::UNAUTHORIZED, Json(json!({})));
+            };
+            requests.lock().unwrap().push((key.to_str().unwrap().into(), body));
+            (StatusCode::OK, Json(json!({"choices":[{"finish_reason":"stop","message":{"content":json!({"codes":[
+                {"code":"その他","description":"該当しない","catch_all":true},
+                {"code":"賛成","description":"賛成を示す","catch_all":false},
+                {"code":"反対","description":"反対を示す","catch_all":false}
+            ]}).to_string()}}]})))
+        }))
+        .with_state(requests.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}/v1", listener.local_addr().unwrap());
+    let mock = tokio::spawn(async move { axum::serve(listener, fixture).await });
+    let connection = project
+        .ai()
+        .create(
+            serde_json::from_value(json!({
+                "name":"Test designer", "provider":"custom", "endpoint":endpoint, "credential":{"action":"browser"}
+            }))
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    let request = json!({
+        "source":{"schema":"data","name":"documents"}, "document":"text",
+        "brief":"研究の目的", "prompt":"Draft codes for the research brief.",
+        "max_classes":3, "sample_size":20, "seed":19,
+        "inference":{"provider":connection.connection.id,"model":"test-model"}
+    });
+    let path = format!("/api/project/tabs/{tab}/annotation/code-designer");
+    for key in ["fixture-window-one", "fixture-window-two"] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::post(&path)
+                    .header("content-type", "application/json")
+                    .header(
+                        "x-wordflow-ai-provider",
+                        connection.connection.id.to_string(),
+                    )
+                    .header("x-wordflow-ai-key", key)
+                    .body(Body::from(request.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let events = std::str::from_utf8(&body).unwrap();
+        assert!(!events.contains(key));
+        let updates: Vec<Value> = events
+            .lines()
+            .filter_map(|line| line.strip_prefix("data: "))
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(updates.len(), 4, "{updates:?}");
+        assert_eq!(updates[0]["stage"], "Sampling documents");
+        assert_eq!(updates[1]["stage"], "Waiting for the model");
+        assert_eq!(updates[2]["stage"], "Reading the draft");
+        assert_eq!(updates[3]["state"], "complete");
+        assert_eq!(updates[3]["codes"][2]["code"], "その他");
+    }
+    let prompts = requests.lock().unwrap().clone();
+    assert_eq!(prompts.len(), 2);
+    assert_eq!(prompts[0].0, "Bearer fixture-window-one");
+    assert_eq!(prompts[1].0, "Bearer fixture-window-two");
+    assert_eq!(prompts[0].1, prompts[1].1);
+    let unscoped = send(&router, "POST", &path, request.clone()).await;
+    let body = to_bytes(unscoped.into_body(), usize::MAX).await.unwrap();
+    let events = std::str::from_utf8(&body).unwrap();
+    assert!(events.contains("failed"));
+    assert!(!events.contains("fixture-window"));
+    assert_eq!(requests.lock().unwrap().len(), 2);
+    let prompt: Value =
+        serde_json::from_str(prompts[0].1["messages"][1]["content"].as_str().unwrap()).unwrap();
+    assert_eq!(prompt["brief"], "研究の目的");
+    let sample = prompt["sample"].as_array().unwrap();
+    assert_eq!(sample.len(), 2);
+    assert!(sample.contains(&json!("Alpha beta alpha")));
+    assert!(sample.contains(&json!("合意を示す例")));
+    mock.abort();
+    project.close().await.unwrap();
+}

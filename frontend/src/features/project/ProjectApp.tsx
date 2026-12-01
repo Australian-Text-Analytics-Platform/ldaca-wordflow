@@ -3,7 +3,6 @@ import { FeedbackPanelView } from '@/features/feedback/components/FeedbackPanel'
 import { useUIStore } from '@/stores/uiStore';
 import { Toaster } from '@/components/ui/sonner';
 import { createProjectQueryClient } from './projectErrors';
-import { DocumentModalHost } from '@/components/dialogs/DocumentModalHost';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -38,7 +37,6 @@ export default function ProjectApp({
       <TooltipProvider>
         <DesktopWindowFrame>
           <Toaster style={{ pointerEvents: 'auto' }} />
-          <DocumentModalHost />
           <FeedbackPanelView context={feedback} onClose={closeFeedback} />
           <ErrorBoundary>
             <EditingNavigation>

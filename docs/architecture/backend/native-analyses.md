@@ -466,7 +466,10 @@ Table. It shares ordinary table editing's protection, typed row references,
 staged patches and Save/Cancel lifecycle. Manual Start saves its setup only after
 opening an editor successfully. Opening a saved tab never opens an editor.
 
-AI Run reserves the target Table before accepting the submitted request into a
+AI Run preflight reads the destination and counts eligible rows for the selected
+processing mode. Native clients submit a confirmation stamp that binds the
+request, source revision and Codebook to that check. The runtime checks it
+under Table protection while capturing the inputs and before recording the
 new Analysis. It captures the Codebook and selected examples consistently, reads
 eligible source references and distinct exact texts in temporary relations. Each
 completed provider batch immediately commits successful labels atomically to only
@@ -484,6 +487,24 @@ action. It owns a cancellable runtime operation, no task or project records, and
 no prediction cache. Its transient mutation stamp is checked after correction
 editing acquires protection, preventing stale positional handoffs. Predictions
 may be cleared while the shared correction editor retains its own patches.
+
+Run and Preview use the configured document limit and preflight a token budget
+when the provider returns a model context limit. The budget reserves space for
+the prompt, examples and response. Context refusals still split the batch.
+
+Native categorical annotation and correction columns use DuckDB ENUMs. Review
+reads the annotation column’s declared level order. Nominal agreement remains
+the default, and users can select quadratic-weighted Kappa or ordinal Alpha.
+Pairs with missing labels are excluded. A successful missing prediction writes
+SQL NULL, while a failed prediction preserves the previous label. Review uses the same label
+classification for its excluded-value diagnostics as for comparison scores.
+
+AI Code Designer owns a separate, cancellable Annotation operation. It samples
+distinct nonblank texts using a seed and releases the project read lease before
+calling the selected connection. Its POST stream emits progress and one
+terminal draft or error. The runtime validates the categorical draft and returns
+it to the existing Codebook editor. Generated rows enter the editor's staged
+patches, deletions and insertions. Save is the only write boundary.
 
 Saved review queries read the current source and Codebook. Full-Table comparison
 metrics and filters include staged patches while editing; Preview compares only

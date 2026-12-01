@@ -1,7 +1,12 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vite-plus/test';
 import { useState } from 'react';
+import {
+  acceptPreferences,
+  defaultPreferences,
+  patchPreferences,
+} from '@/features/preferences/preferences';
 import { AdvancedParameters, useAdvancedParameters } from './AdvancedParameters';
 
 function Form({
@@ -73,4 +78,38 @@ it('reveals an advanced validation error and focuses its invalid field', async (
   expect(screen.getByRole('button', { name: 'Advanced' })).toHaveAttribute('aria-expanded', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
   expect(screen.queryByRole('textbox', { name: 'Tuning' })).not.toBeInTheDocument();
+});
+
+vi.mock('@/features/preferences/preferences', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/preferences/preferences')>()),
+  patchPreferences: vi.fn().mockResolvedValue(undefined),
+}));
+it('uses guidance settings and acknowledges a version per tool', async () => {
+  const user = userEvent.setup();
+  const parameters = (tool: 'concordance' | 'trends', open = false) => (
+    <AdvancedParameters reminderTool={tool} onOpenChange={vi.fn()} open={open}>
+      More settings
+    </AdvancedParameters>
+  );
+  const view = render(parameters('concordance'));
+  await user.click(screen.getByRole('button', { name: 'Got it' }));
+  expect(patchPreferences).toHaveBeenCalledWith({
+    guidance: { acknowledge: { id: 'concordance.advanced', version: 1 } },
+  });
+  act(() =>
+    acceptPreferences({
+      ...defaultPreferences,
+      guidance: { enabled: true, acknowledgments: { 'concordance.advanced': 1 } },
+    }),
+  );
+  expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  view.rerender(parameters('trends'));
+  expect(screen.getByRole('note')).toBeVisible();
+  view.rerender(parameters('trends', true));
+  expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  act(() =>
+    acceptPreferences({ ...defaultPreferences, guidance: { enabled: false, acknowledgments: {} } }),
+  );
+  view.rerender(parameters('trends'));
+  expect(screen.queryByRole('note')).not.toBeInTheDocument();
 });

@@ -357,7 +357,7 @@ function ConcordanceTab({
             <div className="flex flex-wrap gap-x-5 gap-y-2">
               {searchOptions(['whole_word', 'case_sensitive'])}
             </div>
-            <AdvancedParameters {...advanced}>
+            <AdvancedParameters {...advanced} reminderTool="concordance">
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap gap-x-5 gap-y-2">
                   {searchOptions(['regex', 'ignore_punctuation'])}

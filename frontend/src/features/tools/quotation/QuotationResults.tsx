@@ -207,10 +207,18 @@ export function QuotationResults({
       }}
       className="gap-3 rounded-lg border border-surface-border p-3"
     >
-      <h2 className="flex items-center gap-2 font-semibold">
-        {saved ? 'Results' : 'Preview'}{' '}
-        <HelpIcon targetKey="analysis.quotation.results" label="Quotation results help" />
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-semibold">
+          {saved ? 'Results' : 'Preview'}{' '}
+          <HelpIcon targetKey="analysis.quotation.results" label="Quotation results help" />
+        </h2>
+        <AnalysisPublishMenu
+          preview={!saved}
+          disabled={editing || stale}
+          matchesLabel="Quotations"
+          onSelect={setPublish}
+        />
+      </div>
       <TabsList aria-label="Quotation presentation">
         <TabsTrigger value="documents">Documents</TabsTrigger>
         <TabsTrigger value="matches">Quotations</TabsTrigger>
@@ -524,13 +532,7 @@ export function QuotationResults({
             }
             loading={data.isFetching}
           />
-          {saved && result && (
-            <AnalysisPublishMenu
-              disabled={editing || stale}
-              matchesLabel="Quotations"
-              onSelect={setPublish}
-            />
-          )}
+          {!saved && <p className="text-description">Choose Run to check all documents.</p>}
         </>
       </TabsContent>
       {detail !== null && (

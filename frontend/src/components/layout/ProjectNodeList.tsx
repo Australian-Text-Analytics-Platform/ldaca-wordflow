@@ -9,6 +9,7 @@ interface ProjectListNode {
   id: string;
   name: string;
   color?: string | null;
+  dragProps?: Pick<React.HTMLAttributes<HTMLDivElement>, 'draggable' | 'onDragStart' | 'onDragEnd'>;
 }
 
 const EMPTY_FRESH_IDS = new Set<string>();
@@ -95,6 +96,7 @@ function ProjectNodeList({
                   <Tooltip key={node.id}>
                     <TooltipTrigger asChild>
                       <div
+                        {...node.dragProps}
                         onClick={() => {
                           onToggleNodeSelection(node.id);
                         }}

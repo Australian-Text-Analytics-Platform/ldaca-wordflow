@@ -40,7 +40,7 @@ const DOCUMENT_PRESENTATION: Record<
  * targets. The canonical target carries its kind through registry lookup and
  * UI intent, so switching targets never requires parallel modal slots.
  *
- * Rendered by: `ServerProjectShell` so every documentation affordance shares one
+ * Rendered by: `HostSettings` so every documentation affordance shares one
  * lazy viewer, focus trap, close action, and target lifecycle.
  */
 export function DocumentModalHost() {
@@ -55,7 +55,18 @@ export function DocumentModalHost() {
         if (!open) closeDocument();
       }}
     >
-      <DialogContent className={DIALOG_CONTENT_CLASS} aria-describedby={undefined}>
+      <DialogContent
+        className={DIALOG_CONTENT_CLASS}
+        aria-describedby={undefined}
+        onCloseAutoFocus={(event) => {
+          const { documentOpener, documentTarget } = useUIStore.getState();
+          if (!documentTarget && documentOpener?.isConnected) {
+            event.preventDefault();
+            documentOpener.focus();
+          }
+          if (!documentTarget) useUIStore.setState({ documentOpener: null });
+        }}
+      >
         <DialogTitle className="sr-only">{presentation?.title ?? 'Documentation'}</DialogTitle>
         <div className="flex-1 overflow-y-auto">
           {target && presentation ? (

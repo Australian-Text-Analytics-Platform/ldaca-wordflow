@@ -4,6 +4,9 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { DataBlockExportDialog } from '@/features/project/common/components/DataBlockExportDialog';
+import type { DataBlockExportFormat } from '@/features/project/common/exportFormats';
+import { reportProjectError } from '@/features/project/projectErrors';
 import { DataBlockRenameDialog } from '@/features/project/common/components/DataBlockRenameDialog';
 import { cn } from '@/lib/utils';
 import { Pin, Plus, Settings2 } from 'lucide-react';
@@ -23,6 +26,7 @@ export interface NodeActionsToolbarProps {
   inputsDisabled?: boolean;
   onAddToSelection?: (nodeId: string) => void;
   onRename: (nodeId: string, newName: string) => void | Promise<unknown>;
+  onExport?: (format: DataBlockExportFormat) => Promise<string | null>;
   onClone: (nodeId: string) => void;
   onMaterialize?: (nodeId: string) => void;
   onEditSql?: (nodeId: string) => void;
@@ -75,16 +79,15 @@ export function NodePinButton({ node, isPinned, onTogglePin }: NodePinButtonProp
 /**
  * Compact per-Data-Block action toolbar rendered at the end of each row in the
  * sidebar Data Blocks list. Mirrors the graph card's hover toolbar
- * (settings menu with Rename / Clone / Undo / Redo / Delete, and an add-to-inputs
- * button) with hover action overlay.
+ * (settings menu with Rename, Clone, Export and Delete, plus an add-to-inputs
+ * button) with a hover action overlay.
  *
  * Rendered by: Sidebar via ProjectNodeList's ``renderRowActions``
  * slot. Wired to the same project actions the graph uses (delete/rename/clone/
  * undo/redo) plus the node-input add request.
  *
  * Flow: render icon buttons; the settings menu opens the shared Data Block
- * rename dialog or the local delete confirmation, then calls the project
- * actions passed by the list view.
+ * export or rename dialog and delegates project actions to the list view.
  */
 export function NodeActionsToolbar({
   node,
@@ -94,11 +97,13 @@ export function NodeActionsToolbar({
   inputsDisabled = false,
   onRename,
   onClone,
+  onExport,
   onMaterialize,
   onEditSql,
   onEditTable,
   onDelete,
 }: NodeActionsToolbarProps) {
+  const [exportOpen, setExportOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameValue, setRenameValue] = useState(node.name);
 
@@ -132,6 +137,9 @@ export function NodeActionsToolbar({
           >
             Clone
           </DropdownMenuItem>
+          {onExport && (
+            <DropdownMenuItem onSelect={() => setExportOpen(true)}>Export</DropdownMenuItem>
+          )}
           {onMaterialize && (
             <DropdownMenuItem
               onSelect={() => {
@@ -185,6 +193,15 @@ export function NodeActionsToolbar({
         <Plus className="h-3.5 w-3.5" />
       </button>
 
+      {onExport && (
+        <DataBlockExportDialog
+          open={exportOpen}
+          onOpenChange={setExportOpen}
+          dataBlock={node}
+          onExport={onExport}
+          onError={reportProjectError}
+        />
+      )}
       <DataBlockRenameDialog
         open={renameOpen}
         onOpenChange={setRenameOpen}

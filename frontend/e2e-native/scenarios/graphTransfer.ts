@@ -69,6 +69,15 @@ export async function graphTransferScenario(base: string, name: string) {
   } else await card.dragAndDrop(panel,{duration:1000});
   await expect(panel).toHaveText(expect.stringContaining(name));
   await expect(node).toHaveAttribute('style',initial ?? '');
+  if (!native) {
+    await panel.$('button=Remove all inputs').click();
+    const row = $(`[role="button"]:has(> [data-testid="project-node-row-${name}"])`);
+    await expect(row).toHaveAttribute('draggable', 'true');
+    await row.dragAndDrop(panel, { duration: 1000 });
+    await expect(panel).toHaveText(expect.stringContaining(name));
+    await expect(row).toHaveAttribute('aria-pressed', 'false');
+    await expect(node).toHaveAttribute('style', initial ?? '');
+  }
   const mac = await browser.execute(() => /Mac|iPhone|iPad/.test(navigator.platform));
   if (native) {
     await browser.execute((mac) => {

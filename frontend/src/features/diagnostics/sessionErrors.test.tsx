@@ -1,3 +1,4 @@
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { ProjectError } from '@/api/client';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { QueryObserver } from '@tanstack/react-query';
@@ -116,7 +117,11 @@ it('shows the cause immediately and retains HTTP and Rust details in the toast a
   expect(useSessionErrors.getState().entries).toHaveLength(1);
   expect(useSessionErrors.getState().entries[0]?.details).toBe(error.details);
   unmount();
-  render(<SessionErrors />);
+  render(
+    <TooltipProvider>
+      <SessionErrors />
+    </TooltipProvider>,
+  );
   await userEvent.click(screen.getByText('Session errors (1)'));
   await userEvent.click(screen.getByText('Operation failed'));
   expect(screen.getByText(/HTTP 400 Bad Request/)).toHaveTextContent('"statement_index": 0');
@@ -176,7 +181,11 @@ it('shows details, copies the same record, handles clipboard failure and clears 
   const user = userEvent.setup();
   const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
   recordSessionError(new Error('broken column'), 'Cast failed');
-  render(<SessionErrors />);
+  render(
+    <TooltipProvider>
+      <SessionErrors />
+    </TooltipProvider>,
+  );
   await user.click(screen.getByText('Session errors (1)'));
   await user.click(screen.getByText('Cast failed'));
   await user.click(screen.getByRole('button', { name: 'Copy details' }));

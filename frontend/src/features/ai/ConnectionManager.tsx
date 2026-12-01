@@ -1,3 +1,4 @@
+import HelpIcon from '@/components/help/HelpIcon';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -15,7 +16,10 @@ export function ConnectionManager({ base }: { base: string }) {
   return (
     <section className="space-y-4" aria-label="AI connections">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-heading-3 font-semibold">AI connections</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-heading-3 font-semibold">AI connections</h2>
+          <HelpIcon targetKey="settings.ai" label="About AI connections" />
+        </div>
         <Button onClick={() => setEdit('new')}>Add connection</Button>
       </div>
       <p className="max-w-prose text-description text-body-secondary">

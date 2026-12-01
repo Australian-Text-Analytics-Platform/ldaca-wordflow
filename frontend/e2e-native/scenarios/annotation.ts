@@ -149,6 +149,82 @@ export async function annotationAiScenario(base: string, provider?: AnnotationPr
         await $('//div[@role="dialog"][.//h2[text()="Settings"]]').$('button=Close').click();
         await chooseColumn('AI connection', 'Synthetic provider', parameters);
         await parameters.$('[aria-label="AI model name"]').setValue('synthetic-annotation');
+        const book = { source: { schema: 'data', name: codebookName }, code: 'code', description: 'description' };
+        const materializeCodebook = request.$('button=Materialise Codebook in place');
+        if (await materializeCodebook.isExisting()) await materializeCodebook.click();
+        const editCodebook = request.$('button=Edit Codebook');
+        await editCodebook.waitForEnabled();
+        const shortWindowCheck = browser.capabilities.browserName === 'chrome';
+        const codebookTable = `data.${objectsApi.identifier(codebookName)}`;
+        const changes = { objects: [{ schema: 'data' as const, name: codebookName }] };
+        if (shortWindowCheck) {
+          await projectApi.executeSql(base, [{
+            sql: `INSERT INTO ${codebookTable} (code, description) SELECT 'Layout check ' || i, repeat('Long code description. ', 8) FROM range(12) r(i)`,
+          }], changes);
+        }
+        const originalCodes = await annotationApi.annotationCodebook(base, book);
+        await editCodebook.click();
+        const editor = $('[role="dialog"]:has([aria-label="Codebook editor"])');
+        await editor.waitForDisplayed();
+        await editor.$('button=AI Code Designer').click();
+        await editor.$('textarea').setValue('Which policy areas are discussed?');
+        const design = editor.$('button=Design Codebook');
+        await design.waitForEnabled();
+        if (shortWindowCheck) {
+          const viewport = await browser.execute(() => ({ width: innerWidth, height: innerHeight }));
+          await browser.setViewport({ width: 1280, height: 600 });
+          try {
+            await editor.$('summary=Advanced').click();
+            await design.scrollIntoView({ block: 'center' });
+            await expect(design).toBeDisplayedInViewport();
+            await expect(editor.$('button=Save')).toBeDisplayedInViewport();
+            await expect(editor.$('button=Cancel')).toBeDisplayedInViewport();
+            await expect(editor.$('[aria-label="Edit code"]')).toBeDisplayedInViewport();
+            expect(await editor.execute((element) => {
+              const box = element.getBoundingClientRect();
+              return box.top >= 0 && box.bottom <= innerHeight;
+            })).toBe(true);
+            await editor.$('summary=Advanced').scrollIntoView({ block: 'center' });
+            await editor.$('summary=Advanced').click();
+          } finally {
+            await browser.setViewport(viewport);
+          }
+        }
+        if (provider) {
+          provider.setDesignMode('hold');
+          await design.click();
+          await browser.waitUntil(() => provider.designs() === 1);
+          await editor.$('button=Stop').click();
+          await expect(editor).toHaveText(expect.stringContaining('Code design stopped.'));
+          await design.waitForEnabled();
+          provider.release();
+          provider.setDesignMode('invalid');
+          expectAppError(/The model returned an invalid Codebook/);
+          await design.click();
+          await editor.$('[role="alert"][aria-label="Could not design or stage the Codebook"]').waitForDisplayed();
+          await expect(editor.$('[aria-label="Generated codes"]')).not.toExist();
+          provider.setDesignMode('success');
+        }
+        await design.click();
+        await expect(editor.$('[aria-label="Generated codes"]')).toHaveText(expect.stringContaining('Transport'));
+        await editor.$('button=Use draft').click();
+        await $('[role="alertdialog"]').$('button=Replace codes').click();
+        await expect(editor).toHaveText(expect.stringContaining('Draft added to the editor'));
+        expect(await annotationApi.annotationCodebook(base, book)).toEqual(originalCodes);
+        await editor.$('button=Close').click();
+        await $('[role="alertdialog"]').$('button=Stay').click();
+        await expect(editor).toBeDisplayed();
+        await editor.$('button=Close').click();
+        await $('[role="alertdialog"]').$('button=Discard').click();
+        await editor.waitForExist({ reverse: true });
+        expect(await annotationApi.annotationCodebook(base, book)).toEqual(originalCodes);
+        expect(provider?.designs()).toBe(3);
+        if (shortWindowCheck) {
+          await projectApi.executeSql(base, [{
+            sql: `DELETE FROM ${codebookTable} WHERE code LIKE 'Layout check %'`,
+          }], changes);
+        }
+
       } else {
         await chooseColumn('AI connection', 'Apple Foundation Models (on-device)', parameters);
       }
@@ -212,8 +288,16 @@ export async function annotationAiScenario(base: string, provider?: AnnotationPr
       if (provider) {
         expect(await sourceRows(base, sourceName)).toEqual(corrected);
         await chooseColumn('Annotation processing', 'Only rows without annotation', parameters);
+        await setAdvanced(parameters, true);
+        await expect(parameters.$('label*=Rows per request').$('input')).toHaveValue('7');
       }
       await parameters.$('button=Run').click();
+      const fill = $('[role="alertdialog"]');
+      await expect(fill).toHaveText(expect.stringContaining('Existing nonblank labels will be kept.'));
+      await fill.$('button=Cancel').click();
+      expect(await sourceRows(base, sourceName)).toEqual(corrected);
+      await parameters.$('button=Run').click();
+      await $('[role="alertdialog"]').$('button=Fill empty rows').click();
       const results = $('[aria-label="Annotation Results"]');
       await results.waitForDisplayed({ timeout: 90000 });
       await results.$('p*=Historical Run:').waitForDisplayed({ timeout: 90000 });
@@ -227,6 +311,7 @@ export async function annotationAiScenario(base: string, provider?: AnnotationPr
         await chooseColumn('Annotation processing', 'All rows', parameters);
         const partialStart = provider.requests();
         await parameters.$('button=Run').click();
+        await $('[role="alertdialog"]').$('button=Annotate all eligible rows').click();
         await browser.waitUntil(() => provider.requests() > partialStart);
         await browser.waitUntil(async () =>
           (await tasksApi.getTasks(base)).tasks.every((t) => t.finished_at !== null),
@@ -249,6 +334,7 @@ export async function annotationAiScenario(base: string, provider?: AnnotationPr
         provider.setMode('success');
         const before = provider.calls.length;
         await parameters.$('button=Rerun').click();
+        await $('[role="alertdialog"]').$('button=Annotate all eligible rows').click();
         await browser.waitUntil(() => provider.calls.length > before);
         await browser.waitUntil(async () =>
           (await tasksApi.getTasks(base)).tasks.every((t) => t.finished_at !== null),
@@ -257,7 +343,7 @@ export async function annotationAiScenario(base: string, provider?: AnnotationPr
         expect(provider.calls.slice(before).flat().sort()).toEqual(
           [...new Set(original.flatMap((r) => (r.text?.trim() ? [r.text] : [])))].sort(),
         );
-        expect(provider.calls.every((batch) => batch.length <= 7)).toBe(true);
+        expect(provider.calls.slice(before).every((batch) => batch.length <= 7)).toBe(true);
         expect(provider.peak()).toBeLessThanOrEqual(2);
         const tab = (await analysesApi.listTabs(base, undefined, 'annotation')).find(
           (t) => t.analysis?.has_result,
@@ -292,6 +378,7 @@ export async function annotationAiScenario(base: string, provider?: AnnotationPr
         const tasksBefore = new Set((await tasksApi.getTasks(base)).tasks.map((task) => task.id));
         const before = provider.requests();
         await parameters.$('button=Run').click();
+        await $('[role="alertdialog"]').$('button=Annotate all eligible rows').click();
         await browser.waitUntil(() => provider.requests() > before);
         await browser.waitUntil(async () =>
           (await tasksApi.getTasks(base)).tasks.some(
@@ -310,6 +397,7 @@ export async function annotationAiScenario(base: string, provider?: AnnotationPr
         const start = provider.requests();
         await expect(parameters.$('button=Run')).toHaveAttribute('aria-disabled', 'false');
         await parameters.$('button=Run').click();
+        await $('[role="alertdialog"]').$('button=Annotate all eligible rows').click();
         await browser.waitUntil(() => provider.requests() > start);
         await expect(parameters.$('button=Run')).toHaveAttribute('aria-disabled', 'true');
         const active = (await tasksApi.getTasks(base)).tasks.find((t) => t.finished_at === null);
@@ -329,6 +417,38 @@ export async function annotationAiScenario(base: string, provider?: AnnotationPr
         expect(await sourceRows(base, sourceName)).toEqual(savedRows);
         await expect(results).not.toExist();
         await expect(parameters.$('button=Run')).toHaveAttribute('aria-disabled', 'false');
+
+        await request.$('[role="tab"]=Manual').click();
+        const editCodebook = request.$('button=Edit Codebook');
+        await editCodebook.waitForEnabled();
+        await editCodebook.click();
+        const editor = $('[role="dialog"]:has([aria-label="Codebook editor"])');
+        await editor.waitForDisplayed();
+        await editor.$('button=AI Code Designer').click();
+        await expect(editor.$('textarea')).toHaveValue('Which policy areas are discussed?');
+        await editor.$('button=Design Codebook').click();
+        await editor.$('button=Use draft').waitForEnabled();
+        await editor.$('button=Use draft').click();
+        await $('[role="alertdialog"]').$('button=Replace codes').click();
+        await expect(editor).toHaveText(expect.stringContaining('Draft added to the editor'));
+        const codes = editor.$$('[aria-label="Edit code"]');
+        await codes[1]!.setValue('Transport');
+        await editor.$('button=Close').click();
+        expectAppError(/duplicated/i);
+        await $('[role="alertdialog"]').$('button=Save').click();
+        await $('[role="alertdialog"]').$('button=Stay').waitForEnabled();
+        await $('[role="alertdialog"]').$('button=Stay').click();
+        await expect(codes[1]!).toHaveValue('Transport');
+        await codes[1]!.setValue('Housing');
+        await editor.$('button=Close').click();
+        await $('[role="alertdialog"]').$('button=Save').click();
+        await editor.waitForExist({ reverse: true });
+        const updated = await projectApi.querySql(base, [
+          { sql: `SELECT code, retained FROM data.${objectsApi.identifier(codebookName)} ORDER BY rowid` },
+        ]);
+        expect(updated.toArray().map((row: Record<string, unknown>) => [row.code, row.retained])).toEqual([
+          ['Transport', 'first'], ['Housing', 'second'], ['Other', null],
+        ]);
       }
     });
   });

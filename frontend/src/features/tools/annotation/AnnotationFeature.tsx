@@ -1,3 +1,4 @@
+import { codeDesignerDefaults } from './CodeDesigner';
 import {
   AdvancedParameters,
   useAdvancedParameters,
@@ -24,7 +25,7 @@ import * as editingApi from '@/features/table-editing/api';
 import { useEditingNavigation } from '@/features/table-editing/useEditingNavigation';
 import * as annotationApi from '@/features/tools/annotation/api';
 import * as analysesApi from '@/features/tools/common/analysisApi';
-import { isArrowStringField } from '@/lib/arrow/decodeArrowTable';
+import { arrowTypeDisplayName, isArrowStringField } from '@/lib/arrow/decodeArrowTable';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { analysisDraftKey } from '../common/analysisDraftStore';
@@ -139,7 +140,9 @@ function AnnotationTab({
     ...schemaQuery(base, setup.codebook?.source ?? { schema: 'data', name: '' }),
     enabled: active && Boolean(setup.codebook?.source.name),
   });
-  const columns = (schema.data ?? []).filter((c) => isArrowStringField(c.field)).map((c) => c.name);
+  const columns = (schema.data ?? [])
+    .filter((c) => isArrowStringField(c.field) || arrowTypeDisplayName(c.field) === 'category')
+    .map((c) => c.name);
   const bookColumns = (bookSchema.data ?? [])
     .filter((c) => isArrowStringField(c.field))
     .map((c) => c.name);
@@ -488,7 +491,9 @@ function AnnotationTab({
           request={{ ...aiRestored.request, ...local?.execution, setup: captured }}
           onChange={(request) => {
             const { setup: next, ...execution } = request;
-            useAnnotationState.getState().setDraft(base, tab.id, { setup: next, execution });
+            useAnnotationState
+              .getState()
+              .setDraft(base, tab.id, { ...local, setup: next, execution });
           }}
         />
       )}
@@ -531,6 +536,29 @@ function AnnotationTab({
               key={codebookSession.session_id}
               base={base}
               session={codebookSession}
+              designer={
+                setup.codebook
+                  ? {
+                      tab: tab.id,
+                      setup: { source: captured.source, document: captured.document },
+                      code: setup.codebook.code,
+                      description: setup.codebook.description,
+                      preferredProvider: (local?.execution ?? aiRestored.request).inference
+                        .provider,
+                      preferredModel: (local?.execution ?? aiRestored.request).inference.model,
+                      settings: local?.designer ?? codeDesignerDefaults,
+                      onChange: (patch) => {
+                        const state = useAnnotationState.getState();
+                        const latest = state.drafts[analysisDraftKey(base, tab.id)];
+                        state.setDraft(base, tab.id, {
+                          setup,
+                          ...latest,
+                          designer: { ...(latest?.designer ?? codeDesignerDefaults), ...patch },
+                        });
+                      },
+                    }
+                  : undefined
+              }
               onFinished={() => {
                 setCodebookSession(null);
               }}

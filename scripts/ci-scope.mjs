@@ -6,8 +6,9 @@ import { pathToFileURL } from 'node:url';
  * Decides whether CI runs, and whether it needs the backend jobs.
  *
  * CI checks major changes and releases, not every commit (Chao, 2026-11-14):
- * - by hand (`gh workflow run ci.yml --ref <branch>`) and on pushes to `main`,
- *   which only changes by a release: everything;
+ * - by hand (`gh workflow run ci.yml --ref <branch>`) and on release pull
+ *   requests into `main`: everything;
+ * - a release merge push to `main` skips the repeat run;
  * - a pull request: unless it changes only documentation;
  * - a push to `v0.7` or `v0.8`: only with a release commit (subject
  *   "Release X.Y.Z") or "[ci]" in a commit message.
@@ -42,7 +43,9 @@ const needsBackend = (files) => files === null || files.some((path) => !isFronte
 export function ciScope({ event, ref = '', baseRef = '', messages = [], files = null }) {
   const all = (reason) => ({ run: true, backend: true, reason });
   if (event === 'workflow_dispatch') return all('run by hand');
-  if (event === 'push' && ref === 'refs/heads/main') return all('push to main (a release)');
+  if (event === 'push' && ref === 'refs/heads/main') {
+    return { run: false, backend: false, reason: 'the release pull request was checked' };
+  }
   if (event === 'pull_request') {
     if (baseRef === 'main') return all('pull request into main (a release)');
     if (files !== null && files.every(isDocumentation)) {

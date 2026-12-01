@@ -23,6 +23,7 @@ import { buildChartExport, CHART_FORMATS, type ChartExportFormat } from '../comm
 import { AnalysisNumberInput } from '../common/components/AnalysisNumberInput';
 import { AnalysisProgress } from '../common/components/AnalysisProgress';
 import { DownloadButton, DownloadDialog } from '../common/components/DownloadControl';
+import HelpIcon from '@/components/help/HelpIcon';
 import { StopwordControl } from '../common/stopwords/StopwordControl';
 import {
   completeStopwordSource,
@@ -176,6 +177,7 @@ export function TopicResults({
   const [lassoMode, setLassoMode] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [search, setSearch] = useState('');
+  const [searchDraft, setSearchDraft] = useState('');
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [csv, setCsv] = useState(true);
   const [publication, setPublication] = useState<topicApi.TopicPublish | null>(null);
@@ -246,7 +248,7 @@ export function TopicResults({
     ...topic,
     representative_words: topic.representative_words.slice(0, wordLimit),
   }));
-  const eligibility = topicEligibility(topics, search, lasso);
+  const eligibility = topicEligibility(topics, search, lasso, searchDraft);
   const bubbles = buildTopicBubbleModels({
     eligibility,
     topics,
@@ -590,6 +592,24 @@ export function TopicResults({
         selected={stopwordSource}
         enabled={stopwordsEnabled}
         disabled={editing}
+        compact
+        help={
+          <HelpIcon
+            targetKey="analysis.topic-modeling.words-per-topic"
+            label="About topic stopwords"
+          />
+        }
+        appliedWords={
+          !appliedStopwords
+            ? []
+            : !stopwords.words.isFetching &&
+                !stopwords.words.isPlaceholderData &&
+                !words.isFetching &&
+                !words.isPlaceholderData &&
+                applied?.words === words.data
+              ? stopwords.words.data
+              : undefined
+        }
         controller={stopwords}
         onSelect={selectStopwords}
         onEnabledChange={(enabled) => {
@@ -670,7 +690,12 @@ export function TopicResults({
               setSelection(new Set());
             }}
             topicSearchQuery={search}
-            onTopicSearchQueryChange={setSearch}
+            topicSearchDraft={searchDraft}
+            onTopicSearchQueryChange={(query) => {
+              setSearchDraft(query);
+              if (!query.trim()) setSearch('');
+            }}
+            onApplyTopicSearch={() => setSearch(searchDraft.trim())}
             lassoTopicIds={lasso}
             corpusPresentation={corpusPresentation}
             hoveredTopicId={hover}

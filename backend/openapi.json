@@ -191,8 +191,35 @@
         ],
         "type": "object"
       },
+      "AnnotationPreflight": {
+        "properties": {
+          "affected": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "confirmation": {
+            "type": "string"
+          },
+          "fit": {
+            "$ref": "#/components/schemas/LabelFit"
+          }
+        },
+        "required": [
+          "fit",
+          "affected",
+          "confirmation"
+        ],
+        "type": "object"
+      },
       "AnnotationPreviewMetadata": {
         "properties": {
+          "category_order": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "excluded_examples": {
             "format": "int64",
             "minimum": 0,
@@ -711,6 +738,141 @@
         ],
         "type": "object"
       },
+      "CodeDesignInference": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "provider": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reasoning": {
+            "$ref": "#/components/schemas/Reasoning"
+          },
+          "thinking": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Thinking"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "model"
+        ],
+        "type": "object"
+      },
+      "CodeDesignRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "brief": {
+            "type": "string"
+          },
+          "document": {
+            "type": "string"
+          },
+          "inference": {
+            "$ref": "#/components/schemas/CodeDesignInference"
+          },
+          "max_classes": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "sample_size": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "seed": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ObjectTarget"
+          }
+        },
+        "required": [
+          "source",
+          "document",
+          "brief",
+          "max_classes",
+          "sample_size",
+          "seed",
+          "prompt",
+          "inference"
+        ],
+        "type": "object"
+      },
+      "CodeDesignUpdate": {
+        "oneOf": [
+          {
+            "properties": {
+              "stage": {
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "progress"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "stage",
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "codes": {
+                "items": {
+                  "$ref": "#/components/schemas/DesignedCode"
+                },
+                "type": "array"
+              },
+              "state": {
+                "enum": [
+                  "complete"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "codes",
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "error": {
+                "$ref": "#/components/schemas/Error"
+              },
+              "state": {
+                "enum": [
+                  "failed"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "state"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Codebook": {
         "additionalProperties": false,
         "properties": {
@@ -1076,6 +1238,20 @@
               "$ref": "#/components/schemas/Confusion"
             },
             "type": "array"
+          },
+          "ordinal_alpha": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "weighted_kappa": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1897,6 +2073,26 @@
           "visible",
           "color",
           "can_undo"
+        ],
+        "type": "object"
+      },
+      "DesignedCode": {
+        "additionalProperties": false,
+        "properties": {
+          "catch_all": {
+            "type": "boolean"
+          },
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "description",
+          "catch_all"
         ],
         "type": "object"
       },
@@ -3303,6 +3499,42 @@
         "required": [
           "code",
           "description"
+        ],
+        "type": "object"
+      },
+      "LabelFit": {
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "examples": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "incompatible": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "missing": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "valid": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "column",
+          "missing",
+          "valid",
+          "incompatible",
+          "examples"
         ],
         "type": "object"
       },
@@ -5252,6 +5484,12 @@
       },
       "ReviewSummary": {
         "properties": {
+          "category_order": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "comparisons": {
             "items": {
               "$ref": "#/components/schemas/Comparison"
@@ -5266,6 +5504,12 @@
           "includes_unsaved_changes": {
             "type": "boolean"
           },
+          "label_fit": {
+            "items": {
+              "$ref": "#/components/schemas/LabelFit"
+            },
+            "type": "array"
+          },
           "total_rows": {
             "format": "int64",
             "minimum": 0,
@@ -5276,7 +5520,8 @@
           "total_rows",
           "filtered_rows",
           "includes_unsaved_changes",
-          "comparisons"
+          "comparisons",
+          "label_fit"
         ],
         "type": "object"
       },
@@ -17986,6 +18231,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "confirmation",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -18154,6 +18407,111 @@
         ]
       }
     },
+    "/api/project/tabs/{id}/annotation/code-designer": {
+      "post": {
+        "operationId": "analysis_api_design_codebook",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeDesignRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              },
+              "text/plain; charset=utf-8": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Invalid request, extractor rejection or operation failure"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Origin not allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Operation conflict"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal operation error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Backend stopping"
+          }
+        },
+        "tags": [
+          "analysis_api"
+        ]
+      }
+    },
     "/api/project/tabs/{id}/annotation/edit": {
       "post": {
         "operationId": "analysis_api_annotation_edit",
@@ -18252,6 +18610,56 @@
               }
             },
             "description": "Backend stopping"
+          }
+        },
+        "tags": [
+          "analysis_api"
+        ]
+      }
+    },
+    "/api/project/tabs/{id}/annotation/preflight": {
+      "post": {
+        "operationId": "analysis_api_annotation_preflight",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnnotationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationPreflight"
+                }
+              }
+            },
+            "description": "Read-only destination check"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid annotation target"
           }
         },
         "tags": [

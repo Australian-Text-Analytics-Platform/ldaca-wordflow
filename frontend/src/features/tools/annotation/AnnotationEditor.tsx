@@ -1,3 +1,10 @@
+import { saveGeneratedExport } from '@/lib/download';
+import { buildChartExport, CHART_FORMATS, type ChartExportFormat } from '../common/chartExport';
+import { DownloadButton, DownloadDialog } from '../common/components/DownloadControl';
+import { reliabilityImage } from './reliabilityImage';
+import HelpIcon from '@/components/help/HelpIcon';
+import { AnnotationHint, metricOptions, type AnnotationMetric } from './AnnotationToolbar';
+import { CodeDesigner, type CodeDesignerOptions } from './CodeDesigner';
 import { orderedResultColumns, readColumnOrder } from '../common/resultColumns';
 import { ResultColumnOrder } from '../common/components/ResultColumnOrder';
 import { Input } from '@/components/ui/input';
@@ -12,9 +19,9 @@ import { EditableTable } from '@/features/table-editing/EditableTable';
 import { EditingLeaveDialog } from '@/features/table-editing/EditingLeaveDialog';
 import { useTableEditing } from '@/features/table-editing/useTableEditing';
 import * as annotationApi from '@/features/tools/annotation/api';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AnnotationLabelCell } from './AnnotationLabelCell';
 import { ReviewViewport } from './ReviewViewport';
 
@@ -32,11 +39,21 @@ export function ColumnChoices({
   const [search, setSearch] = useState('');
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="outline">
-          {label} ({value.length}) <ChevronDown data-icon="inline-end" />
-        </Button>
-      </PopoverTrigger>
+      <AnnotationHint
+        text={
+          label === 'Compare To'
+            ? columns.length
+              ? 'Compare labels with another column.'
+              : 'There are no other columns to compare with.'
+            : 'Choose which metadata columns to display.'
+        }
+      >
+        <PopoverTrigger asChild>
+          <Button variant="outline">
+            {label} ({value.length}) <ChevronDown data-icon="inline-end" />
+          </Button>
+        </PopoverTrigger>
+      </AnnotationHint>
       <PopoverContent
         align="start"
         aria-label={label}
@@ -85,52 +102,120 @@ export function ColumnChoices({
     </Popover>
   );
 }
+const scoreMethods = {
+  kappa: { symbol: 'κ', name: 'Cohen’s Kappa' },
+  alpha: { symbol: 'α', name: 'Nominal Krippendorff’s Alpha' },
+  weighted_kappa: { symbol: 'κw', name: 'Quadratic-weighted Kappa' },
+  ordinal_alpha: { symbol: 'αo', name: 'Ordinal Krippendorff’s Alpha' },
+  agreement: { symbol: 'Agreement', name: 'Percent Agreement' },
+} satisfies Record<AnnotationMetric, { symbol: string; name: string }>;
+
 export function Score({
   value,
   metric,
   revealed,
   onReveal,
+  fits = [],
+  sourceName,
+  preview = false,
 }: {
+  fits?: annotationApi.AnnotationReviewSummary['label_fit'];
   value: annotationApi.AnnotationComparison;
-  metric: 'kappa' | 'alpha' | 'agreement';
+  metric: AnnotationMetric;
   revealed: boolean;
   onReveal: () => void;
+  sourceName?: string;
+  preview?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [snapshot, setSnapshot] = useState<{ image: SVGSVGElement; filename: string } | null>(null);
+  const scoreButton = useRef<HTMLButtonElement>(null);
+  const method = scoreMethods[metric];
+  const score = value[metric];
+  const displayedScore =
+    score == null
+      ? '—'
+      : metric === 'agreement'
+        ? `${(score * 100).toFixed(1)}%`
+        : score.toFixed(3);
+  const counts = `${value.included} included · ${value.excluded} excluded`;
+  const explanations = fits
+    .filter((fit) => fit.incompatible > 0 || fit.missing > 0)
+    .map((fit) => {
+      const examples = fit.column !== value.column || revealed ? fit.examples : [];
+      const excluded =
+        fit.incompatible > 0
+          ? `${fit.incompatible} values fall outside the allowed codes and were excluded${examples.length > 0 ? ` (for example ${examples.join(', ')})` : ''}. `
+          : '';
+      return `${fit.column}: ${excluded}${fit.missing > 0 ? `${fit.missing} cells are empty.` : ''}`;
+    });
+  const download = useMutation({
+    mutationFn: async ({
+      figure,
+      format,
+    }: {
+      figure: NonNullable<typeof snapshot>;
+      format: ChartExportFormat;
+    }) =>
+      saveGeneratedExport(
+        await buildChartExport(figure.image, format),
+        `${figure.filename}.${format}`,
+      ),
+  });
+  const aliases = new Map(
+    [...new Set(value.matrix.map((row) => row.comparison))].map((label, index) => [
+      label,
+      `Label ${index + 1}`,
+    ]),
+  );
+  const openDownload = () => {
+    const rows = value.matrix.map((row): [string, string, string] => [
+      row.annotation,
+      revealed ? row.comparison : aliases.get(row.comparison)!,
+      String(row.count),
+    ]);
+    const image = reliabilityImage({
+      title: `${method.name} ${displayedScore} · Confusion matrix${preview ? ' (Preview)' : ''}`,
+      notes: [
+        ...(sourceName ? [`Data Block: ${sourceName}`] : []),
+        `Compare To: ${value.column}`,
+        counts,
+        ...(!revealed ? ['Comparison labels are masked.'] : []),
+        ...explanations,
+      ],
+      rows,
+    });
+    const stem = [sourceName, value.column]
+      .filter(Boolean)
+      .join('_')
+      .replace(/[^\p{L}\p{N}_-]+/gu, '_')
+      .slice(0, 100);
+    setSnapshot({ image, filename: `${stem}_confusion_matrix${preview ? '_preview' : ''}` });
+    setOpen(false);
+  };
   return (
     <div className="flex items-center gap-1">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button
-            size="sm"
-            variant="ghost"
-            onMouseEnter={() => {
-              setOpen(true);
-            }}
-            onFocus={() => {
-              setOpen(true);
-            }}
-            onBlur={() => {
-              setOpen(false);
-            }}
-          >
-            {metric === 'kappa' ? 'κ' : metric === 'alpha' ? 'α' : 'Agreement'}{' '}
-            {value[metric] === null
-              ? '—'
-              : metric === 'agreement'
-                ? `${(value[metric] * 100).toFixed(1)}%`
-                : value[metric].toFixed(3)}
+          <Button ref={scoreButton} size="sm" variant="ghost">
+            {method.symbol} {displayedScore}
           </Button>
         </PopoverTrigger>
         <PopoverContent
-          onMouseLeave={() => {
-            setOpen(false);
+          onCloseAutoFocus={(event) => {
+            if (snapshot) event.preventDefault();
           }}
           className="max-h-80 w-96 max-w-[calc(100vw-2rem)] overflow-auto"
         >
-          <p>
-            {value.included} included · {value.excluded} excluded
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p>{counts}</p>
+            <DownloadButton label="Download confusion matrix" onClick={openDownload} />
+          </div>
+          {explanations.map((note, index) => (
+            <p key={index} className="text-description">
+              {note}
+            </p>
+          ))}
           <table className="w-full">
             <caption>Confusion matrix: {value.column}</caption>
             <thead>
@@ -144,7 +229,7 @@ export function Score({
               {value.matrix.map((row) => (
                 <tr key={JSON.stringify([row.annotation, row.comparison])}>
                   <td>{row.annotation}</td>
-                  <td>{row.comparison}</td>
+                  <td>{revealed ? row.comparison : aliases.get(row.comparison)}</td>
                   <td>{row.count}</td>
                 </tr>
               ))}
@@ -155,6 +240,23 @@ export function Score({
       <Button size="sm" variant="ghost" onClick={onReveal}>
         {revealed ? 'Mask' : 'Reveal'}
       </Button>
+      <DownloadDialog
+        open={snapshot !== null}
+        onOpenChange={(open) => {
+          if (!open) setSnapshot(null);
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          scoreButton.current?.focus();
+        }}
+        title="Download confusion matrix"
+        description="Save the displayed reliability score and matrix as an image."
+        formats={CHART_FORMATS}
+        defaultFormat="png"
+        onExport={(format) =>
+          snapshot ? download.mutateAsync({ figure: snapshot, format }) : Promise.resolve(null)
+        }
+      />
     </div>
   );
 }
@@ -171,11 +273,13 @@ export function ReviewFilter({
 }) {
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="outline">
-          Row filter <ChevronDown data-icon="inline-end" />
-        </Button>
-      </PopoverTrigger>
+      <AnnotationHint text="Show rows by label presence or disagreement.">
+        <PopoverTrigger asChild>
+          <Button variant="outline">
+            Row filter <ChevronDown data-icon="inline-end" />
+          </Button>
+        </PopoverTrigger>
+      </AnnotationHint>
       <PopoverContent className="flex flex-col gap-3">
         <SearchableSelect
           ariaLabel="Filter column"
@@ -237,6 +341,7 @@ export function AnnotationEditor({
   onUseExamples,
   settings = {},
   onSettings,
+  designer,
 }: {
   base: string;
   session: editingApi.CellEditSession;
@@ -246,19 +351,23 @@ export function AnnotationEditor({
   onUseExamples?: () => void;
   settings?: Record<string, unknown>;
   onSettings?: (patch: Record<string, unknown>) => void;
+  designer?: CodeDesignerOptions & { code: string; description: string };
 }) {
   const [compare, setCompare] = useState<string[]>([]);
   const [metadata, setMetadata] = useState<string[]>([]);
   const [revealed, setRevealed] = useState<string[]>([]);
   const [filter, setFilter] = useState<annotationApi.AnnotationFilter | null>(null);
-  const [metric, setMetric] = useState<'kappa' | 'alpha' | 'agreement'>('kappa');
+  const [metric, setMetric] = useState<AnnotationMetric>('kappa');
   const roles = setup
     ? [setup.document, setup.annotation, ...(setup.correction ? [setup.correction] : [])]
     : [];
   const available = session.columns.filter((c) => !roles.includes(c.name)).map((c) => c.name);
   const comparable = session.columns
     .filter(
-      (c) => c.data_type === 'VARCHAR' && !roles.includes(c.name) && !metadata.includes(c.name),
+      (c) =>
+        (c.data_type === 'VARCHAR' || c.data_type.startsWith('ENUM(')) &&
+        !roles.includes(c.name) &&
+        !metadata.includes(c.name),
     )
     .map((c) => c.name);
   const editor = useTableEditing({
@@ -290,6 +399,19 @@ export function AnnotationEditor({
   );
   const visible = displayColumns.map((column) => column.column);
   const summary = editor.rows.data?.review;
+  const fits = summary?.label_fit ?? [];
+  const targetFit = fits.find((fit) => fit.column === setup?.annotation);
+  const allowed = setup?.codebook
+    ? book.data
+        ?.map(({ code }) => code)
+        .filter((code) => !summary?.category_order?.length || summary.category_order.includes(code))
+    : summary?.category_order?.length
+      ? summary.category_order
+      : undefined;
+  const metrics = metricOptions(summary?.category_order);
+  const preferredMetric = settings.annotation_metric ?? metric;
+  const activeMetric = (metrics.find(({ value }) => value === preferredMetric)?.value ??
+    'kappa') as AnnotationMetric;
   return (
     <section
       aria-label={setup ? title : 'Codebook editor'}
@@ -298,6 +420,13 @@ export function AnnotationEditor({
       {setup && (
         <>
           <h2 className="font-semibold">{title}</h2>
+          {targetFit && targetFit.incompatible > targetFit.valid && (
+            <p className="text-description">
+              {targetFit.incompatible} existing values in {targetFit.column} fall outside the
+              allowed codes and are excluded from comparisons. Check the selected Codebook or
+              category values.
+            </p>
+          )}
           {onUseExamples && (
             <Button
               variant="outline"
@@ -332,23 +461,23 @@ export function AnnotationEditor({
               value={metadata}
               onChange={setMetadata}
             />
-            <ResultColumnOrder
-              columns={displayColumns}
-              onChange={(column_order) => onSettings?.({ column_order })}
-            />
-            <SearchableSelect
-              ariaLabel="Agreement measure"
-              options={[
-                { value: 'kappa', label: 'Cohen’s κ' },
-                { value: 'alpha', label: 'Krippendorff’s α' },
-                { value: 'agreement', label: 'Percent Agreement' },
-              ]}
-              value={metric}
-              onChange={(value) => {
-                if (value === 'kappa' || value === 'alpha' || value === 'agreement')
-                  setMetric(value);
-              }}
-            />
+            <AnnotationHint text="Reorder the displayed columns.">
+              <ResultColumnOrder
+                columns={displayColumns}
+                onChange={(column_order) => onSettings?.({ column_order })}
+              />
+            </AnnotationHint>
+            <AnnotationHint text="Choose how agreement is measured.">
+              <SearchableSelect
+                ariaLabel="Agreement measure"
+                options={metrics}
+                value={activeMetric}
+                onChange={(value) => {
+                  setMetric(value as AnnotationMetric);
+                  onSettings?.({ annotation_metric: value });
+                }}
+              />
+            </AnnotationHint>
             <ReviewFilter
               annotation={setup.annotation}
               compare={compare}
@@ -357,6 +486,10 @@ export function AnnotationEditor({
                 setFilter(next);
                 editor.setPage(1);
               }}
+            />
+            <HelpIcon
+              targetKey="analysis.annotation.table-toolbar"
+              label="About the table toolbar"
             />
           </div>
           <p role="status" className="text-description text-label-secondary">
@@ -367,6 +500,24 @@ export function AnnotationEditor({
             {editor.rows.isFetching ? ' · Updating…' : ''}
           </p>
         </>
+      )}
+      {designer && editor.replaceRows && (
+        <CodeDesigner
+          key={JSON.stringify([designer.setup.source, designer.setup.document])}
+          base={base}
+          options={designer}
+          disabled={editor.busy}
+          hasRows={session.row_count > editor.deletedRows || editor.addedRows > 0}
+          onStage={async (codes) => {
+            await editor.replaceRows?.({
+              identityColumn: designer.code,
+              values: codes.map(({ code, description }) => ({
+                [designer.code]: code,
+                [designer.description]: description,
+              })),
+            });
+          }}
+        />
       )}
       <ReviewViewport>
         <EditableTable
@@ -394,7 +545,11 @@ export function AnnotationEditor({
             return value ? (
               <Score
                 value={value}
-                metric={metric}
+                sourceName={setup ? objectsApi.objectRef(setup.source).name : undefined}
+                fits={fits.filter(
+                  (fit) => fit.column === setup?.annotation || fit.column === column,
+                )}
+                metric={activeMetric}
                 revealed={revealed.includes(column)}
                 onReveal={() => {
                   setRevealed(
@@ -406,11 +561,23 @@ export function AnnotationEditor({
               />
             ) : undefined;
           }}
-          renderValue={(_, column) =>
-            compare.includes(column) && !revealed.includes(column) ? (
-              <span aria-label="Masked comparison">•••</span>
-            ) : undefined
-          }
+          renderValue={(row, column) => {
+            const value = editor.data[row]?.[column];
+            if (compare.includes(column) && !revealed.includes(column))
+              return <span aria-label="Masked comparison">•••</span>;
+            if (!compare.includes(column) || typeof value !== 'string' || !allowed)
+              return undefined;
+            const categorical = session.columns
+              .find((item) => item.name === column)
+              ?.data_type.startsWith('ENUM(');
+            const label = categorical ? value : value.trim();
+            if ((!categorical && !label) || allowed.includes(label)) return undefined;
+            return (
+              <AnnotationHint text="Outside the allowed codes, so this value is excluded from comparisons.">
+                <span className="text-label-secondary italic">{value}</span>
+              </AnnotationHint>
+            );
+          }}
           renderEditor={
             setup
               ? (cell) => {

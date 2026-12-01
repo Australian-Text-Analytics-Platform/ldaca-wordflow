@@ -1,3 +1,4 @@
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -13,7 +14,9 @@ it('reads and updates the shared native updater preference through IPC', async (
   vi.mocked(setAutomaticUpdateChecks).mockResolvedValue({ automaticChecks: false });
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <DesktopUpdateSettings />
+      <TooltipProvider>
+        <DesktopUpdateSettings />
+      </TooltipProvider>
     </QueryClientProvider>,
   );
   const toggle = await screen.findByRole('switch', { name: 'Automatically check for updates' });
@@ -31,7 +34,9 @@ it('explains disabled updates without offering a preference that could enable th
   vi.mocked(setAutomaticUpdateChecks).mockClear();
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <DesktopUpdateSettings />
+      <TooltipProvider>
+        <DesktopUpdateSettings />
+      </TooltipProvider>
     </QueryClientProvider>,
   );
   expect(await screen.findByText('Updates are disabled for this build.')).toBeVisible();

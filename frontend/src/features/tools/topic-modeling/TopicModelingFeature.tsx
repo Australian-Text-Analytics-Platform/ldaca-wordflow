@@ -376,7 +376,7 @@ function TopicTab({
             onChange={(requested_topic_count) => update({ ...captured, requested_topic_count })}
           />
         </div>
-        <AdvancedParameters {...advanced}>
+        <AdvancedParameters {...advanced} reminderTool="topic-modeling">
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
             <label className="space-y-1">
               <span>Maximum segment tokens</span>

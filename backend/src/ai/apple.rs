@@ -60,6 +60,24 @@ pub(super) async fn complete(
     temperature: Option<f64>,
     cancellation: &tokio_util::sync::CancellationToken,
 ) -> std::result::Result<String, (i32, Error)> {
+    let input = serde_json::json!({"instructions":system,"documents":documents,"count":count,"codes":codes.iter().map(|c|&c.code).collect::<Vec<_>>(),"temperature":temperature});
+    run(input, cancellation).await
+}
+
+#[cfg(target_os = "macos")]
+pub(super) async fn design_codebook(
+    system: &str,
+    sample: &str,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> std::result::Result<String, (i32, Error)> {
+    run(serde_json::json!({"instructions": system, "documents": sample, "count": 0, "codes": [], "design": true}), cancellation).await
+}
+
+#[cfg(target_os = "macos")]
+async fn run(
+    input: serde_json::Value,
+    cancellation: &tokio_util::sync::CancellationToken,
+) -> std::result::Result<String, (i32, Error)> {
     use std::ffi::{CStr, CString, c_char, c_void};
     use tokio::sync::oneshot;
     type Response = (i32, String);
@@ -80,7 +98,8 @@ pub(super) async fn complete(
             }
         }
     }
-    let input=CString::new(serde_json::json!({"instructions":system,"documents":documents,"count":count,"codes":codes.iter().map(|c|&c.code).collect::<Vec<_>>(),"temperature":temperature}).to_string()).map_err(|_|(1,Error::invalid("Invalid Apple model input")))?;
+    let input = CString::new(input.to_string())
+        .map_err(|_| (1, Error::invalid("Invalid Apple model input")))?;
     let (send, mut receive) = oneshot::channel();
     let handle = Handle(unsafe {
         wordflow_fm_start(
@@ -215,4 +234,13 @@ mod tests {
         );
         eprintln!("Apple in-flight cancellation: {:?}", start.elapsed());
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) async fn design_codebook(
+    _: &str,
+    _: &str,
+    _: &tokio_util::sync::CancellationToken,
+) -> std::result::Result<String, (i32, Error)> {
+    Err((1, availability().unwrap_err()))
 }

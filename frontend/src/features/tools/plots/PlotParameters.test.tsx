@@ -4,21 +4,25 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Field, Utf8 } from 'apache-arrow';
 import { useState } from 'react';
-import { expect, it } from 'vite-plus/test';
+import { expect, it, vi } from 'vite-plus/test';
 import { decodeAnalysisRequest } from '../common/analysisRequest';
 import { PlotParameters } from './PlotParameters';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
-function Harness() {
+const { querySql } = vi.hoisted(() => ({ querySql: vi.fn() }));
+vi.mock('@/features/project/api', async (original) => ({ ...(await original()), querySql }));
+
+function Harness({ active = false } = {}) {
   const [draft, setDraft] = useState<PlotRequest>({
     ...decodeAnalysisRequest('trends', undefined).request,
+    source: { name: 'corpus' },
     groups: ['party', 'speaker', ''],
   });
   return (
     <>
       <PlotParameters
         base="http://test"
-        active={false}
+        active={active}
         draft={draft}
         fields={['party', 'speaker', 'region'].map((name) => new Field(name, new Utf8(), true))}
         onChange={setDraft}
@@ -48,8 +52,8 @@ it('removes any grouping row, preserves the other choices and permits adding aga
   await user.click(screen.getByRole('button', { name: 'Remove group 2' }));
   await user.click(screen.getByRole('button', { name: 'Add group' }));
   await user.click(screen.getByRole('combobox', { name: 'Group 2' }));
-  expect(screen.queryByRole('option', { name: 'party' })).not.toBeInTheDocument();
-  await user.click(screen.getByRole('option', { name: 'region' }));
+  expect(screen.queryByRole('option', { name: /^party\b/ })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('option', { name: 'region (text)' }));
   expect(JSON.parse(screen.getByTestId('request').textContent ?? '{}').groups).toEqual([
     'party',
     'region',
@@ -57,6 +61,31 @@ it('removes any grouping row, preserves the other choices and permits adding aga
   await user.click(screen.getByRole('button', { name: 'Remove group 1' }));
   await user.click(screen.getByRole('button', { name: 'Remove group 1' }));
   expect(screen.queryByRole('combobox', { name: 'Group 1' })).not.toBeInTheDocument();
+});
+
+it('shows the candidate count and permits a grouping above the advisory threshold', async () => {
+  querySql.mockResolvedValue({
+    getChildAt: (index: number) => ({ get: () => [4n, 12n, 17n][index] }),
+  });
+  const user = userEvent.setup();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <TooltipProvider>
+        <Harness active />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  await user.click(screen.getByRole('combobox', { name: 'Group 3' }));
+  await user.type(screen.getByRole('searchbox'), 'reg*');
+  await user.click(await screen.findByRole('option', {
+    name: 'region (text · 17 distinct values · many groups)',
+  }));
+  expect(screen.getByText('This column can create many series.')).toBeVisible();
+  expect(JSON.parse(screen.getByTestId('request').textContent ?? '{}').groups).toEqual([
+    'party',
+    'speaker',
+    'region',
+  ]);
 });
 
 it('keeps common Trends controls visible and preserves the interval step while collapsed', async () => {

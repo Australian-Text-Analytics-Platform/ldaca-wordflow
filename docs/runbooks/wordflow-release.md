@@ -34,9 +34,9 @@ non-system libraries, including Homebrew paths; keep this audit enabled.
 A full CI run takes over an hour, so CI checks major changes and releases, not
 every commit. Its Scope job (`scripts/ci-scope.mjs`, tested by
 `pnpm test:ci-scope`) runs it for pull requests unless they change only
-documentation, for pushes to `main`, for a push to `v0.7` or `v0.8` with a
+documentation, for every release pull request into `main`, for a push to `v0.7` or `v0.8` with a
 `Release X.Y.Z` commit or `[ci]` in a commit message, and by hand
-(`gh workflow run ci.yml --ref <branch>`). Other pushes start nothing. Small
+(`gh workflow run ci.yml --ref <branch>`). The release merge push to `main` skips the repeat run. Other pushes start nothing. Small
 changes go straight to `v0.8` after the local checks, without waiting for CI;
 check major changes (dependencies, packaging, workflows, Rust) through a pull
 request, `[ci]` or a run by hand before they build up.

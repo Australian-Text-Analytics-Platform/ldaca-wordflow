@@ -16,6 +16,8 @@ interface Props {
   onToggleTopicSelection: (id: number) => void;
   onClearSelection: () => void;
   topicSearchQuery: string;
+  topicSearchDraft?: string;
+  onApplyTopicSearch?: () => void;
   onTopicSearchQueryChange: (query: string) => void;
   lassoTopicIds: Set<number>;
   corpusPresentation: TopicCorpusPresentation;
@@ -40,6 +42,8 @@ export function TopicSelectionPanel({
   onToggleTopicSelection,
   onClearSelection,
   topicSearchQuery,
+  topicSearchDraft = topicSearchQuery,
+  onApplyTopicSearch,
   onTopicSearchQueryChange,
   lassoTopicIds,
   corpusPresentation,
@@ -143,19 +147,35 @@ export function TopicSelectionPanel({
             : filteredTopics.length}
           )
         </h4>
-        <div className="relative">
+        <form
+          className="relative flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onApplyTopicSearch?.();
+          }}
+        >
           <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-description" />
           <input
             type="text"
-            value={topicSearchQuery}
+            value={topicSearchDraft}
             onChange={(e) => {
               onTopicSearchQueryChange(e.target.value);
             }}
             aria-label="Search representative words"
             placeholder="Search representative words…"
-            className="h-8 w-full rounded-md border border-input-border bg-editor pl-8 pr-3 text-label-secondary placeholder:text-description focus:border-focus focus:ring-1 focus:ring-focus focus:outline-hidden"
+            className="h-8 min-w-0 flex-1 rounded-md border border-input-border bg-editor pl-8 pr-3 text-label-secondary placeholder:text-description focus:border-focus focus:ring-1 focus:ring-focus focus:outline-hidden"
           />
-        </div>
+          {onApplyTopicSearch && (
+            <Button
+              type="submit"
+              variant="outline"
+              size="sm"
+              disabled={topicSearchDraft.trim() === topicSearchQuery}
+            >
+              Apply
+            </Button>
+          )}
+        </form>
         <div className="max-h-70 space-y-1 overflow-y-auto">
           {filteredTopics.map((topic) => {
             const isSelected = selectedTopicIds.has(topic.id);

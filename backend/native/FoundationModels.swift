@@ -38,19 +38,35 @@ public func start(_ input: UnsafePointer<CChar>, _ context: UnsafeMutableRawPoin
         if #available(macOS 26, *) {
             do {
                 let request = try JSONDecoder().decode(Request.self, from: data)
-                // Optional object properties work on macOS 26.0; nullable array elements require newer schemas.
-                let code = DynamicGenerationSchema(name: "Code", anyOf: request.codes.isEmpty ? ["unused"] : request.codes)
-                let item = DynamicGenerationSchema(name: "Prediction", properties: [.init(name: "label", description: "The code, omitted when none applies", schema: code, isOptional: true)])
-                let array = DynamicGenerationSchema(arrayOf: item, minimumElements: request.count, maximumElements: request.count)
-                let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Annotations", properties: [.init(name: "labels", description: "One prediction object per document, in input order", schema: array)]), dependencies: [])
-                let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: request.instructions + "\nFor guided generation, return prediction objects: each has an optional label property containing a Codebook code. Omit label when no code applies.")
-                try Task.checkCancellation()
-                let response = try await session.respond(to: request.documents, schema: schema, options: GenerationOptions(temperature: request.temperature))
-                try Task.checkCancellation()
-                let parsed = try JSONSerialization.jsonObject(with: Data(response.content.jsonString.utf8)) as? [String: Any]
-                guard let rows = parsed?["labels"] as? [[String: Any]], rows.count == request.count else { throw InvalidOutput() }
-                let labels: [Any] = rows.map { $0["label"] ?? NSNull() }
-                output = String(decoding: try JSONSerialization.data(withJSONObject: ["labels": labels]), as: UTF8.self)
+                if request.design == true {
+                    let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: request.instructions)
+                    try Task.checkCancellation()
+                    let item = DynamicGenerationSchema(name: "Code", properties: [
+                        .init(name: "code", schema: DynamicGenerationSchema(type: String.self)),
+                        .init(name: "description", schema: DynamicGenerationSchema(type: String.self)),
+                        .init(name: "catch_all", schema: DynamicGenerationSchema(type: Bool.self))
+                    ])
+                    let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Codebook", properties: [
+                        .init(name: "codes", schema: DynamicGenerationSchema(arrayOf: item, minimumElements: 3, maximumElements: 11))
+                    ]), dependencies: [])
+                    let response = try await session.respond(to: request.documents, schema: schema)
+                    try Task.checkCancellation()
+                    output = response.content.jsonString
+                } else {
+                    // Optional object properties work on macOS 26.0; nullable array elements require newer schemas.
+                    let code = DynamicGenerationSchema(name: "Code", anyOf: request.codes.isEmpty ? ["unused"] : request.codes)
+                    let item = DynamicGenerationSchema(name: "Prediction", properties: [.init(name: "label", description: "The code, omitted when none applies", schema: code, isOptional: true)])
+                    let array = DynamicGenerationSchema(arrayOf: item, minimumElements: request.count, maximumElements: request.count)
+                    let schema = try GenerationSchema(root: DynamicGenerationSchema(name: "Annotations", properties: [.init(name: "labels", description: "One prediction object per document, in input order", schema: array)]), dependencies: [])
+                    let session = LanguageModelSession(model: SystemLanguageModel.default, instructions: request.instructions + "\nFor guided generation, return prediction objects: each has an optional label property containing a Codebook code. Omit label when no code applies.")
+                    try Task.checkCancellation()
+                    let response = try await session.respond(to: request.documents, schema: schema, options: GenerationOptions(temperature: request.temperature))
+                    try Task.checkCancellation()
+                    let parsed = try JSONSerialization.jsonObject(with: Data(response.content.jsonString.utf8)) as? [String: Any]
+                    guard let rows = parsed?["labels"] as? [[String: Any]], rows.count == request.count else { throw InvalidOutput() }
+                    let labels: [Any] = rows.map { $0["label"] ?? NSNull() }
+                    output = String(decoding: try JSONSerialization.data(withJSONObject: ["labels": labels]), as: UTF8.self)
+                }
                 status = 0
             } catch is CancellationError {
                 status = 6; output = "Apple Foundation Models request cancelled"
@@ -78,6 +94,7 @@ private struct Request: Decodable {
     let count: Int
     let codes: [String]
     let temperature: Double?
+    let design: Bool?
 }
 #if canImport(FoundationModels)
 @available(macOS 26, *)

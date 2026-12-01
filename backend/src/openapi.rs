@@ -24,6 +24,7 @@ pub(crate) enum GraphResponse {
     TopicResultV1,
     annotation::execution::Report,
     annotation::ReviewSummary,
+    annotation::designer::CodeDesignUpdate,
     annotation::execution::PreviewMetadata,
     annotation::review::LiveMetadata,
     crate::TaskSnapshot,
@@ -107,7 +108,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(operations.len(), 126);
+        assert_eq!(operations.len(), 128);
         assert!(first["paths"]["/api/project/ldaca/credential"]["put"].is_object());
         assert!(first["paths"]["/api/project/views/batch"]["post"].is_object());
         assert_eq!(

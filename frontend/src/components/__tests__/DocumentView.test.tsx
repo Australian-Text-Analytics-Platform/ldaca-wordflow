@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import DocumentView from '@/components/DocumentView';
 vi.mock('@/config/env', () => ({ APP_VERSION: '0.7.1' }));
 vi.mock('sonner', () => ({ toast: vi.fn() }));
@@ -64,11 +65,57 @@ describe('bundled Help', () => {
     const view = render(<DocumentView docType="tutorial" target={target} />);
     const anchor = await screen.findByRole('heading', { name: 'Start' });
     await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
-    expect(anchor).toHaveStyle({ scrollMarginTop: '12px' });
+    expect(anchor.style.scrollMarginTop).toBe('calc(12px / var(--doc-zoom, 1))');
     fireEvent.resize(window);
     view.rerender(<DocumentView docType="tutorial" target={{ ...target }} />);
     expect(scroll).toHaveBeenCalledTimes(1);
     scroll.mockRestore();
+  });
+  it('routes zoom to the image and restores the same opener after Escape', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        text: async () =>
+          '![Chart](chart.png)\n\n<img src="mark.png" alt="Mark" style="width: 1em">',
+      }),
+    );
+    render(<DocumentView docType="tutorial" target={target} />);
+    const opener = await screen.findByRole('button', { name: 'Enlarge image: Chart' });
+    expect(screen.queryByRole('button', { name: 'Enlarge image: Mark' })).not.toBeInTheDocument();
+    const desktopHandler = vi.fn();
+    window.addEventListener('keydown', desktopHandler);
+    const width = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+    const height = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+    try {
+      fireEvent.keyDown(opener, { key: '=', metaKey: true });
+      expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('110%');
+      expect(screen.getByRole('button', { name: 'Enlarge image: Chart' })).toBe(opener);
+      await user.click(opener);
+      const viewer = screen.getByRole('dialog', { name: 'Chart' });
+      const picture = within(viewer).getByRole('img', { name: 'Chart' });
+      Object.defineProperties(picture, {
+        naturalWidth: { value: 300 },
+        naturalHeight: { value: 200 },
+      });
+      fireEvent.load(picture);
+      expect(picture).toHaveStyle({ width: '300px' });
+      fireEvent.keyDown(viewer, { key: '=', ctrlKey: true });
+      expect(within(viewer).getByLabelText('Image magnification')).toHaveTextContent('125%');
+      expect(picture).toHaveStyle({ width: '375px' });
+      await user.click(within(viewer).getByRole('button', { name: 'Fit' }));
+      expect(within(viewer).getByLabelText('Image magnification')).toHaveTextContent('100%');
+      expect(desktopHandler).not.toHaveBeenCalled();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(opener).toHaveFocus());
+      expect(screen.queryByRole('dialog', { name: 'Chart' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('110%');
+    } finally {
+      window.removeEventListener('keydown', desktopHandler);
+      width.mockRestore();
+      height.mockRestore();
+    }
   });
   it('aborts obsolete bundled downloads', async () => {
     const signals: AbortSignal[] = [];

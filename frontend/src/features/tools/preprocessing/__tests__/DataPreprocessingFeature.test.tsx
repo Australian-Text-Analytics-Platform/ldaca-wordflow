@@ -166,6 +166,12 @@ describe('project preprocessing presentation', () => {
     mount();
     await tab('Sample');
     const sample = within(screen.getByRole('tabpanel', { name: 'Sample' }));
+    expect(sample.getByRole('tab', { name: 'Random sample' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await userEvent.click(sample.getByRole('tab', { name: 'Row range' }));
+    expect(sample.getByLabelText('Length', { selector: 'input' })).toHaveValue(null);
     await waitFor(() => expect(sample.getByRole('columnheader', { name: /Body/ })).toBeVisible());
     expect(sample.getByRole('link', { name: /next/i })).toBeVisible();
     const apply = sample.getByRole('button', { name: 'Add to Project', exact: true });

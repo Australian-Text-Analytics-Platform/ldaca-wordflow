@@ -36,6 +36,7 @@ import {
 export interface EditorTabItem {
   id: string;
   title: string;
+  tooltip?: string;
   icon?: ReactNode;
   tabDomId?: string;
   panelDomId?: string;
@@ -495,7 +496,7 @@ export function EditorTabs({
                     side="bottom"
                     className="max-w-xs border border-surface-border bg-widget px-3 py-2 text-body text-widget-foreground"
                   >
-                    {displayTitle}
+                    {tab.tooltip ?? displayTitle}
                   </TooltipContent>
                 </Tooltip>
               );

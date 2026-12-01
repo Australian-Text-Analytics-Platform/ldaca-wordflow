@@ -3,9 +3,10 @@ import { resolve } from 'node:path';
 import { $, browser, expect } from '@wdio/globals';
 import JSZip from 'jszip';
 import { it } from 'mocha';
+import { Key } from 'webdriverio';
 import { topicModelingScenario } from '../e2e-native/scenarios/topicModeling';
 import { baseUrl, outputDir, role, post } from './fixtures';
-import { setAnalysisPaneSize } from './layout';
+import { expectNarrowChartControls, setAnalysisPaneSize } from './layout';
 import * as topicApi from '@/features/tools/topic-modeling/api';
 import * as projectApi from '@/features/project/api';
 import * as analysisApi from '@/features/tools/common/analysisApi';
@@ -17,6 +18,11 @@ it('fits a temporary joint sample and publishes a full-data topic model from imp
   this.timeout(300000);
   await browser.url('/');
   await topicModelingScenario(baseUrl, 'browser_topic', async (topicCount) => {
+    await expectNarrowChartControls('[aria-label="Topic Modelling results"]', [
+      'button[aria-label="Zoom in"]',
+      'button[aria-label="Zoom out"]',
+      'button[aria-label="Fit view"]',
+    ]);
     for (let i = 0; i < 3; i++) {
       await setAnalysisPaneSize('narrow');
       await setAnalysisPaneSize('normal');
@@ -28,7 +34,18 @@ it('fits a temporary joint sample and publishes a full-data topic model from imp
     await setAnalysisPaneSize('normal');
     const results = $('[aria-label="Topic Modelling results"]');
     const search = results.$('[aria-label="Search representative words"]');
+    await search.setValue('wordflowabsentsearchterm');
+    await results.$('[aria-label="Topic graph controls"]').click();
+    await expect(results.$('p=No topics match the current filters.')).not.toExist();
+    await results.$('button=Apply').click();
+    await expect(results.$('p=No topics match the current filters.')).toBeDisplayed();
+    await search.click();
+    const modifier = await browser.execute(() => /Mac/.test(navigator.platform)) ? Key.Command : Key.Control;
+    await browser.keys([modifier, 'a']);
+    await browser.keys(Key.Backspace);
+    await expect(results.$('p=No topics match the current filters.')).not.toExist();
     await search.setValue('*');
+    await browser.keys('Enter');
     await results.$('[aria-label="Topic graph controls"]').scrollIntoView({block:'start'});
     await results.$('[aria-label="Fit view"]').click();
     const highlighted = await results.$$('[data-testid^="topic-flow-node-"]').getElements();
@@ -67,7 +84,8 @@ it('fits a temporary joint sample and publishes a full-data topic model from imp
     }
     expect(inspected).toBeGreaterThan(0);
     await browser.releaseActions();
-    await search.setValue('');
+    await search.click();
+    await browser.keys(Key.Backspace);
     await results.$('[aria-label="Fit view"]').click();
     const fittedTransform = await results.$('.react-flow__viewport').getAttribute('style');
     await results.$('[aria-label="Zoom out"]').click();

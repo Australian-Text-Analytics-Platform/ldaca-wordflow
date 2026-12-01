@@ -5,6 +5,12 @@ import * as annotationApi from '@/features/tools/annotation/api';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { SortingState } from '@tanstack/react-table';
 import { useEffect, useRef, useState } from 'react';
+import {
+  stageRowReplacement,
+  type Draft,
+  type InsertedRow,
+  type SnapshotRow,
+} from './stageRowReplacement';
 
 export interface EditableCell {
   rowRef: string;
@@ -17,16 +23,6 @@ export interface EditableCell {
   onChange: (value: string | null) => void;
 }
 
-interface InsertedRow {
-  id: string;
-  before: string | null;
-  values: Record<string, string | null>;
-}
-interface Draft {
-  patches: Map<string, editingApi.CellPatch>;
-  deletions: Set<string>;
-  insertions: InsertedRow[];
-}
 type DisplayRow = { ref: string; sourceIndex: number } | { ref: string; insertion: InsertedRow };
 
 /** Headless editing state shared by the table dialog and column-restricted annotation panels. */
@@ -132,7 +128,40 @@ export function useTableEditing({
       return onFinished(false);
     },
   });
-  const busy = save.isPending || cancel.isPending;
+  const replaceRows = useMutation({
+    meta: { reportError: false },
+    mutationFn: async ({
+      identityColumn,
+      values,
+    }: {
+      identityColumn: string;
+      values: Record<string, string | null>[];
+    }) => {
+      const snapshot: SnapshotRow[] = [];
+      for (let page = 1; ; page += 1) {
+        const batch = await editingApi.cellEditPage(base, session.session_id, page, 250, []);
+        for (const [index, ref] of batch.rowRefs.entries()) {
+          const values = batch.editableValues[index] ?? {};
+          if (values[identityColumn]?.trim().toLowerCase() === '__scale__')
+            throw new Error('The AI Code Designer supports categorical Codebooks.');
+          snapshot.push({ ref, values });
+        }
+        if (!batch.hasNext) break;
+      }
+      const inserted = values.map((values) => ({
+        id: `new:${String(nextRow.current++)}`,
+        before: null,
+        values,
+      }));
+      return { snapshot, inserted, identityColumn };
+    },
+    onSuccess: ({ snapshot, inserted, identityColumn }) => {
+      setDraft((previous) => stageRowReplacement(previous, snapshot, inserted, identityColumn));
+      setSorting([]);
+      setPage(1);
+    },
+  });
+  const busy = save.isPending || cancel.isPending || replaceRows.isPending;
   // Anchor drafts to snapshot rows so page revisits and sorting keep them together.
   // Deleted anchors still locate their inserted rows until Save ends the snapshot.
   const before = new Map<string | null, InsertedRow[]>();
@@ -276,6 +305,7 @@ export function useTableEditing({
     cancel: () => {
       if (!busy) cancel.mutate();
     },
+    replaceRows: allowRowChanges ? replaceRows.mutateAsync : undefined,
     saveAsync: save.mutateAsync,
     cancelAsync: cancel.mutateAsync,
     saving: save.isPending,

@@ -380,6 +380,8 @@ TanStack Query client work before project selection. The welcome cog, workspace
 cog and Annotation connection shortcut open this same owner; project query clients continue owning project resources. Closing
 restores focus to the opener and leaves the underlying workspace and welcome
 manager mounted. General contains Appearance, desktop-only Updates and Diagnostics.
+The host also mounts the shared document dialog, so contextual Settings Help works
+from the welcome and workspace dialogs and restores focus to its opener.
 
 AI connection management is shared with Annotation; provider/model selection
 remains in the analysis draft. Connection UUIDs and built-in restrictions remain
@@ -439,6 +441,10 @@ backend implementation or persists an HTTP backend URL.
 `src/tutorials/` and `public/` exclusively own bundled Help, Information and
 References. `DocumentView` fetches only registered bundled paths, aborts obsolete
 reads and uses one initial anchor scroll with the measured sticky-header offset.
+The article zoom participates in layout and compensates the anchor margin for
+the zoom factor. A screenshot viewer owns zoom shortcuts while it is open and
+restores focus to its trigger on close. The active Help layer captures zoom
+shortcuts before Tauri's whole-window handler.
 There is no remote Markdown channel or configuration. Normal website links open
 in the system browser on desktop. Partner logos use a fixed light ground, with
 exact colour-token exemptions in the theme audit. The surrounding document
@@ -670,7 +676,8 @@ The React Flow map waits for measured nodes before fitting. Label collision
 handling prioritizes hovered/selected topics; all topics remain in the list.
 Map exports include a Topic ID/words/count key. The map uses uniform coordinate scaling, area-based membership bubbles
 and invisible minimum hit targets. Exact selected topics control publication;
-additive lasso and word search filter only the list. Count changes reset model
+additive lasso and applied word search share eligibility between the map and
+the list. The pending search only highlights representative words. Count changes reset model
 interactions, while Top-N changes preserve them. Downloads use the common icon,
 format dialog and generated-byte pipeline, adding sampled/full scope and an
 optional complete representative-word CSV ZIP. Publication is saved-only and

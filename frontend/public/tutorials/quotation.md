@@ -102,6 +102,8 @@ of sorting. **Download** exports all filtered/sorted pages as CSV, XLSX, JSON or
 Parquet. **Download Preview** uses only the completed current page. Document text
 can be omitted from downloads, together with its dependent position fields.
 
+Run the full analysis to enable **Add to Project**.
+
 **Add to Project → Quotations** creates a live View with one row per saved quote.
 **Add to Project → Documents** creates a live View with `QUOTE_extraction` containing only
 the extracted quotation snippets in document order. Checked texts with no quotation remain included with empty outputs.

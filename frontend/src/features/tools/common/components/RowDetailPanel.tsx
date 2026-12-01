@@ -143,6 +143,34 @@ export function RowDetailPanel({
       }}
     >
       <DialogContent
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+          if (
+            event.defaultPrevented ||
+            event.nativeEvent.isComposing ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey ||
+            navigation.pendingDirection ||
+            !(event.target instanceof Element) ||
+            event.target.closest('[role="dialog"]') !== event.currentTarget ||
+            event.target.closest(
+              'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="combobox"], [role="listbox"], [role="menu"], [role="slider"], [role="spinbutton"], [role="tablist"], [role="radiogroup"], [role="separator"], [role="grid"], [role="tree"]',
+            ) ||
+            window.getSelection()?.type === 'Range'
+          )
+            return;
+          if (event.key === 'ArrowLeft' && navigation.canPrevious) {
+            event.preventDefault();
+            if (event.target.closest('[aria-keyshortcuts]')) event.currentTarget.focus();
+            navigation.onPrevious();
+          } else if (event.key === 'ArrowRight' && navigation.canNext) {
+            event.preventDefault();
+            if (event.target.closest('[aria-keyshortcuts]')) event.currentTarget.focus();
+            navigation.onNext();
+          }
+        }}
         className={`@container/row-detail grid max-h-[80vh] w-full ${pdfExpanded ? 'max-w-6xl' : 'max-w-4xl'} grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden`}
       >
         <PdfOriginal
@@ -255,6 +283,8 @@ export function RowDetailPanel({
             onClick={navigation.onPrevious}
             disabled={!navigation.canPrevious || navigation.pendingDirection !== null}
             aria-label="Previous row"
+            aria-keyshortcuts="ArrowLeft"
+            title="Previous row (Arrow Left)"
           >
             {navigation.pendingDirection === 'previous' ? (
               <Loader2 aria-hidden="true" className="animate-spin" />
@@ -280,6 +310,8 @@ export function RowDetailPanel({
             onClick={navigation.onNext}
             disabled={!navigation.canNext || navigation.pendingDirection !== null}
             aria-label="Next row"
+            aria-keyshortcuts="ArrowRight"
+            title="Next row (Arrow Right)"
           >
             Next row
             {navigation.pendingDirection === 'next' ? (

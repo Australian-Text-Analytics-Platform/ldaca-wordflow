@@ -22,7 +22,7 @@ import * as objectsApi from '@/features/project/objects';
 import { schemaQuery } from '@/features/project/projectQueries';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { NodeInputsPanel } from '../components/NodeInputsPanel';
 import { mergeStopwords } from '../language/stopwords';
 import { useNodeInputs } from '../nodeInputs/useNodeInputs';
@@ -38,6 +38,8 @@ export function StopwordControl({
   disabled,
   active = true,
   appliedWords,
+  compact = appliedWords !== undefined,
+  help,
   controller,
   onSelect,
   onEnabledChange,
@@ -48,8 +50,10 @@ export function StopwordControl({
   enabled: boolean;
   disabled: boolean;
   active?: boolean;
-  /** Enables the compact layout and supplies the words used by the displayed result. */
+  /** Words used by the displayed result, when available. */
   appliedWords?: string[];
+  compact?: boolean;
+  help?: ReactNode;
   controller: ReturnType<typeof useStopwords>;
   onSelect: (selected: StopwordSource | null) => Promise<void>;
   onEnabledChange: (enabled: boolean) => void;
@@ -115,7 +119,6 @@ export function StopwordControl({
       node.id === choice?.source.name ? mapArrowColumnsToInfo(schema.data ?? []) : [],
     constraints: { maxNodes: 1 },
   });
-  const compact = appliedWords !== undefined;
   const [editorOpen, setEditorOpen] = useState<boolean>();
   const wordsKnown = !controller.words.isPlaceholderData && controller.words.data !== undefined;
   const empty = !selected?.column || (wordsKnown && controller.words.data?.length === 0);
@@ -319,9 +322,12 @@ export function StopwordControl({
                 </PopoverContent>
               </Popover>
             )}
-            <span className="text-description text-label-secondary">
-              {appliedWords.length.toLocaleString()} {appliedWords.length === 1 ? 'word' : 'words'}
-            </span>
+            {appliedWords && (
+              <span className="text-description text-label-secondary">
+                {appliedWords.length.toLocaleString()}{' '}
+                {appliedWords.length === 1 ? 'word' : 'words'}
+              </span>
+            )}
             <Button
               variant="ghost"
               size="sm"
@@ -333,11 +339,12 @@ export function StopwordControl({
             </Button>
           </>
         )}
-        {compact && (
-          <HelpIcon targetKey="analysis.token-frequency.stop-words" label="About stopwords" />
-        )}
+        {compact &&
+          (help ?? (
+            <HelpIcon targetKey="analysis.token-frequency.stop-words" label="About stopwords" />
+          ))}
       </div>
-      {compact && enabled && !showEditor && appliedWords.length > 0 && (
+      {compact && enabled && !showEditor && appliedWords && appliedWords.length > 0 && (
         <p className="break-words text-description text-label-secondary">
           Hidden words: {appliedWords.slice(0, 8).join(', ')}
           {appliedWords.length > 8 && ` and ${String(appliedWords.length - 8)} more`}

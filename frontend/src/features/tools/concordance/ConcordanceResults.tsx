@@ -347,7 +347,7 @@ export function ConcordanceResults({
               (sum, page) => sum + (page?.documentCount ?? 0),
               0,
             )}{' '}
-            inspected documents
+            inspected documents. Choose Run to check all documents.
           </>
         )}
       </p>
@@ -436,10 +436,18 @@ export function ConcordanceResults({
       }}
       className="min-w-0 gap-3 rounded-lg border border-surface-border p-3"
     >
-      <h2 className="flex items-center gap-2 text-body font-semibold">
-        {saved ? 'Results' : 'Preview'}
-        <HelpIcon targetKey="analysis.concordance.results" label="Concordance results help" />
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-body font-semibold">
+          {saved ? 'Results' : 'Preview'}
+          <HelpIcon targetKey="analysis.concordance.results" label="Concordance results help" />
+        </h2>
+        <AnalysisPublishMenu
+          preview={!saved}
+          disabled={editing}
+          matchesLabel="Matches"
+          onSelect={setPublish}
+        />
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <TabsList aria-label="Concordance presentation">
           <TabsTrigger value="table" aria-controls={panelId}>
@@ -637,6 +645,7 @@ export function ConcordanceResults({
                   className="flex flex-wrap gap-3 rounded px-3 py-2"
                   style={combined ? undefined : { background: toNodeSurfaceColor(color(index)) }}
                 >
+                  {combined && !saved && <h3 className="w-full font-semibold">Combined Results (Preview)</h3>}
                   {(combined ? request.inputs : [request.inputs[index]]).map(
                     (input, sourceIndex) =>
                       input && (
@@ -648,7 +657,7 @@ export function ConcordanceResults({
                             className="size-2 shrink-0 rounded-full"
                             style={{ backgroundColor: color(combined ? sourceIndex : index) }}
                           />
-                          {input.source.name}
+                          {input.source.name}{!saved && !combined && ' (Preview)'}
                         </h3>
                       ),
                   )}
@@ -941,9 +950,6 @@ export function ConcordanceResults({
               </section>
             );
           })}
-          {saved && (
-            <AnalysisPublishMenu disabled={editing} matchesLabel="Matches" onSelect={setPublish} />
-          )}
         </>
       </TabsContent>
       {detail && (

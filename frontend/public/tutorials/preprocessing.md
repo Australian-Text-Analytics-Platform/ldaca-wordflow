@@ -13,7 +13,7 @@ in the selected Data Block and shows its form above the resizable Data View.
 | Group | Create one live View per selected value, date period or numeric range |
 | Join | Combine two inputs using keys |
 | Aggregate | Summarise rows by grouping keys |
-| Sample | Slice, sample, or shuffle rows |
+| Sample | Sample, shuffle, or take a range of rows |
 | Deduplicate | Create first-occurrence rows and duplicate-group members together |
 | Stack | Combine inputs by column name |
 | Build | Build a column from columns and literals |
@@ -99,7 +99,9 @@ result reads the selected input, producing a SQL-dependency arrow.
 
 <h2 id="help-preprocessing-slice-section">Sample</h2>
 
-<h3 id="help-preprocessing-slice-offset">Slice — offset and length</h3>
+Sample opens on **Random sample**. Choose **Row range** to take consecutive rows.
+
+<h3 id="help-preprocessing-slice-offset">Row range</h3>
 
 Offset is zero-based. Offset 100 and Length 100 returns rows 101–200 of the current
 query order. SQL does not promise an enduring row order without ORDER BY.
@@ -229,9 +231,11 @@ the form editable. Successful Apply closes the form.
 <h2 id="help-preprocessing-group-section">Group</h2>
 
 Choose selected values, date periods or numeric ranges. Missing, empty and blank
-text share one empty category. Every group starts selected; clear those you do not
-need. There is no application output-count cap. Wider ranges or periods can reduce
-the number of groups. Each output is a live View, created in one atomic request.
+text share one empty category. The **Group column** picker shows column types
+and counts for text, category and Boolean columns. It flags columns above 50
+groups and keeps them available. Every group starts selected, and you can clear
+the groups you do not need. Wider ranges or periods can reduce the number of
+groups. Each selected group becomes a live View in one atomic request.
 
 <h2 id="help-preprocessing-aggregate-section">Aggregate</h2>
 

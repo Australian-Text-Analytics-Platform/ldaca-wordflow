@@ -84,6 +84,13 @@ it('opens host Settings before project selection and restores its welcome opener
   await expect($('h2=Portal access')).toBeDisplayed();
   await expect($('input[type="password"]')).not.toExist();
   await expect($('p*=window’s memory')).toBeDisplayed();
+  const helpOpener = $('[aria-label="About Portal access"]');
+  await helpOpener.click();
+  await expect($('#help-settings-portal')).toBeDisplayed();
+  await browser.keys('Escape');
+  await expect($('#help-settings-portal')).not.toExist();
+  await expect(helpOpener).toBeFocused();
+  await expect($('button=Portal')).toHaveAttribute('aria-current', 'page');
   await $('button=Storage').click();
   await expect($('h2=Storage locations')).toBeDisplayed();
   await expect($('[aria-label="Copy Project library path"]')).toBeDisplayed();

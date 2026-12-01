@@ -340,7 +340,7 @@ it('keeps Text options when changing modes and restores Preview fields and docum
   fireEvent.click(screen.getByRole('button', { name: 'Text', exact: true }));
   expect(screen.getByRole('checkbox', { name: 'Regex', exact: true })).toBeChecked();
   fireEvent.click(previewButton());
-  await screen.findByText('1 matches in 1 of 20 inspected documents');
+  await screen.findByText('1 matches in 1 of 20 inspected documents. Choose Run to check all documents.');
   const results = within(screen.getByRole('region', { name: 'Concordance results' }));
   for (const name of ['L1', 'R1'])
     expect(results.getByRole('columnheader', { name, exact: true })).toBeInTheDocument();

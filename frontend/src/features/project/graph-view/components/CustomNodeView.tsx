@@ -1,6 +1,6 @@
 import { DataBlockName } from '@/components/DataBlockName';
-import { DATA_BLOCK_TRANSFER, useInputDestinations } from '@/features/tools/common/inputDestinations';
-import { objectRef, type ObjectRef } from '@/features/project/objects';
+import { dataBlockDragProps } from '@/features/tools/common/inputDestinations';
+import { type ObjectRef } from '@/features/project/objects';
 
 import { DataBlockExportDialog } from '@/features/project/common/components/DataBlockExportDialog';
 import { DataBlockRenameDialog } from '@/features/project/common/components/DataBlockRenameDialog';
@@ -170,23 +170,7 @@ export function CustomNodeView({
   const zoom = useStore((s) => s.transform[2]);
   const moving = useStore((s) => s.nodesDraggable);
   const transferring = !moving && !data.onConnectionPick && data.base !== undefined;
-  const transferProps = {
-    draggable: transferring,
-    onDragStart: (event: React.DragEvent) => {
-      if (!transferring || data.base === undefined) {
-        event.preventDefault();
-        return;
-      }
-      event.dataTransfer.effectAllowed = 'copy';
-      const transfer = { base: data.base, target: data.target ?? objectRef(id) };
-      useInputDestinations.setState({ dragged: transfer, hovered: null, dropHandled: false });
-      event.dataTransfer.setData(
-        DATA_BLOCK_TRANSFER,
-        JSON.stringify(transfer),
-      );
-    },
-    onDragEnd: () => useInputDestinations.setState({ dragged: null, hovered: null }),
-  };
+  const transferProps = dataBlockDragProps(transferring ? data.base : undefined, data.target ?? id);
   const isZoomedOut = zoom < COMPACT_NODE_ZOOM_THRESHOLD;
 
   // Which node currently owns the visible hover toolbar (singleton across the

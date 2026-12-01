@@ -39,3 +39,24 @@ describe('NodeActionsToolbar', () => {
     expect(onRename).toHaveBeenCalledWith('node-1', 'Renamed Data Block');
   });
 });
+
+it('opens the Data Block export dialog from the sidebar menu', async () => {
+  const user = userEvent.setup();
+  const onExport = vi.fn().mockResolvedValue('survey.csv');
+  render(
+    <NodeActionsToolbar
+      node={{ id: 'survey', name: 'Survey' }}
+      isPinned={false}
+      onTogglePin={vi.fn()}
+      onRename={vi.fn()}
+      onClone={vi.fn()}
+      onDelete={vi.fn()}
+      onExport={onExport}
+    />,
+  );
+  await user.click(screen.getByRole('button', { name: 'Actions for Survey' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Export' }));
+  expect(screen.getByRole('dialog', { name: 'Export “Survey”' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Export' }));
+  expect(onExport).toHaveBeenCalledExactlyOnceWith('csv');
+});

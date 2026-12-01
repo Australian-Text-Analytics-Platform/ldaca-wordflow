@@ -28,3 +28,29 @@ export async function setAnalysisPaneSize(size: 'normal' | 'narrow' | 'wide') {
     return stable;
   }, { timeoutMsg: 'The analysis splitter did not settle after resizing' });
 }
+
+export async function expectNarrowChartControls(container: string, selectors: string[]) {
+  await setAnalysisPaneSize('narrow');
+  try {
+    for (const selector of selectors) {
+      const control = $(container).$(selector);
+      await expect(control).toBeDisplayed();
+      const issue = await control.execute((element, root) => {
+        element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const bounds = element.getBoundingClientRect();
+        const panel = element.closest('aside') ??
+          (typeof root === 'string' ? element.closest(root) : null);
+        const pane = panel?.getBoundingClientRect();
+        if (!pane || bounds.left < Math.max(0, pane.left) - 1 ||
+            bounds.right > Math.min(window.innerWidth, pane.right) + 1) return 'clipped';
+        if (!(element instanceof HTMLElement)) return 'not a control';
+        if (element.matches(':disabled')) return null;
+        element.focus();
+        return document.activeElement === element && element.tabIndex >= 0 ? null : 'cannot focus';
+      }, container);
+      expect(typeof issue === 'string' ? `${selector}: ${issue}` : issue).toBeNull();
+    }
+  } finally {
+    await setAnalysisPaneSize('normal');
+  }
+}

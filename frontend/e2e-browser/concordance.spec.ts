@@ -5,14 +5,36 @@ import { it } from 'mocha';
 import { baseUrl, outputDir } from './fixtures';
 import { concordanceScenario } from '../e2e-native/scenarios/concordance';
 import { frequencyConcordanceScenario } from '../e2e-native/scenarios/frequency';
+import { expectNarrowChartControls } from './layout';
 it('clicking a Frequency token opens a new Concordance tab and previews both corpora', async () => {
   await browser.url('/');
   await frequencyConcordanceScenario(baseUrl, 'browser_handoff');
 });
 it('Concordance previews on demand, saves typed matches, publishes live documents and resolves a restored source after reopen', async () => {
   await browser.url('/');
-  await concordanceScenario(baseUrl, 'browser_concordance');
   const results = $('[aria-label="Concordance results"]');
+  await concordanceScenario(baseUrl, 'browser_concordance', async () => {
+    const disabledAdd = results.$('button=Add to Project');
+    await disabledAdd.execute((node) => node.parentElement?.focus());
+    await expect($('//*[contains(text(), "Run the full analysis to add results to the project.")]')).toBeDisplayed();
+    await results.$('button=Dispersion').click();
+    await expect(results.$('h4')).toHaveText('Where matches occur in the documents (Preview)');
+    await expectNarrowChartControls('[aria-label="Concordance results"]', [
+      'button[aria-label="Zoom in"]',
+      'button[aria-label="Zoom out"]',
+      'button[aria-label="Download chart"]',
+    ]);
+    const destination = resolve(outputDir, 'downloads', 'concordance-line_preview.svg');
+    await rm(destination, { force: true });
+    await results.$('button[aria-label="Download chart"]').click();
+    const dialog = $('[role="dialog"]:has([aria-label="Chart download format"])');
+    await dialog.$('[aria-label="Chart download format"]').click();
+    await $('[role="option"]=SVG').click();
+    await dialog.$('button=Download').click();
+    await dialog.waitForExist({ reverse: true });
+    await browser.waitUntil(() => readFile(destination, 'utf8').then((text) => text.includes('Concordance (Preview)'), () => false));
+    await results.$('button=Table').click();
+  });
   await results.$('button=Column order').click();
   await $('[aria-label="Move matched_text up"]').click();
   await browser.keys('Escape');

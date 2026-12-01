@@ -54,8 +54,7 @@ export async function advancedParametersScenario(base: string, native = false) {
   await browser.keys('Enter');
   const sample = $('#preprocessing-panel-slice');
   await addResearchInput(sample, 'advanced_fixture');
-  await sample.$('[role="tab"][data-state="inactive"]').click();
-  await browser.keys('Enter');
+  await expect(sample.$('[role="tab"]=Random sample')).toHaveAttribute('aria-selected', 'true');
   await expect(sample.$('button=Advanced')).toHaveAttribute('aria-expanded', 'false');
   await setAdvanced(sample, true);
   await expect(sample.$('#sample-random-seed')).toHaveValue('0');

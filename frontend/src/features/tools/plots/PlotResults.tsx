@@ -52,6 +52,7 @@ export function PlotResults({
   const [selection, setSelection] = useState(emptySelection);
   const [publish, setPublish] = useState(false);
   const [year, setYear] = useState<number | null>(null);
+  const [currentYear] = useState(() => new Date().getFullYear());
   const frame = useRef<HTMLDivElement>(null);
   const [chartWidth, setChartWidth] = useState(0);
   const anchor = useRef<string | null>(null);
@@ -147,7 +148,7 @@ export function PlotResults({
             )
           ? 'horizontal'
           : 'vertical',
-    year: year ?? Number(years[0] ?? new Date().getFullYear()),
+    year: year ?? Number(years[0] ?? currentYear),
   };
   const model = buildPlot(mode, request, rows, display, selection, chartWidth);
   const scope = plotPublicationScope(mode, request, rows, selection);
@@ -324,7 +325,7 @@ export function PlotResults({
               <HelpIcon
                 targetKey="analysis.plots.minimum-rows"
                 label="About minimum rows per group"
-                tooltip="Hides groups with fewer rows than the minimum across all periods. Enter 0 to show every group."
+                tooltip="Trends adds up each group’s rows across all periods. Groups below this minimum are hidden. Enter 0 to show every group."
               />
             </div>
           </>

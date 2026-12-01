@@ -1,6 +1,6 @@
 //! Captured exports own their staging files, never project records or source mutations.
 use super::*;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 
 #[derive(Clone, Debug, Deserialize, Serialize, utoipa::ToSchema)]
@@ -645,17 +645,26 @@ pub fn safe_filename(value: &str) -> String {
     )
 }
 fn archive_names<'a>(names: impl Iterator<Item = &'a str>, extension: &str) -> Vec<String> {
+    let stems: Vec<_> = names.map(safe_filename).collect();
+    let reserved: HashSet<_> = stems.iter().map(|stem| stem.to_lowercase()).collect();
     let mut used = HashSet::new();
-    names
-        .map(|name| {
-            let stem = safe_filename(name);
-            let mut candidate = format!("{stem}.{extension}");
-            let mut i = 2;
-            while !used.insert(candidate.to_lowercase()) {
-                candidate = format!("{stem}_{i}.{extension}");
-                i += 1;
+    let mut next_suffix = HashMap::new();
+    stems
+        .into_iter()
+        .map(|stem| {
+            let stem_key = stem.to_lowercase();
+            if used.insert(stem_key.clone()) {
+                return format!("{stem}.{extension}");
             }
-            candidate
+            let suffix = next_suffix.entry(stem_key).or_insert(2);
+            loop {
+                let candidate = format!("{stem}_{suffix}");
+                *suffix += 1;
+                let key = candidate.to_lowercase();
+                if !reserved.contains(&key) && used.insert(key) {
+                    return format!("{candidate}.{extension}");
+                }
+            }
         })
         .collect()
 }
@@ -1193,6 +1202,50 @@ mod tests {
         }
     }
     #[test]
+    fn zip_reserves_sanitized_names_and_keeps_each_members_rows() {
+        let project = Project::untitled().unwrap();
+        project
+            .database
+            .conn
+            .execute_batch(
+                "
+            CREATE TABLE data.\"notes/\" AS SELECT 'first' AS value;
+            CREATE TABLE data.\"Notes?\" AS SELECT 'second' AS value;
+            CREATE TABLE data.notes__2 AS SELECT 'reserved' AS value;
+            INSERT INTO wordflow.nodes(table_name) VALUES ('notes/'),('Notes?'),('notes__2');
+        ",
+            )
+            .unwrap();
+        let file = output(
+            &project,
+            ExportRequest::Files {
+                objects: vec!["notes/".into(), "Notes?".into(), "notes__2".into()],
+                format: ExportFormat::Csv,
+            },
+        );
+        let mut archive = zip::ZipArchive::new(file.reopen().unwrap()).unwrap();
+        assert_eq!(archive.len(), 3);
+        for (name, value) in [
+            ("notes_.csv", "first"),
+            ("Notes__3.csv", "second"),
+            ("notes__2.csv", "reserved"),
+        ] {
+            let mut csv = String::new();
+            archive
+                .by_name(name)
+                .unwrap()
+                .read_to_string(&mut csv)
+                .unwrap();
+            assert_eq!(
+                csv.trim_start_matches('\u{feff}')
+                    .lines()
+                    .collect::<Vec<_>>(),
+                ["value", value]
+            );
+        }
+    }
+
+    #[test]
     fn zip_names_are_unique_and_excel_has_one_data_sheet() {
         let project = fixture();
         let file = output(
@@ -1222,9 +1275,9 @@ mod tests {
             ),
             [
                 "a_b.csv",
+                "a_b_3.csv",
                 "a_b_2.csv",
-                "a_b_2_2.csv",
-                "A_B_3.csv",
+                "A_B_4.csv",
                 "_CON.csv",
                 ".._x.csv"
             ]

@@ -1,3 +1,5 @@
+import HelpIcon from '@/components/help/HelpIcon';
+import { AnnotationHint, metricOptions, type AnnotationMetric } from './AnnotationToolbar';
 import { GeneratedFieldHint } from '../common/components/GeneratedFieldHint';
 import type { SortingState } from '@tanstack/react-table';
 import { previewDownload } from './previewDownload';
@@ -7,10 +9,15 @@ import { ResultDownloadMenu } from '../common/components/ResultDownloadMenu';
 import { Button } from '@/components/ui/button';
 import { SearchableSelect } from '@/components/ui/searchable-select';
 import { ProjectTable } from '@/features/project/data-view/components/ProjectTable';
+import { objectRef } from '@/features/project/objects';
 import { objectDependencies } from '@/features/project/projectChanges';
 import * as editingApi from '@/features/table-editing/api';
 import * as annotationApi from '@/features/tools/annotation/api';
-import { decodeArrowData, isArrowStringField } from '@/lib/arrow/decodeArrowTable';
+import {
+  arrowTypeDisplayName,
+  decodeArrowData,
+  isArrowStringField,
+} from '@/lib/arrow/decodeArrowTable';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { AnalysisProgress } from '../common/components/AnalysisProgress';
@@ -67,7 +74,7 @@ export function AnnotationOutput({
   const [compare, setCompare] = useState<string[]>([]),
     [metadata, setMetadata] = useState<string[]>([]),
     [revealed, setRevealed] = useState<string[]>([]);
-  const [metric, setMetric] = useState<'kappa' | 'alpha' | 'agreement'>('kappa');
+  const [metric, setMetric] = useState<AnnotationMetric>('kappa');
   const [diagnosticPage, setDiagnosticPage] = useState(1);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
@@ -169,6 +176,7 @@ export function AnnotationOutput({
     const summary =
       preview && decoded
         ? {
+            category_order: preview.category_order,
             total_rows: decoded.rows.length,
             filtered_rows: decoded.rows.length,
             comparisons: [
@@ -181,10 +189,15 @@ export function AnnotationOutput({
                   editableCell(index, column) ? editableCell(index, column)?.value : row[column],
                 ),
                 setup.codebook ? (book.data ?? []).map((code) => code.code) : null,
+                preview.category_order,
               ),
             ),
           }
         : (editingPage?.review ?? rows.data?.summary);
+    const metrics = metricOptions(summary?.category_order);
+    const preferredMetric = settings.annotation_metric ?? metric;
+    const activeMetric = (metrics.find(({ value }) => value === preferredMetric)?.value ??
+      'kappa') as AnnotationMetric;
     return (
       <>
         <h2 className="font-semibold">
@@ -220,7 +233,8 @@ export function AnnotationOutput({
                 columns={decoded.schema
                   .filter(
                     (c) =>
-                      isArrowStringField(c.field) &&
+                      (isArrowStringField(c.field) ||
+                        arrowTypeDisplayName(c.field) === 'category') &&
                       !roles.includes(c.name) &&
                       !metadata.includes(c.name),
                   )
@@ -244,54 +258,59 @@ export function AnnotationOutput({
             value={metadata}
             onChange={setMetadata}
           />
-          <ResultColumnOrder
-            columns={displayColumns}
-            onChange={(column_order) => onSettings?.({ column_order })}
-          />
-          {result && !previewMode && (
-            <ResultDownloadMenu
-              base={base}
-              id={result.id}
-              selection={{
-                kind: 'annotation',
-                query: {
-                  view: 'rows',
-                  page: 1,
-                  page_size: size,
-                  sorting: nativeSorting,
-                  review: { compare, changes: [], filter },
-                  correction: setup.correction,
-                },
-              }}
+          <AnnotationHint text="Reorder the displayed columns.">
+            <ResultColumnOrder
               columns={displayColumns}
-              document={{ column: setup.document, metadata: false }}
-              disabled={editing || outdated || rows.isFetching}
+              onChange={(column_order) => onSettings?.({ column_order })}
             />
+          </AnnotationHint>
+          {result && !previewMode && (
+            <AnnotationHint text="Download the displayed columns.">
+              <ResultDownloadMenu
+                base={base}
+                id={result.id}
+                selection={{
+                  kind: 'annotation',
+                  query: {
+                    view: 'rows',
+                    page: 1,
+                    page_size: size,
+                    sorting: nativeSorting,
+                    review: { compare, changes: [], filter },
+                    correction: setup.correction,
+                  },
+                }}
+                columns={displayColumns}
+                document={{ column: setup.document, metadata: false }}
+                disabled={editing || outdated || rows.isFetching}
+              />
+            </AnnotationHint>
           )}
           {completedPreview && (
-            <ResultDownloadMenu
-              base={base}
-              captured={completedPreview.table}
-              columns={[
-                ...displayColumns,
-                ...completedPreview.columns.map((column) => ({ column, metadata: false })),
-              ]}
-              document={{ column: setup.document, metadata: false }}
-              disabled={editing || outdated}
-            />
+            <AnnotationHint text="Download the displayed columns.">
+              <ResultDownloadMenu
+                base={base}
+                captured={completedPreview.table}
+                columns={[
+                  ...displayColumns,
+                  ...completedPreview.columns.map((column) => ({ column, metadata: false })),
+                ]}
+                document={{ column: setup.document, metadata: false }}
+                disabled={editing || outdated}
+              />
+            </AnnotationHint>
           )}
-          <SearchableSelect
-            ariaLabel="Comparison metric"
-            value={metric}
-            options={[
-              { value: 'kappa', label: 'Cohen’s κ' },
-              { value: 'alpha', label: 'Krippendorff’s α' },
-              { value: 'agreement', label: 'Percent Agreement' },
-            ]}
-            onChange={(value) => {
-              setMetric(value as typeof metric);
-            }}
-          />
+          <AnnotationHint text="Choose how agreement is measured.">
+            <SearchableSelect
+              ariaLabel="Comparison metric"
+              value={activeMetric}
+              options={metrics}
+              onChange={(value) => {
+                setMetric(value as AnnotationMetric);
+                onSettings?.({ annotation_metric: value });
+              }}
+            />
+          </AnnotationHint>
           {!previewMode && (
             <ReviewFilter
               annotation={setup.annotation}
@@ -304,8 +323,12 @@ export function AnnotationOutput({
               }}
             />
           )}
-          <Button
-            variant="outline"
+          <AnnotationHint
+            text={
+              !setup.correction
+                ? 'Choose a correction column first.'
+                : 'Open a staged editor for corrections.'
+            }
             disabled={
               editing ||
               !decoded ||
@@ -315,25 +338,50 @@ export function AnnotationOutput({
               edit.isPending ||
               Boolean(rows.data?.live.outdated)
             }
-            onClick={() => {
-              edit.mutate();
-            }}
           >
-            Edit corrections
-          </Button>
-          <Button variant="ghost" disabled={editing || !setup.correction} onClick={onUseExamples}>
-            Use as Example
-          </Button>
-          {result && (
             <Button
-              variant="ghost"
+              variant="outline"
+              disabled={
+                editing ||
+                !decoded ||
+                !setup.correction ||
+                outdated ||
+                rows.isFetching ||
+                edit.isPending ||
+                Boolean(rows.data?.live.outdated)
+              }
               onClick={() => {
-                setContextOpen(!contextOpen);
+                edit.mutate();
               }}
             >
-              Captured Codebook and examples
+              Edit corrections
             </Button>
+          </AnnotationHint>
+          <AnnotationHint
+            text={
+              !setup.correction
+                ? 'Choose a correction column first.'
+                : 'Use reviewed labels as examples for the next request.'
+            }
+            disabled={editing || !setup.correction}
+          >
+            <Button variant="ghost" disabled={editing || !setup.correction} onClick={onUseExamples}>
+              Use as Example
+            </Button>
+          </AnnotationHint>
+          {result && (
+            <AnnotationHint text="Inspect the Codebook and examples captured for the run.">
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setContextOpen(!contextOpen);
+                }}
+              >
+                Captured Codebook and examples
+              </Button>
+            </AnnotationHint>
           )}
+          <HelpIcon targetKey="analysis.annotation.table-toolbar" label="About the table toolbar" />
         </div>
         {result && result.report.failed > 0 && (
           <Button
@@ -438,6 +486,12 @@ export function AnnotationOutput({
           <p className="text-description text-label-secondary">
             {preview ? 'Current page' : 'Live source'}: {summary.total_rows} documents
             {!preview && ` · ${String(summary.filtered_rows)} shown by filters`}
+          </p>
+        )}
+        {summary && setup.codebook && (
+          <p className="text-description text-label-secondary">
+            Comparisons use the current Codebook so you can check labels against your current coding
+            scheme. Editing the Codebook can change scores without running the AI again.
           </p>
         )}
         {pending ? (
@@ -569,7 +623,9 @@ export function AnnotationOutput({
                 return value ? (
                   <Score
                     value={value}
-                    metric={metric}
+                    sourceName={objectRef(setup.source).name}
+                    preview={previewMode}
+                    metric={activeMetric}
                     revealed={revealed.includes(column)}
                     onReveal={() => {
                       setRevealed(

@@ -44,6 +44,81 @@ fn projections_accept_more_than_one_thousand_groups() {
     assert_eq!(count, 1001);
 }
 #[test]
+fn floating_trends_align_decimal_edges_reference_labels_and_selection() {
+    let (p, id) = setup(
+        PlotMode::Trends,
+        json!({"source":{"name":"corpus"},"axis":"axis","groups":[],"measure":"count",
+            "interval":{"type":"numeric","width":"0.1","origin":"1.2"},
+            "reference":{"source":{"name":"reference"}}}),
+        "CREATE TABLE data.corpus(axis DOUBLE);
+         INSERT INTO data.corpus VALUES (1.1),(1.2),(1.3),(1.3999999999),(1.4),(1.5),(NULL),('NaN');
+         CREATE TABLE data.reference(axis DOUBLE);
+         INSERT INTO data.reference VALUES (1.4),(1.5);
+         INSERT INTO wordflow.nodes(table_name) VALUES ('reference');",
+    );
+    let projected = rows(&p, id, PlotMode::Trends, PlotQuery::default());
+    assert_eq!(
+        projected
+            .iter()
+            .map(|row| (
+                row[0].as_str(),
+                row[4].as_str(),
+                row[7].as_str(),
+                row.last().unwrap().as_str()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("1.1", "1", "NULL", "1.2"),
+            ("1.2", "1", "NULL", "1.3"),
+            ("1.3", "2", "NULL", "1.4"),
+            ("1.4", "1", "1", "1.5"),
+            ("1.5", "1", "1", "1.6")
+        ],
+    );
+    let (request, result, relation) = saved(&p.database.conn, id, PlotMode::Trends).unwrap();
+    let query = row_projection(
+        &p.database.conn,
+        &request,
+        &result.columns,
+        &relation.sql(),
+        false,
+    )
+    .unwrap();
+    let value: f64 = p
+        .database
+        .conn
+        .query_row(
+            &format!("SELECT source.axis FROM ({query}) WHERE usable AND interval_key='1.4'"),
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(value, 1.4);
+}
+
+#[test]
+fn floating_trends_keep_tiny_intervals_distinct_with_a_default_origin() {
+    let (p, id) = setup(
+        PlotMode::Trends,
+        json!({"source":{"name":"corpus"},"axis":"axis","groups":[],"measure":"count",
+            "interval":{"type":"numeric","width":"0.0000001"}}),
+        "CREATE TABLE data.corpus(axis FLOAT);
+         INSERT INTO data.corpus VALUES (0),(0.0000001),(0.0000002);",
+    );
+    assert_eq!(
+        rows(&p, id, PlotMode::Trends, PlotQuery::default())
+            .iter()
+            .map(|row| (row[0].as_str(), row.last().unwrap().as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("0", "0.0000001"),
+            ("0.0000001", "0.0000002"),
+            ("0.0000002", "0.0000003")
+        ],
+    );
+}
+
+#[test]
 fn trends_reference_snapshot_keeps_exact_totals_and_reference_only_intervals() {
     let (p, id) = setup(
         PlotMode::Trends,

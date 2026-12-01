@@ -15,6 +15,61 @@ export interface RegistryShape {
 }
 
 const tutorial = {
+  'settings.overview': {
+    file: 'tutorials/settings.md',
+    anchor: 'help-settings-overview',
+    label: 'Settings',
+  },
+  'settings.appearance': {
+    file: 'tutorials/settings.md',
+    anchor: 'help-settings-appearance',
+    label: 'Appearance',
+  },
+  'settings.updates': {
+    file: 'tutorials/settings.md',
+    anchor: 'help-settings-updates',
+    label: 'Desktop Updates',
+  },
+  'settings.diagnostics': {
+    file: 'tutorials/settings.md',
+    anchor: 'help-settings-diagnostics',
+    label: 'Diagnostics',
+  },
+  'settings.ai': {
+    file: 'tutorials/settings.md',
+    anchor: 'help-settings-ai',
+    label: 'AI connections',
+  },
+  'settings.portal': {
+    file: 'tutorials/settings.md',
+    anchor: 'help-settings-portal',
+    label: 'Portal access',
+  },
+  'settings.storage': {
+    file: 'tutorials/settings.md',
+    anchor: 'help-settings-storage',
+    label: 'Storage locations',
+  },
+  'settings.caches': {
+    file: 'tutorials/settings.md',
+    anchor: 'help-settings-caches',
+    label: 'Reusable caches',
+  },
+  'settings.guidance': {
+    file: 'tutorials/settings.md',
+    anchor: 'help-settings-guidance',
+    label: 'Contextual guidance',
+  },
+  'settings.reset-hints': {
+    file: 'tutorials/settings.md',
+    anchor: 'help-settings-reset-hints',
+    label: 'Reset hint history',
+  },
+  'glossary.overview': {
+    file: 'tutorials/glossary.md',
+    anchor: 'help-glossary',
+    label: 'Glossary',
+  },
   'ui.tool-choice': {
     file: 'tutorials/ui.md',
     anchor: 'help-ui-tool-choice',
@@ -138,12 +193,12 @@ const tutorial = {
   'preprocessing.slice.offset': {
     file: 'tutorials/preprocessing.md',
     anchor: 'help-preprocessing-slice-offset',
-    label: 'Slice offset',
+    label: 'Row range start',
   },
   'preprocessing.slice.length': {
     file: 'tutorials/preprocessing.md',
     anchor: 'help-preprocessing-slice-length',
-    label: 'Slice length',
+    label: 'Row range length',
   },
   'preprocessing.slice.new-node-name': {
     file: 'tutorials/preprocessing.md',
@@ -410,6 +465,11 @@ const tutorial = {
     anchor: 'help-quotation-section',
     label: 'Quotation extraction overview',
   },
+  'analysis.annotation.code-designer': {
+    file: 'tutorials/annotation.md',
+    anchor: 'help-annotation-code-designer',
+    label: 'AI Code Designer',
+  },
   'analysis.annotation.tab': {
     file: 'tutorials/annotation.md',
     anchor: 'help-annotation-section',
@@ -419,6 +479,11 @@ const tutorial = {
     file: 'tutorials/annotation.md',
     anchor: 'help-annotation-preview',
     label: 'Preview and Run AI Annotation',
+  },
+  'analysis.annotation.table-toolbar': {
+    file: 'tutorials/annotation.md',
+    anchor: 'help-annotation-table-toolbar',
+    label: 'Annotation table toolbar',
   },
   'analysis.annotation.manual': {
     file: 'tutorials/annotation.md',

@@ -20,7 +20,9 @@ pub(crate) fn router() -> utoipa_axum::router::OpenApiRouter<ProjectRuntime> {
     utoipa_axum::router::OpenApiRouter::new()
         .routes(utoipa_axum::routes!(query_annotation))
         .routes(utoipa_axum::routes!(run_annotation))
+        .routes(utoipa_axum::routes!(annotation_preflight))
         .routes(utoipa_axum::routes!(preview_annotation))
+        .routes(utoipa_axum::routes!(design_codebook))
         .routes(utoipa_axum::routes!(tabs, create_tab))
         .routes(utoipa_axum::routes!(annotation_edit))
         .routes(utoipa_axum::routes!(annotation_codebook))
@@ -655,24 +657,63 @@ async fn create_codebook(
     Ok(Json(project.create_codebook(input.name).await?))
 }
 
+#[derive(Deserialize)]
+struct AnnotationConfirmation {
+    confirmation: Option<String>,
+}
+
+#[utoipa::path(
+    post, path = "/api/project/tabs/{id}/annotation/preflight", operation_id = "analysis_api_annotation_preflight",
+    tag = "analysis_api", params(("id" = String, Path)),
+    request_body = annotation::execution::Request,
+    responses((status = 200, description = "Read-only destination check", body = annotation::execution::AnnotationPreflight),
+              (status = 400, description = "Invalid annotation target", body = crate::error::ErrorEnvelope))
+)]
+async fn annotation_preflight(
+    State(project): State<ProjectRuntime>,
+    Path(id): Path<Uuid>,
+    InputJson(input): InputJson<annotation::execution::Request>,
+) -> Result<impl IntoResponse> {
+    Ok(Json(project.annotation_preflight(id, input).await?))
+}
+
 #[utoipa::path(
     post, path = "/api/project/tabs/{id}/annotation", operation_id = "analysis_api_run_annotation",
     tag = "analysis_api",
-    params(("id" = String, Path)),
+    params(("id" = String, Path), ("confirmation" = Option<String>, Query)),
     request_body = annotation::execution::Request,
     responses((status = 200, description = "Success", body = Analysis, headers(("x-wordflow-task-id" = String, description = "Accepted task identity"))), (status = 400, description = "Invalid request, extractor rejection or operation failure", content((crate::error::ErrorEnvelope = "application/json"), (String = "text/plain; charset=utf-8")), headers(("x-wordflow-task-id" = Option<String>, description = "Accepted task identity, including task failures"))), (status = 403, description = "Origin not allowed", body = crate::error::ErrorEnvelope, headers(("x-wordflow-task-id" = Option<String>, description = "Accepted task identity, including task failures"))), (status = 404, description = "Resource unavailable", body = crate::error::ErrorEnvelope, headers(("x-wordflow-task-id" = Option<String>, description = "Accepted task identity, including task failures"))), (status = 409, description = "Operation conflict", body = crate::error::ErrorEnvelope, headers(("x-wordflow-task-id" = Option<String>, description = "Accepted task identity, including task failures"))), (status = 500, description = "Internal operation error", body = crate::error::ErrorEnvelope, headers(("x-wordflow-task-id" = Option<String>, description = "Accepted task identity, including task failures"))), (status = 503, description = "Backend stopping", body = crate::error::ErrorEnvelope, headers(("x-wordflow-task-id" = Option<String>, description = "Accepted task identity, including task failures"))))
 )]
 async fn run_annotation(
     State(project): State<ProjectRuntime>,
     Path(id): Path<Uuid>,
+    Query(check): Query<AnnotationConfirmation>,
     headers: axum::http::HeaderMap,
     InputJson(input): InputJson<annotation::execution::Request>,
 ) -> Result<axum::response::Response> {
     let project = project.for_request(&headers)?;
-    let task = project.submit_annotation(id, input).await?;
+    let task = project
+        .submit_annotation(id, input, check.confirmation)
+        .await?;
     let id = task.id;
     identified_task_response(id, task.wait().await.map(Json).into_response())
 }
+#[utoipa::path(
+    post, path = "/api/project/tabs/{id}/annotation/code-designer", operation_id = "analysis_api_design_codebook",
+    tag = "analysis_api",
+    params(("id" = String, Path)),
+    request_body = annotation::designer::CodeDesignRequest,
+    responses((status = 200, description = "Success", content((String = "text/event-stream"))), (status = 400, description = "Invalid request, extractor rejection or operation failure", content((crate::error::ErrorEnvelope = "application/json"), (String = "text/plain; charset=utf-8"))), (status = 403, description = "Origin not allowed", body = crate::error::ErrorEnvelope), (status = 404, description = "Resource unavailable", body = crate::error::ErrorEnvelope), (status = 409, description = "Operation conflict", body = crate::error::ErrorEnvelope), (status = 500, description = "Internal operation error", body = crate::error::ErrorEnvelope), (status = 503, description = "Backend stopping", body = crate::error::ErrorEnvelope))
+)]
+async fn design_codebook(
+    State(project): State<ProjectRuntime>,
+    Path(id): Path<Uuid>,
+    headers: axum::http::HeaderMap,
+    InputJson(input): InputJson<annotation::designer::CodeDesignRequest>,
+) -> Result<impl IntoResponse> {
+    project.for_request(&headers)?.stream_code_design(id, input)
+}
+
 #[utoipa::path(
     post, path = "/api/project/tabs/{id}/annotation/preview", operation_id = "analysis_api_preview_annotation",
     tag = "analysis_api",

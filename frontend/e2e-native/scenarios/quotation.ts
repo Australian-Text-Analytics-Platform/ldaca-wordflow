@@ -55,6 +55,9 @@ export async function quotationScenario(base: string, prefix: string) {
   await expect(results.$('[role="tab"]=Documents')).toHaveAttribute('aria-selected', 'true');
   await expect(results.$('button=Preview')).not.toExist();
   await expect(results.$('button=Saved results')).not.toExist();
+  await expect(results.$('button=Add to Project')).toBeDisabled();
+  await expect(results.$('button=Download Preview')).toBeEnabled();
+  await expect(results).toHaveText(expect.stringContaining('Choose Run to check all documents.'));
   await results.$('[role="tab"]=Quotations').click();
   await expect(results.$$('button[aria-label^="Inspect document"]')).toBeElementsArrayOfSize(3);
   await results.$('[role="tab"]=Documents').click();

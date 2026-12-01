@@ -361,8 +361,15 @@ impl Database {
                         &format!("SELECT * REPLACE ({expression} AS {q}) FROM __wf_current"),
                     )?;
                 } else {
+                    // DuckDB can evaluate the rewrite on physically retained deleted rows.
+                    // The preflight above already rejects failures for all visible rows.
+                    let rewrite = if sql_type == "BIGINT" {
+                        &checked
+                    } else {
+                        &expression
+                    };
                     tx.execute_batch(&format!(
-                        "ALTER TABLE {} ALTER COLUMN {q} TYPE {sql_type} USING {expression}",
+                        "ALTER TABLE {} ALTER COLUMN {q} TYPE {sql_type} USING {rewrite}",
                         relation.sql()
                     ))?;
                 }
@@ -1038,6 +1045,70 @@ mod mutation_tests {
             columns(&db.conn, &target.resolve(&db.conn).unwrap().relation).unwrap()[2].0,
             "New  field"
         );
+    }
+
+    #[test]
+    fn table_and_view_integer_cast_keep_exact_text_values_and_reject_overflow() {
+        use duckdb::arrow::array::{Array, Int64Array};
+
+        let mut project = Project::untitled().unwrap();
+        let db = &mut project.database;
+        db.conn
+            .execute_batch(
+                "
+            CREATE TABLE data.raw(id INTEGER, value VARCHAR);
+            INSERT INTO data.raw VALUES
+                (1,'9007199254740992'), (2,'9007199254740993'),
+                (3,'2.5'), (4,'-2.5'), (5,'-9223372036854775809'), (6,NULL);
+            CREATE TABLE data.corpus AS FROM data.raw;
+            CREATE VIEW data.live AS FROM data.raw;
+            INSERT INTO wordflow.nodes(table_name) VALUES ('corpus'), ('live');
+        ",
+            )
+            .unwrap();
+        for (name, source) in [("corpus", "corpus"), ("live", "raw")] {
+            let cast = || ColumnChange::Cast {
+                column: "value".into(),
+                target: CastType::Shortcut(CastShortcut::Integer),
+                format: None,
+            };
+            assert!(
+                db.change_column(name.into(), cast())
+                    .unwrap_err()
+                    .message
+                    .contains("1 values could not be converted")
+            );
+            let values = format!("SELECT value FROM data.{name} WHERE id=5");
+            assert_eq!(
+                db.conn
+                    .query_row(&values, [], |row| row.get::<_, String>(0))
+                    .unwrap(),
+                "-9223372036854775809"
+            );
+            db.conn
+                .execute_batch(&format!("DELETE FROM data.{source} WHERE id=5"))
+                .unwrap();
+            db.change_column(name.into(), cast()).unwrap();
+            let select = format!("SELECT value FROM data.{name} ORDER BY id");
+            let mut statement = db.conn.prepare(&select).unwrap();
+            let batch = statement.query_arrow([]).unwrap().next().unwrap();
+            let values = batch
+                .column(0)
+                .as_any()
+                .downcast_ref::<Int64Array>()
+                .unwrap();
+            assert_eq!(
+                values.iter().collect::<Vec<_>>(),
+                [
+                    Some(9007199254740992),
+                    Some(9007199254740993),
+                    Some(3),
+                    Some(-3),
+                    None,
+                ]
+            );
+            assert_eq!(values.null_count(), 1);
+        }
     }
 
     #[test]

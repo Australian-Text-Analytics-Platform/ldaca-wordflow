@@ -5,7 +5,7 @@ import * as analysesApi from '@/features/tools/common/analysisApi';
 import * as plotsApi from '@/features/tools/plots/api';
 import { prepareResearchVisit } from './researchData';
 
-export async function trendsRangeScenario(base: string, native = false) {
+export async function trendsRangeScenario(base: string, native = false, verifyToolbar?: () => Promise<void>) {
   if (!native) await browser.url('/');
   await projectApi.executeSql(base, [
     { sql: 'CREATE TABLE data.range_fixture AS SELECT x, x + 1 AS y FROM range(6) t(x)' },
@@ -21,6 +21,7 @@ export async function trendsRangeScenario(base: string, native = false) {
   await $('button[aria-label="Plots"]').click();
   const chart = $('[data-testid="plot-chart"]');
   await chart.$('canvas').waitForExist();
+  await verifyToolbar?.();
   await $('button=Select range').click();
   const geometry = async () => {
     await chart.execute(element => element.scrollIntoView({ block: 'center' }));

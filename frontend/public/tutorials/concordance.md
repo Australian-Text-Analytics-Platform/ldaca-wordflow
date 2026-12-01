@@ -46,6 +46,9 @@ during either operation does not change the captured request or lose your edits.
 
 Text mode offers **Whole word**, **Regex** and **Ignore case**. For example,
 regex `cat|dog` matches either term. Invalid patterns report an error; a Run that already cleared its prior output does not restore it. Native regex does not support lookaround or backreferences.
+In literal Text searches with **Whole word** enabled, `C++` matches “I write C++
+today” and is excluded from `C++17`. Word characters immediately outside a
+punctuation edge prevent a match.
 Tokens mode uses exact alternatives rather than regular expressions.
 
 <h3 id="help-concordance-context">Context</h3>
@@ -183,13 +186,15 @@ Closing a tab cancels its work and removes owned results. Published Data Blocks 
 <h2 id="help-concordance-download">Downloads and Add to Project</h2>
 
 Download summary charts as PNG, SVG or JPEG. Native saving uses the system chooser;
-browser saving downloads the file.
+browser saving downloads the file. Preview headings and Dispersion images are
+marked **Preview**, and exported chart filenames end in `_preview`.
 
 Use **Metadata** to search and select fields. **Column order** changes presentation
 without changing sorting; drag a column or use the arrow buttons or Alt + ↑ / ↓.
 **Download** exports all filtered and sorted pages as CSV, XLSX, JSON or Parquet in
 that column order. Omit document text only in downloads; its position fields are
-omitted too. **Download Preview** uses only the completed current page.
+omitted too. **Download Preview** uses only the completed current page. **Add to Project**
+becomes available after a full Run.
 **Text found** is the exact source text matched. It can differ from the typed query
 in case-insensitive, regular-expression, and multi-term searches. **Match in context**
 combines the text before, the text found, and the text after it in one passage.

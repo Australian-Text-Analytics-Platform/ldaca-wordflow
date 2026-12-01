@@ -93,3 +93,33 @@ it('exposes selection and document inspection as independent keyboard controls',
   expect(inspect).toHaveBeenCalledExactlyOnceWith(1);
   expect(select).toHaveBeenCalledTimes(1);
 });
+
+it('submits an edited search with Apply or Enter without submitting on blur', async () => {
+  const user = userEvent.setup();
+  const apply = vi.fn();
+  render(
+    <TopicSelectionPanel
+      canPublish
+      topics={[]}
+      selectedTopicIds={new Set()}
+      onToggleTopicSelection={vi.fn()}
+      onClearSelection={vi.fn()}
+      topicSearchQuery=""
+      topicSearchDraft="term"
+      onTopicSearchQueryChange={vi.fn()}
+      onApplyTopicSearch={apply}
+      lassoTopicIds={new Set()}
+      hoveredTopicId={null}
+      onHoveredTopicChange={vi.fn()}
+      corpusPresentation={{ corpusCount: 1, panelNodeIds: [], nodeColors: {}, defaultPalette: [] }}
+    />,
+  );
+  const input = screen.getByRole('textbox', { name: 'Search representative words' });
+  await user.click(input);
+  await user.tab();
+  expect(apply).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Apply' }));
+  await user.click(input);
+  await user.keyboard('{Enter}');
+  expect(apply).toHaveBeenCalledTimes(2);
+});

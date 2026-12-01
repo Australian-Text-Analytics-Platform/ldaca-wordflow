@@ -12,6 +12,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
+const formatExamples = [
+  { sample: '17/10/2020', format: '%d/%m/%Y' },
+  { sample: '10/17/2020', format: '%m/%d/%Y' },
+  { sample: '2020-10-17 15:20:22', format: '%Y-%m-%d %H:%M:%S' },
+  { sample: '2020-10-17 15:20:22.000 +0000', format: '%Y-%m-%d %H:%M:%S.%f %z' },
+];
+
 interface DatetimeFormatPanelProps {
   open: boolean;
   onClose: () => void;
@@ -47,12 +54,12 @@ function DatetimeFormatForm({
   const [format, setFormat] = useState('');
   const [pending, setPending] = useState(false);
   return (
-    <DialogContent className="max-w-lg">
+    <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
       <DialogHeader>
         <DialogTitle>Convert {columnName} to date and time</DialogTitle>
         <DialogDescription>
-          Automatic conversion could not determine a format from up to 200 rows. Enter a format;
-          timezone directives preserve timezone-aware values.
+          Wordflow could not choose a format from up to 200 rows. Pick an example that looks like
+          your data, or enter your own format.
         </DialogDescription>
       </DialogHeader>
       <form
@@ -85,16 +92,34 @@ function DatetimeFormatForm({
           <Label htmlFor="datetime-format">Date and time format</Label>
           <Input
             id="datetime-format"
+            aria-describedby="datetime-format-help"
             value={format}
             onChange={(event) => {
               setFormat(event.target.value);
             }}
             placeholder="e.g., %Y-%m-%d %H:%M:%S"
           />
-          <p className="text-label-secondary text-description">
-            Use strptime codes such as .%f for fractional seconds and %z for UTC offsets. For
-            example: %Y-%m-%d %H:%M:%S.%f %z.
+          <p id="datetime-format-help" className="text-label-secondary text-description">
+            Match the order, punctuation, and spaces in your data. Use <code>.%f</code> for
+            fractional seconds and <code>%z</code> for a UTC offset.
           </p>
+        </div>
+        <div className="space-y-1">
+          <p className="text-body font-medium">Format examples</p>
+          <ul className="space-y-1">
+            {formatExamples.map(({ sample, format: code }) => (
+              <li key={sample}>
+                <button
+                  type="button"
+                  className="w-full rounded-sm border border-input-border px-2 py-1 text-left hover:bg-list-hover focus-visible:outline-2 focus-visible:outline-focus"
+                  onClick={() => setFormat(code)}
+                >
+                  <span className="block text-body">{sample}</span>
+                  <code className="text-description text-label-secondary">{code}</code>
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
         {error != null && <OperationError title="Couldn't convert date and time" error={error} />}
         <DialogFooter>

@@ -1,3 +1,4 @@
+import { readEventStream } from '@/api/readEventStream';
 import { ProjectError, request } from '@/api/client';
 import type { components } from '@/api/generated/native';
 import { type ObjectRef } from '@/features/project/objects';
@@ -200,35 +201,16 @@ export async function streamTopicPreview(
     body: { ...input, request: wireTopicRequest(input.request) },
     signal,
   });
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error('Preview streaming is unavailable.');
-  const decoder = new TextDecoder();
-  let buffer = '';
-  try {
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      buffer += decoder.decode(chunk.value, { stream: true });
-      let boundary: RegExpExecArray | null;
-      while ((boundary = /\r?\n\r?\n/.exec(buffer))) {
-        const block = buffer.slice(0, boundary.index);
-        buffer = buffer.slice(boundary.index + boundary[0].length);
-        const data = block
-          .split(/\r?\n/)
-          .filter((line) => line.startsWith('data:'))
-          .map((line) => line.slice(5).trimStart())
-          .join('\n');
-        if (!data || signal.aborted) continue;
-        const update = JSON.parse(data) as TopicPreviewUpdate;
-        if (update.state === 'failed')
-          throw new ProjectError(update.error.message, JSON.stringify({ error: update.error }));
-        onUpdate(update);
-      }
-    }
-    if (!signal.aborted)
-      throw new Error('The Preview connection closed. Click Preview to sample again.');
-  } finally {
-    await reader.cancel().catch(() => undefined);
-    reader.releaseLock();
-  }
+  await readEventStream(
+    response,
+    signal,
+    (data) => {
+      const update = JSON.parse(data) as TopicPreviewUpdate;
+      if (update.state === 'failed')
+        throw new ProjectError(update.error.message, JSON.stringify({ error: update.error }));
+      onUpdate(update);
+    },
+    'Preview streaming is unavailable.',
+    'The Preview connection closed. Click Preview to sample again.',
+  );
 }

@@ -1,3 +1,4 @@
+import HelpIcon from '@/components/help/HelpIcon';
 import { invoke } from '@tauri-apps/api/core';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -39,7 +40,10 @@ export function StorageSettings({ base }: { base: string }) {
   });
   return (
     <section className="space-y-4" aria-label="Storage locations">
-      <h2 className="text-heading-3 font-semibold">Storage locations</h2>
+      <div className="flex items-center gap-2">
+        <h2 className="text-heading-3 font-semibold">Storage locations</h2>
+        <HelpIcon targetKey="settings.storage" label="About storage locations" />
+      </div>
       <p className="max-w-prose text-description text-body-secondary">
         {isTauri()
           ? 'Folders used by this desktop installation.'
@@ -119,7 +123,10 @@ export function StorageSettings({ base }: { base: string }) {
         aria-label="Reusable caches"
         className="space-y-3 border-t border-surface-border pt-4"
       >
-        <h3 className="font-semibold">Reusable caches</h3>
+        <div className="flex items-center gap-2">
+          <h3 className="font-semibold">Reusable caches</h3>
+          <HelpIcon targetKey="settings.caches" label="About reusable caches" />
+        </div>
         <p className="text-description text-body-secondary">
           Inspect or clear reusable token and embedding data. Models, assets, projects and saved
           analysis outputs are retained. Active analyses must finish before their cache can be

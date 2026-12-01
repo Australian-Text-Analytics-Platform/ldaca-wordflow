@@ -5,11 +5,13 @@ import { ProjectPanels } from '@/components/layout/ProjectPanels';
 import { SidebarView } from '@/components/layout/SidebarView';
 import { ThreeColumnLayout } from '@/components/layout/ThreeColumnLayout';
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
+import { exportNode } from '@/features/project/filesApi';
 import * as projectApi from '@/features/project/api';
 import * as objectsApi from '@/features/project/objects';
 import * as editingApi from '@/features/table-editing/api';
 import { useEditingNavigation } from '@/features/table-editing/useEditingNavigation';
 import {
+  dataBlockDragProps,
   InputDestinationSelection,
   useInputDestinations,
 } from '@/features/tools/common/inputDestinations';
@@ -140,7 +142,6 @@ function ProjectViewContent({
     if (!object) throw new Error('Database object is no longer in this graph');
     return object;
   };
-  const list = nodes.map((n) => ({ id: n.table_name, name: n.table_name, color: n.color }));
   useEffect(() => {
     if (!graph.data) return;
     const valid = new Set(graph.data.nodes.map((node) => node.table_name));
@@ -228,6 +229,15 @@ function ProjectViewContent({
     (activeTool === 'export' || (!editingTable && !startEditing.isPending))
       ? (name: string) => useInputDestinations.getState().add(base, activeTool, [graphTarget(name)])
       : undefined;
+  const list = nodes.map((node) => ({
+    id: node.table_name,
+    name: node.table_name,
+    color: node.color,
+    dragProps:
+      addInput && node.kind !== 'missing'
+        ? dataBlockDragProps(base, node.object ?? node.table_name)
+        : undefined,
+  }));
   const visibleTools = TOOL_DEFINITIONS.map((v) => v.id).filter((id) => !hidden.includes(id));
   return (
     <ThreeColumnLayout
@@ -326,6 +336,11 @@ function ProjectViewContent({
                       : undefined
                   }
                   onClone={clone}
+                  onExport={
+                    nodes.some((item) => item.table_name === node.id && item.kind !== 'missing')
+                      ? (format) => exportNode(base, node.id, format)
+                      : undefined
+                  }
                   onEditTable={
                     nodes.find((n) => n.table_name === node.id)?.kind === 'table'
                       ? editTable

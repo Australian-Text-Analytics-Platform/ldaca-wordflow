@@ -10,6 +10,26 @@ import { applyTransformation, previewSql } from '../src/features/tools/preproces
 import { baseUrl as base, label, role, testId, press, screenshot } from './fixtures';
 
 const values = async (sql: string) => Array.from(await api.querySql(base, [{ sql }]), row => row.toJSON() as Record<string, unknown>);
+
+it('renders distinct large integers after converting a Table and a View', async () => {
+  await api.runSqlScript(base, `
+    CREATE TABLE data.v07435_source AS
+      SELECT * FROM (VALUES (1,'9007199254740992'), (2,'9007199254740993')) AS t(id,body);
+    CREATE VIEW data.v07435_view AS SELECT * FROM data.v07435_source;
+    CREATE TABLE data.v07435_table AS SELECT * FROM data.v07435_source;
+    INSERT INTO wordflow.nodes(table_name) VALUES ('v07435_table'), ('v07435_view');
+  `, 'execute');
+  await browser.url('/');
+  for (const name of ['v07435_table', 'v07435_view']) {
+    await api.changeColumn(base, name, { operation: 'cast', column: 'body', target: 'integer' });
+    await role('button', { name: `Select ${name}`, exact: true }).click();
+    const rows = testId('project-data-overlay');
+    for (const digits of ['9007199254740992', '9007199254740993']) {
+      await expect(role('cell', { name: digits, exact: true }, rows)).toBeDisplayed();
+    }
+  }
+});
+
 async function seed() {
   await api.runSqlScript(base, `CREATE TABLE data.source(id BIGINT, body VARCHAR, xml VARCHAR, category VARCHAR, exact DECIMAL(30,8), stamp TIMESTAMP_NS, nested STRUCT(flag BOOLEAN, words VARCHAR[]));
     INSERT INTO data.source VALUES

@@ -58,15 +58,50 @@ const SqlSubTab = lazy(() =>
 );
 
 const TOOLS = [
-  { id: 'filter', title: 'Filter', Icon: Filter },
-  { id: 'group', title: 'Group', Icon: Group },
-  { id: 'join', title: 'Join', Icon: Merge },
-  { id: 'aggregate', title: 'Aggregate', Icon: Sigma },
-  { id: 'slice', title: 'Sample', Icon: Shuffle },
-  { id: 'deduplicate', title: 'Deduplicate', Icon: CopyCheck },
-  { id: 'concat', title: 'Stack', Icon: Layers },
-  { id: 'build', title: 'Build', Icon: Calculator },
-  { id: 'sql', title: 'SQL', Icon: Code2 },
+  {
+    id: 'filter',
+    title: 'Filter',
+    Icon: Filter,
+    tooltip: 'Keep only rows that match your conditions',
+  },
+  { id: 'group', title: 'Group', Icon: Group, tooltip: 'Split rows into one Data Block per group' },
+  {
+    id: 'join',
+    title: 'Join',
+    Icon: Merge,
+    tooltip: 'Combine Data Blocks by matching a shared column',
+  },
+  {
+    id: 'aggregate',
+    title: 'Aggregate',
+    Icon: Sigma,
+    tooltip: 'Summarise rows by group, such as by speaker',
+  },
+  { id: 'slice', title: 'Sample', Icon: Shuffle, tooltip: 'Pick rows at random or take a range' },
+  {
+    id: 'deduplicate',
+    title: 'Deduplicate',
+    Icon: CopyCheck,
+    tooltip: 'Find repeated rows and keep one of each',
+  },
+  {
+    id: 'concat',
+    title: 'Stack',
+    Icon: Layers,
+    tooltip: 'Stack Data Blocks with matching columns',
+  },
+  {
+    id: 'build',
+    title: 'Build',
+    Icon: Calculator,
+    tooltip: 'Create or change columns with expressions',
+  },
+  {
+    id: 'sql',
+    title: 'SQL',
+    Icon: Code2,
+    tooltip: 'Write SQL to query and transform project data',
+  },
 ] as const;
 type Tool = (typeof TOOLS)[number]['id'];
 const EMPTY_INPUTS: [] = [];
@@ -113,9 +148,10 @@ export default function DataPreprocessingFeature(props: DataPreprocessingProps) 
           onActivate={(value) => {
             setTool(value);
           }}
-          tabs={TOOLS.map(({ id, title, Icon }) => ({
+          tabs={TOOLS.map(({ id, title, Icon, tooltip }) => ({
             id,
             title,
+            tooltip,
             icon: <Icon className="size-4" />,
             tabDomId: `preprocessing-tab-${id}`,
             panelDomId: `preprocessing-panel-${id}`,
@@ -228,7 +264,10 @@ function ToolPane({
     const rightColumns = (rightJoinSchema ?? []).map((column) => column.name);
     if (!leftColumns.length || !rightColumns.length) return;
     const signature = JSON.stringify([
-      join.left.node_id, join.right.node_id, leftColumns, rightColumns,
+      join.left.node_id,
+      join.right.node_id,
+      leftColumns,
+      rightColumns,
     ]);
     if (initializedJoinPair.current === signature) return;
     initializedJoinPair.current = signature;

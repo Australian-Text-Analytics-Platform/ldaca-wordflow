@@ -50,10 +50,19 @@ it('initially selects every group and creates the selected live Views atomically
   expect(await screen.findByRole('status')).toHaveTextContent('Created source · A');
 });
 it('allows more than 50 groups', async () => {
-  api.querySql.mockResolvedValue(
-    Array.from({ length: 51 }, (_, n) => ({ value: String(n), rows: '1' })),
+  api.querySql.mockImplementation((_base, [{ sql }]) =>
+    Promise.resolve(
+      sql.startsWith('SELECT count(DISTINCT')
+        ? { getChildAt: () => ({ get: () => 51n }) }
+        : Array.from({ length: 51 }, (_, n) => ({ value: String(n), rows: '1' })),
+    ),
   );
   mount();
+  expect(
+    await screen.findByRole('option', {
+      name: 'category (text · 51 distinct values · many groups)',
+    }),
+  ).toBeEnabled();
   expect(await screen.findByRole('button', { name: 'Add 51 to Project' })).toBeEnabled();
   expect(api.createViews).not.toHaveBeenCalled();
 });

@@ -1,5 +1,6 @@
 //! Live Annotation editing uses the ordinary Table editor and its atomic Save boundary.
 use super::*;
+pub(crate) mod designer;
 pub(crate) mod execution;
 pub(crate) mod review;
 use std::collections::BTreeSet;
@@ -72,10 +73,11 @@ impl EditRequest {
                     "Annotation roles must use different columns",
                 ));
             }
-            if !fields
-                .iter()
-                .any(|(column, ty)| column == name && ty == "VARCHAR")
-            {
+            if !fields.iter().any(|(column, ty)| {
+                column == name
+                    && (ty == "VARCHAR"
+                        || (!matches!(self, Self::Codebook { .. }) && is_label_type(ty)))
+            }) {
                 return Err(Error::invalid(format!(
                     "Column {name} must be a string column"
                 )));
@@ -129,19 +131,30 @@ impl EditRequest {
                     .as_ref()
                     .map(|codebook| read_codebook(conn, codebook))
                     .transpose()?;
+                let relation = setup.source.resolve(conn)?.relation;
+                let columns = mutations::columns(conn, &relation)?;
                 for patch in &mut input.changes {
                     if let Some(value) = &mut patch.value {
-                        let trimmed = value.trim();
-                        if trimmed.is_empty()
+                        let categorical = columns
+                            .iter()
+                            .any(|(name, kind)| name == &patch.column && kind.starts_with("ENUM("));
+                        let label = if categorical {
+                            value.as_str()
+                        } else {
+                            value.trim()
+                        };
+                        if label.is_empty()
                             || codes
                                 .as_ref()
-                                .is_some_and(|codes| !codes.iter().any(|code| code.code == trimmed))
+                                .is_some_and(|codes| !codes.iter().any(|code| code.code == label))
                         {
                             return Err(Error::invalid(format!(
                                 "Label {value:?} is not in the current Codebook. Choose a valid code or None"
                             )));
                         }
-                        *value = trimmed.into();
+                        if !categorical {
+                            *value = label.into();
+                        }
                     }
                 }
             }
@@ -173,6 +186,31 @@ pub(crate) struct Code {
     pub code: String,
     pub description: String,
 }
+pub(super) fn is_label_type(kind: &str) -> bool {
+    kind == "VARCHAR" || kind.starts_with("ENUM(")
+}
+
+pub(super) fn category_order(
+    conn: &Connection,
+    relation: &Relation,
+    column: &str,
+) -> Result<Vec<String>> {
+    if !mutations::columns(conn, relation)?
+        .iter()
+        .any(|(name, kind)| name == column && kind.starts_with("ENUM("))
+    {
+        return Ok(Vec::new());
+    }
+    conn.prepare(&format!(
+        "SELECT unnest(enum_range(first({}))) FROM {}",
+        query::quote(column),
+        relation.sql()
+    ))?
+    .query_map([], |row| row.get(0))?
+    .collect::<duckdb::Result<_>>()
+    .map_err(Into::into)
+}
+
 pub(super) fn read_codebook(conn: &Connection, input: &Codebook) -> Result<Vec<Code>> {
     let relation = input.source.resolve(conn)?.relation;
     let fields = mutations::columns(conn, &relation)?;
@@ -529,6 +567,9 @@ pub(crate) struct ReviewSummary {
     filtered_rows: u64,
     includes_unsaved_changes: bool,
     comparisons: Vec<Comparison>,
+    label_fit: Vec<LabelFit>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    category_order: Vec<String>,
 }
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 pub(crate) struct Comparison {
@@ -541,6 +582,10 @@ pub(crate) struct Comparison {
     kappa: Option<f64>,
     #[schema(required = true)]
     alpha: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    weighted_kappa: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ordinal_alpha: Option<f64>,
     matrix: Vec<Confusion>,
 }
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -549,6 +594,84 @@ pub(crate) struct Confusion {
     comparison: String,
     count: u64,
 }
+#[derive(Debug, Serialize, utoipa::ToSchema)]
+pub(crate) struct LabelFit {
+    column: String,
+    missing: u64,
+    valid: u64,
+    incompatible: u64,
+    examples: Vec<String>,
+}
+
+fn normalized_label(name: &str, categorical: bool) -> String {
+    let cast = format!("CAST({} AS VARCHAR)", query::quote(name));
+    if categorical {
+        cast
+    } else {
+        format!("nullif({}, '')", trimmed(&cast))
+    }
+}
+
+fn allowed_label(value: &str, allowed: Option<&[&str]>) -> String {
+    match allowed {
+        None => value.to_owned(),
+        Some([]) => "NULL::VARCHAR".into(),
+        Some(codes) => format!(
+            "CASE WHEN {value} IN ({}) THEN {value} END",
+            codes
+                .iter()
+                .map(|code| query::literal(code))
+                .collect::<Vec<_>>()
+                .join(","),
+        ),
+    }
+}
+
+fn label_fit(
+    conn: &Connection,
+    source: &str,
+    column: &str,
+    value: &str,
+    allowed: Option<&[&str]>,
+    eligible: &str,
+) -> Result<(LabelFit, u64)> {
+    let valid = allowed_label("value", allowed);
+    let sql = format!(
+        "WITH labels AS (SELECT {value} AS value, ({eligible}) AS eligible FROM {source}),
+         counts AS (SELECT value, count(*) AS n, count(*) FILTER (WHERE eligible) AS affected
+                    FROM labels GROUP BY value),
+         classified AS (SELECT *, {valid} AS accepted FROM counts)
+         SELECT coalesce(sum(n) FILTER (WHERE value IS NULL), 0)::UBIGINT,
+                coalesce(sum(n) FILTER (WHERE accepted IS NOT NULL), 0)::UBIGINT,
+                coalesce(sum(n) FILTER (WHERE value IS NOT NULL AND accepted IS NULL), 0)::UBIGINT,
+                coalesce(sum(affected), 0)::UBIGINT,
+                CAST(coalesce((SELECT list(value ORDER BY n DESC, value) FROM
+                    (SELECT value, n FROM classified WHERE value IS NOT NULL AND accepted IS NULL
+                     ORDER BY n DESC, value LIMIT 3)), []::VARCHAR[]) AS JSON)::VARCHAR
+         FROM classified"
+    );
+    let (missing, valid, incompatible, affected, examples): (u64, u64, u64, u64, String) = conn
+        .query_row(&sql, [], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
+        })?;
+    Ok((
+        LabelFit {
+            column: column.into(),
+            missing,
+            valid,
+            incompatible,
+            examples: serde_json::from_str(&examples)?,
+        },
+        affected,
+    ))
+}
+
 pub(super) struct ReviewQuery {
     pub source: String,
     pub summary: ReviewSummary,
@@ -593,7 +716,7 @@ pub(super) fn review_query(
             || setup.correction.as_ref() == Some(name)
             || !columns
                 .iter()
-                .any(|c| c.name == *name && c.data_type == "VARCHAR")
+                .any(|c| c.name == *name && is_label_type(&c.data_type))
         {
             return Err(Error::invalid(
                 "Compare To requires distinct string columns outside the document, annotation and correction roles",
@@ -635,7 +758,7 @@ pub(super) fn review_query(
                         })
                         .collect::<Vec<_>>()
                         .join(" ");
-                    format!("CASE CAST(rowid AS VARCHAR) {when} ELSE {name} END AS {name}")
+                    format!("CASE CAST(rowid AS VARCHAR) {when} ELSE CAST({name} AS VARCHAR) END AS {name}")
                 }
             }
         })
@@ -647,21 +770,39 @@ pub(super) fn review_query(
         "rowid,"
     };
     let source = format!("(SELECT {rowid}{projection} FROM {})", relation.sql());
-    let label = |name: &str| {
-        let value = format!("nullif({}, '')", trimmed(&query::quote(name)));
-        match &codes {
-            None => value,
-            Some(codes) if codes.is_empty() => "NULL::VARCHAR".into(),
-            Some(codes) => format!(
-                "CASE WHEN {value} IN ({}) THEN {value} END",
-                codes
-                    .iter()
-                    .map(|code| query::literal(&code.code))
-                    .collect::<Vec<_>>()
-                    .join(",")
-            ),
-        }
+    let levels = category_order(snapshot, relation, &setup.annotation)?;
+    let allowed = match &codes {
+        Some(codes) => Some(
+            codes
+                .iter()
+                .filter(|code| levels.is_empty() || levels.contains(&code.code))
+                .map(|code| code.code.as_str())
+                .collect::<Vec<_>>(),
+        ),
+        None if !levels.is_empty() => Some(levels.iter().map(String::as_str).collect()),
+        None => None,
     };
+    let value = |name: &str| {
+        let categorical = columns
+            .iter()
+            .any(|column| column.name == name && column.data_type.starts_with("ENUM("));
+        normalized_label(name, categorical)
+    };
+    let label = |name: &str| allowed_label(&value(name), allowed.as_deref());
+    let label_fit = std::iter::once(&setup.annotation)
+        .chain(&request.compare)
+        .map(|name| {
+            label_fit(
+                snapshot,
+                &source,
+                name,
+                &value(name),
+                allowed.as_deref(),
+                "FALSE",
+            )
+            .map(|(fit, _)| fit)
+        })
+        .collect::<Result<Vec<_>>>()?;
     let total: u64 =
         snapshot.query_row(&format!("SELECT count(*) FROM {source}"), [], |r| r.get(0))?;
     let mut comparisons = Vec::new();
@@ -680,7 +821,7 @@ pub(super) fn review_query(
                 ))
             })?
             .collect::<duckdb::Result<Vec<_>>>()?;
-        comparisons.push(comparison(name, pairs));
+        comparisons.push(comparison(name, pairs, &levels));
     }
     let mut conditions = Vec::new();
     if let Some(filter) = &request.filter {
@@ -739,10 +880,16 @@ pub(super) fn review_query(
             filtered_rows,
             includes_unsaved_changes: !request.changes.is_empty(),
             comparisons,
+            label_fit,
+            category_order: levels,
         },
     })
 }
-fn comparison(name: &str, pairs: Vec<(Option<String>, Option<String>, u64)>) -> Comparison {
+fn comparison(
+    name: &str,
+    pairs: Vec<(Option<String>, Option<String>, u64)>,
+    levels: &[String],
+) -> Comparison {
     let mut result = Comparison {
         column: name.into(),
         included: 0,
@@ -750,6 +897,8 @@ fn comparison(name: &str, pairs: Vec<(Option<String>, Option<String>, u64)>) -> 
         agreement: None,
         kappa: None,
         alpha: None,
+        weighted_kappa: None,
+        ordinal_alpha: None,
         matrix: vec![],
     };
     let mut margins = std::collections::BTreeMap::<String, (u64, u64)>::new();
@@ -799,12 +948,107 @@ fn comparison(name: &str, pairs: Vec<(Option<String>, Option<String>, u64)>) -> 
             result.alpha = Some(1.0 - (1.0 - observed) / expected_disagreement);
         }
     }
+    if levels.len() >= 2 {
+        (result.weighted_kappa, result.ordinal_alpha) = ordinal_scores(&result.matrix, levels);
+    }
     result
+}
+
+/// Uses category ranks for quadratic Kappa and pooled rank midpoints for ordinal Alpha.
+fn ordinal_scores(matrix: &[Confusion], levels: &[String]) -> (Option<f64>, Option<f64>) {
+    let rank: std::collections::HashMap<_, _> = levels
+        .iter()
+        .enumerate()
+        .map(|(index, level)| (level.as_str(), index))
+        .collect();
+    let mut counts = vec![(0.0, 0.0); levels.len()];
+    let pairs: Vec<_> = matrix
+        .iter()
+        .filter_map(|pair| {
+            let a = *rank.get(pair.annotation.as_str())?;
+            let b = *rank.get(pair.comparison.as_str())?;
+            let n = pair.count as f64;
+            counts[a].0 += n;
+            counts[b].1 += n;
+            Some((a, b, n))
+        })
+        .collect();
+    let n: f64 = counts.iter().map(|(a, _)| a).sum();
+    if n == 0.0 {
+        return (None, None);
+    }
+    let mut prefix = 0.0;
+    let mut midpoints = Vec::with_capacity(levels.len());
+    for (a, b) in &counts {
+        midpoints.push(prefix + (a + b) / 2.0);
+        prefix += a + b;
+    }
+    let mut observed_kappa = 0.0;
+    let mut observed_alpha = 0.0;
+    for (a, b, count) in pairs {
+        observed_kappa += (a as f64 - b as f64).powi(2) * count;
+        observed_alpha += (midpoints[a] - midpoints[b]).powi(2) * count;
+    }
+    let moments = |side: usize, coordinates: &[f64]| {
+        let mut first = 0.0;
+        let mut second = 0.0;
+        for (i, (a, b)) in counts.iter().enumerate() {
+            let weight = if side == 0 {
+                *a
+            } else if side == 1 {
+                *b
+            } else {
+                a + b
+            };
+            let x = coordinates[i];
+            first += weight * x;
+            second += weight * x * x;
+        }
+        (first, second)
+    };
+    let ranks: Vec<_> = (0..levels.len()).map(|i| i as f64).collect();
+    let (a, aa) = moments(0, &ranks);
+    let (b, bb) = moments(1, &ranks);
+    let expected_kappa = aa + bb - 2.0 * a * b / n;
+    let (pooled, pooled_squared) = moments(2, &midpoints);
+    let expected_alpha = 2.0 * (2.0 * n * pooled_squared - pooled * pooled) / (2.0 * n - 1.0);
+    (
+        (expected_kappa > 0.0).then(|| 1.0 - observed_kappa / expected_kappa),
+        (expected_alpha > 0.0).then(|| 1.0 - 2.0 * observed_alpha / expected_alpha),
+    )
 }
 
 #[cfg(test)]
 mod review_tests {
     use super::*;
+    #[test]
+    fn ordinal_comparison_uses_enum_order_and_excludes_missing() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE SCHEMA data; CREATE TABLE data.survey (rating ENUM ('Low', 'Medium', 'High'))",
+        )
+        .unwrap();
+        let relation = Relation {
+            schema: "data".into(),
+            name: "survey".into(),
+        };
+        let levels = category_order(&db, &relation, "rating").unwrap();
+        assert_eq!(levels, ["Low", "Medium", "High"]);
+        let metric = comparison(
+            "reference",
+            vec![
+                (Some("Low".into()), Some("Low".into()), 2),
+                (Some("Medium".into()), Some("Low".into()), 1),
+                (Some("High".into()), Some("High".into()), 2),
+                (None, Some("High".into()), 1),
+            ],
+            &levels,
+        );
+        assert_eq!((metric.included, metric.excluded), (5, 1));
+        assert!((metric.weighted_kappa.unwrap() - 8.0 / 9.0).abs() < 1e-12);
+        assert!((metric.ordinal_alpha.unwrap() - 0.88).abs() < 1e-12);
+    }
+
     #[test]
     fn agreement_uses_paired_valid_labels_and_nominal_finite_sample_alpha() {
         let metric = comparison(
@@ -815,12 +1059,13 @@ mod review_tests {
                 (Some("B".into()), Some("B".into()), 2),
                 (None, Some("A".into()), 4),
             ],
+            &[],
         );
         assert_eq!((metric.included, metric.excluded), (6, 4));
         assert!((metric.agreement.unwrap() - 5.0 / 6.0).abs() < 1e-12);
         assert!((metric.kappa.unwrap() - 2.0 / 3.0).abs() < 1e-12);
         assert!((metric.alpha.unwrap() - 24.0 / 35.0).abs() < 1e-12);
-        let constant = comparison("same", vec![(Some("A".into()), Some("A".into()), 20)]);
+        let constant = comparison("same", vec![(Some("A".into()), Some("A".into()), 20)], &[]);
         assert_eq!(constant.agreement, Some(1.0));
         assert_eq!(constant.kappa, None);
         assert_eq!(constant.alpha, None);

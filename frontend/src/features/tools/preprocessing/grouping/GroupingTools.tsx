@@ -10,12 +10,20 @@ import { uniqueColumnName } from '@/features/project/data-editor/expressions';
 import { OperationError } from '@/features/project/OperationError';
 import { objectDependencies } from '@/features/project/projectChanges';
 import {
+  arrowTypeDisplayName,
+  isArrowDictionaryField,
   isArrowFloatField,
   isArrowIntegerField,
+  isArrowStringField,
   isArrowTemporalField,
   type ArrowColumn,
 } from '@/lib/arrow/decodeArrowTable';
+import {
+  groupedColumnLabel,
+  useDistinctColumnCounts,
+} from '@/features/tools/common/useDistinctColumnCounts';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { DataType } from 'apache-arrow';
 import { useRef, useState, type ReactNode } from 'react';
 import { PreviewTable } from '../components/PreviewTable';
 import { usePreprocessingPreview } from '../hooks/usePreprocessingPreview';
@@ -190,6 +198,20 @@ export function GroupTool(props: Props) {
   const [column, setColumn] = useState(columns[0]?.name ?? '');
   const [name, setName] = useState('');
   const [draft, setDraft] = useState<{ column: string; grouping: Grouping } | null>(null);
+  const distinct = useDistinctColumnCounts(
+    base,
+    source,
+    active && Boolean(source),
+    columns
+      .filter(
+        ({ field }) =>
+          isArrowStringField(field) || isArrowDictionaryField(field) || DataType.isBool(field.type),
+      )
+      .map(({ name, field }) => ({
+        name,
+        expression: groupExpression(name, { kind: 'values' }, field),
+      })),
+  );
   const field = columns.find((item) => item.name === column)?.field;
   const grouping: Grouping =
     draft?.column === column
@@ -273,9 +295,21 @@ export function GroupTool(props: Props) {
           >
             <option value="">Choose a column</option>
             {columns.map((item) => (
-              <option key={item.name}>{item.name}</option>
+              <option key={item.name} value={item.name}>
+                {groupedColumnLabel(
+                  item.name,
+                  arrowTypeDisplayName(item.field),
+                  distinct.data?.get(item.name),
+                  50,
+                )}
+              </option>
             ))}
           </select>
+          {(distinct.data?.get(column) ?? 0) > 50 && (
+            <span className="text-description text-label-secondary">
+              This column has many groups. Choose the groups you want to publish below.
+            </span>
+          )}
         </Field>
         <Field label="Grouping">
           <select

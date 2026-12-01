@@ -149,6 +149,7 @@ impl Database {
     fn new(conn: Connection, cancellation: CancellationToken) -> Result<Self> {
         conn.execute_batch("SET SESSION schema='data'")?;
         text_functions::register(&conn)?;
+        plots::register_numeric_intervals(&conn)?;
         Ok(Self {
             conn,
             cancellation,

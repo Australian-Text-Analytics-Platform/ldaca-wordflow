@@ -142,6 +142,7 @@ export function topicEligibility(
   topics: TopicModelingTopic[],
   query: string,
   lasso: Set<number>,
+  highlightQuery = query,
 ): TopicEligibility {
   const eligible = new Set<number>();
   const highlights = new Map<number, Set<string>>();
@@ -150,13 +151,17 @@ export function topicEligibility(
     const matches = matchTopicWords(words, query);
     if (matches && (!lasso.size || lasso.has(topic.id))) eligible.add(topic.id);
     const highlighted = new Set<string>();
-    if (query.trim() && matches) {
-      for (const word of words) if (matchChecklistOption(word, query)) highlighted.add(word);
+    if (
+      highlightQuery.trim() &&
+      (highlightQuery === query ? matches : matchTopicWords(words, highlightQuery))
+    ) {
+      for (const word of words)
+        if (matchChecklistOption(word, highlightQuery)) highlighted.add(word);
       if (!highlighted.size) {
         const joined = words.join(', ').toLowerCase();
-        const literal = decodeEscapedWildcards(query.trim()).toLowerCase();
-        const start = hasUnescapedWildcard(query) ? 0 : joined.indexOf(literal);
-        const end = hasUnescapedWildcard(query) ? joined.length : start + literal.length;
+        const literal = decodeEscapedWildcards(highlightQuery.trim()).toLowerCase();
+        const start = hasUnescapedWildcard(highlightQuery) ? 0 : joined.indexOf(literal);
+        const end = hasUnescapedWildcard(highlightQuery) ? joined.length : start + literal.length;
         let offset = 0;
         for (const word of words) {
           const length = word.toLowerCase().length;

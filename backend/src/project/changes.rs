@@ -6,6 +6,7 @@ use tokio::sync::broadcast;
 /// The same commit boundary updates editor preconditions before notifying UI consumers.
 #[derive(Clone)]
 pub(super) struct Notifications {
+    identity: Uuid,
     sender: broadcast::Sender<ChangeScope>,
     stamps: Arc<Mutex<Stamps>>,
 }
@@ -23,12 +24,16 @@ pub(crate) struct MutationStamp {
 impl Default for Notifications {
     fn default() -> Self {
         Self {
+            identity: Uuid::new_v4(),
             sender: broadcast::channel(128).0,
             stamps: Arc::default(),
         }
     }
 }
 impl Notifications {
+    pub fn identity(&self) -> Uuid {
+        self.identity
+    }
     pub fn subscribe(&self) -> broadcast::Receiver<ChangeScope> {
         self.sender.subscribe()
     }
