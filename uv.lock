@@ -814,7 +814,7 @@ dev = [
 
 [[package]]
 name = "polars-text"
-version = "0.7.3"
+version = "0.7.4"
 source = { editable = "polars-text" }
 dependencies = [
     { name = "polars" },
