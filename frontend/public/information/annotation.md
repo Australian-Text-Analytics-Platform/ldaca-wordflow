@@ -33,7 +33,10 @@ Preview pages and future requests still need it. Each provider may have a **Defa
 model**, which new Annotation tabs start with. It can stay empty: the first
 model used with the provider in a Project then becomes that Project's, and a
 new tab in the Project starts with the model last chosen or run there. A
-Project's model never changes the default in Settings.
+Project's model never changes the default in Settings. With more than one
+provider, a new tab starts with the provider last chosen or run in the
+Project, on this computer; in a Project that hasn't used one yet, with the
+provider you last used in any Project, or else the first in the list.
 
 Provider failures are shown as safe actionable categories without revealing
 provider responses or credentials. A provider-wide Run failure publishes no

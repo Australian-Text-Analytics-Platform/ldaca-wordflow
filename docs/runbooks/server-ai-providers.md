@@ -13,7 +13,9 @@ Issue #411.
   Annotation **Provider** list, for every signed-in person. They are
   read-only: no key to enter, no Edit or Delete, and the list says
   "Provided by this Wordflow server".
-- A new Annotation tab selects the first one, with its default model. A
+- A new Annotation tab selects the first one, with its default model, until
+  the person has chosen or run a provider: a new tab then starts with the
+  provider last used in the Project, or else last used on that computer. A
   person's own **Default model** in Settings, or the model last used with the
   provider in the same Project, comes first.
 - The **Model** list keeps the order set in the file and shows a one-line

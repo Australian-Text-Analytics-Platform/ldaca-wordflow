@@ -101,8 +101,10 @@ provider-credentials feature and is mounted only in the independent Portal tab.
 
 Annotation Tab presentation state retains the selected configuration UUID,
 provider type, a per-configuration model map, and the selected AI Preview
-correction column per source Data Block. Fresh Tabs choose the first usable
-provider entry. Keyless built-ins remain visible but disabled. If the selected
+correction column per source Data Block. Fresh Tabs choose the provider last
+chosen or run in the Project, then the person's last on the device (both kept
+in the analysis-tabs presentation store, like the Project's models), then the
+first usable provider entry. Keyless built-ins remain visible but disabled. If the selected
 entry becomes keyless it remains selected with Settings guidance; if it is
 deleted, the selected UUID, type, and current model are cleared without choosing
 another account. Other configurations' remembered models remain. Preview

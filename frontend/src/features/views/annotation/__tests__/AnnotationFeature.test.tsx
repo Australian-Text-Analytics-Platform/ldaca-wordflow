@@ -1,19 +1,19 @@
-import type { ReactNode } from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from "react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Analysis } from '@/api';
-import { useLayoutFocusStore } from '@/stores/layoutFocusStore';
-import type { RunAnalysisOptions } from '../../common/hooks/useAnalysisFeature';
-import { DEFAULT_ANNOTATION_PROMPT } from '../components/AnnotationPromptInput';
+import type { Analysis } from "@/api";
+import { useLayoutFocusStore } from "@/stores/layoutFocusStore";
+import type { RunAnalysisOptions } from "../../common/hooks/useAnalysisFeature";
+import { DEFAULT_ANNOTATION_PROMPT } from "../components/AnnotationPromptInput";
 import {
   ANNOTATION_TAB_SETTINGS_KEY,
   DEFAULT_ANNOTATION_TAB_SETTINGS,
-} from '../annotationTabSettings';
+} from "../annotationTabSettings";
 
 // The help icon needs the app's TooltipProvider; these tests do not cover it.
-vi.mock('@/components/help/HelpIcon', () => ({ default: () => null }));
+vi.mock("@/components/help/HelpIcon", () => ({ default: () => null }));
 
 const annotationSettings = (
   values: Partial<typeof DEFAULT_ANNOTATION_TAB_SETTINGS>,
@@ -26,9 +26,14 @@ const annotationSettings = (
 /** The same, with the tab's Advanced switch on. */
 const advancedSettings = (
   values: Partial<typeof DEFAULT_ANNOTATION_TAB_SETTINGS>,
-): Record<string, string> => ({ ...annotationSettings(values), 'tool.advanced': 'true' });
+): Record<string, string> => ({
+  ...annotationSettings(values),
+  "tool.advanced": "true",
+});
 
-async function executeAnalysis<TAnalysis extends Analysis>(options: RunAnalysisOptions<TAnalysis>) {
+async function executeAnalysis<TAnalysis extends Analysis>(
+  options: RunAnalysisOptions<TAnalysis>,
+) {
   try {
     options.resetBeforeRun?.();
     await options.prepare?.();
@@ -41,10 +46,13 @@ async function executeAnalysis<TAnalysis extends Analysis>(options: RunAnalysisO
   }
 }
 
-vi.mock('@/features/guidance/GuidanceContext', () => ({
-  useGuidance: () => ({ reachContextualHint: vi.fn(), startGuidedTour: vi.fn() }),
+vi.mock("@/features/guidance/GuidanceContext", () => ({
+  useGuidance: () => ({
+    reachContextualHint: vi.fn(),
+    startGuidedTour: vi.fn(),
+  }),
 }));
-vi.mock('@/features/guidance/useProgressiveContextualHints', () => ({
+vi.mock("@/features/guidance/useProgressiveContextualHints", () => ({
   useProgressiveContextualHints: vi.fn(),
 }));
 
@@ -65,19 +73,26 @@ const mocks = vi.hoisted(() => ({
   exampleSelected: false,
   classSelected: false,
   classRows: [] as { class: string; description: string }[],
-  taskContext: '',
+  taskContext: "",
   scale: false,
   outsideScale: [] as string[],
   providerConfigurations: [] as {
     id: string;
     name: string;
-    provider: 'openai';
+    provider: "openai";
     base_url: null;
     has_api_key: boolean;
   }[],
-  sourceColumnNames: ['text'] as string[],
-  workspaceNodes: [] as { id: string; color: string; shape: [number, number] }[],
-  runAllResult: null as { failed_row_count: number; failed_batch_count: number } | null,
+  sourceColumnNames: ["text"] as string[],
+  workspaceNodes: [] as {
+    id: string;
+    color: string;
+    shape: [number, number];
+  }[],
+  runAllResult: null as {
+    failed_row_count: number;
+    failed_batch_count: number;
+  } | null,
   // What the annotation column holds against the codebook (issue 499); empty by default.
   columnFit: { filled: 0, notCodes: 0, examples: [] } as {
     filled: number;
@@ -86,61 +101,71 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('@/features/provider-credentials/providerCredentialRequests', () => ({
+vi.mock("@/features/provider-credentials/providerCredentialRequests", () => ({
   submitTabAnalysisWithProviderCredential: mocks.submitPreview,
   submitAnnotationRunAllWithProviderCredential: mocks.submitRunAll,
 }));
 
-vi.mock('@tanstack/react-query', async (importOriginal) => ({
+vi.mock("@tanstack/react-query", async (importOriginal) => ({
   ...(await importOriginal()),
   useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries }),
   useQuery: ({ queryKey }: { queryKey: readonly unknown[] }) => {
-    if (queryKey[2] !== 'annotation-codebook-fit') return { data: mocks.runAllResult };
+    if (queryKey[2] !== "annotation-codebook-fit")
+      return { data: mocks.runAllResult };
     const data = { get: () => mocks.columnFit };
     return { data, refetch: () => Promise.resolve({ isSuccess: true, data }) };
   },
 }));
 
-vi.mock('@/features/workspace/common/hooks/useWorkspaceData', () => ({
-  useWorkspaceData: () => ({ currentWorkspaceId: 'workspace-1', nodes: mocks.workspaceNodes }),
+vi.mock("@/features/workspace/common/hooks/useWorkspaceData", () => ({
+  useWorkspaceData: () => ({
+    currentWorkspaceId: "workspace-1",
+    nodes: mocks.workspaceNodes,
+  }),
 }));
-vi.mock('@/features/workspace/common/hooks/useNodeColumnInfos', () => ({
+vi.mock("@/features/workspace/common/hooks/useNodeColumnInfos", () => ({
   useNodeColumnInfos: () => ({ columnInfoCache: {} }),
 }));
 
-vi.mock('@/features/workspace/common/hooks/useWorkspaceActions', () => ({
+vi.mock("@/features/workspace/common/hooks/useWorkspaceActions", () => ({
   useWorkspaceActions: () => ({
     createSqlDataBlock: mocks.createSqlDataBlock,
     polarsExpressionApply: mocks.polarsExpressionApply,
   }),
 }));
 
-vi.mock('@/features/views/common/hooks/usePersistNodeDocumentColumn', () => ({
+vi.mock("@/features/views/common/hooks/usePersistNodeDocumentColumn", () => ({
   usePersistNodeDocumentColumn: () => mocks.persistDocumentColumn,
 }));
 
-vi.mock('@/features/views/common/hooks/useNodeColorControls', () => ({
+vi.mock("@/features/views/common/hooks/useNodeColorControls", () => ({
   useNodeColorControls: () => ({
-    defaultPalette: ['#2563eb'],
-    nodeColors: { 'source-1': '#2563eb' },
+    defaultPalette: ["#2563eb"],
+    nodeColors: { "source-1": "#2563eb" },
     setNodeColor: mocks.setNodeColor,
     ensureNodeColors: mocks.ensureNodeColors,
   }),
 }));
 
-vi.mock('@/features/views/common/nodeInputs', async (importOriginal) => ({
+vi.mock("@/features/views/common/nodeInputs", async (importOriginal) => ({
   ...(await importOriginal()),
   useTabNodeInputs: ({ selectorId }: { selectorId: string }) => {
-    const sourceSelected = selectorId === 'source';
-    const classSelected = selectorId === 'classDescriptions' && mocks.classSelected;
-    const exampleSelected = selectorId === 'exampleNodes' && mocks.exampleSelected;
+    const sourceSelected = selectorId === "source";
+    const classSelected =
+      selectorId === "classDescriptions" && mocks.classSelected;
+    const exampleSelected =
+      selectorId === "exampleNodes" && mocks.exampleSelected;
     const selected = sourceSelected || classSelected || exampleSelected;
-    const nodeId = sourceSelected ? 'source-1' : classSelected ? 'class-1' : 'example-1';
-    const column = classSelected ? 'class' : 'text';
+    const nodeId = sourceSelected
+      ? "source-1"
+      : classSelected
+        ? "class-1"
+        : "example-1";
+    const column = classSelected ? "class" : "text";
     const columnNames = classSelected
-      ? ['class', 'description']
+      ? ["class", "description"]
       : exampleSelected
-        ? ['text', 'class']
+        ? ["text", "class"]
         : mocks.sourceColumnNames;
     return {
       inputs: selected ? [{ node_id: nodeId, column }] : [],
@@ -148,7 +173,11 @@ vi.mock('@/features/views/common/nodeInputs', async (importOriginal) => ({
         ? [
             {
               id: nodeId,
-              name: sourceSelected ? 'Source' : classSelected ? 'Codebook' : 'Example',
+              name: sourceSelected
+                ? "Source"
+                : classSelected
+                  ? "Codebook"
+                  : "Example",
               column,
               node: { shape: [2380, 21] },
               columnOptions: columnNames.map((name) => ({ name })),
@@ -169,9 +198,9 @@ vi.mock('@/features/views/common/nodeInputs', async (importOriginal) => ({
   },
 }));
 
-vi.mock('@/features/views/common/components/NodeInputsPanel', () => ({
+vi.mock("@/features/views/common/components/NodeInputsPanel", () => ({
   NodeInputsPanel: ({
-    title = 'Data Blocks',
+    title = "Data Blocks",
     resolvedNodes,
     renderColumnAddon,
     onColumnChange,
@@ -200,11 +229,17 @@ vi.mock('@/features/views/common/components/NodeInputsPanel', () => ({
       {title}
       {resolvedNodes.map((resolved, index) => (
         <div key={resolved.id}>
-          <button type="button" onClick={() => onColumnChange(resolved.id, 'body')}>
+          <button
+            type="button"
+            onClick={() => onColumnChange(resolved.id, "body")}
+          >
             Change {title} text column
           </button>
           {onNodeColorChange ? (
-            <button type="button" onClick={() => onNodeColorChange(resolved.id, '#dc2626')}>
+            <button
+              type="button"
+              onClick={() => onNodeColorChange(resolved.id, "#dc2626")}
+            >
               Change {title} color
             </button>
           ) : null}
@@ -212,7 +247,7 @@ vi.mock('@/features/views/common/components/NodeInputsPanel', () => ({
             node: { id: resolved.id, name: resolved.name },
             nodeId: resolved.id,
             index,
-            color: '#000000',
+            color: "#000000",
             column: resolved.column,
             columns: resolved.columnOptions.map((option) => option.name),
             // No column types in these tests: the pickers show names alone.
@@ -224,7 +259,7 @@ vi.mock('@/features/views/common/components/NodeInputsPanel', () => ({
   ),
 }));
 
-vi.mock('@/features/views/common/components/AnalysisCardLayout', () => ({
+vi.mock("@/features/views/common/components/AnalysisCardLayout", () => ({
   AnalysisCardLayout: ({
     children,
     footer,
@@ -257,23 +292,52 @@ vi.mock('@/features/views/common/components/AnalysisCardLayout', () => ({
           <button type="button" onClick={() => void actions.onClear()}>
             Clear
           </button>
-          <p data-testid="preview-disabled-reason">{actions.previewDisabledReason}</p>
-          <p data-testid="run-disabled-reason">{actions.runAllDisabledReason}</p>
+          <p data-testid="preview-disabled-reason">
+            {actions.previewDisabledReason}
+          </p>
+          <p data-testid="run-disabled-reason">
+            {actions.runAllDisabledReason}
+          </p>
         </>
       ) : null}
     </div>
   ),
 }));
 
-vi.mock('../components/AnnotationClassDescriptionsEditor', () => ({
+vi.mock("../components/AnnotationClassDescriptionsEditor", () => ({
   AnnotationClassDescriptionsEditor: () => null,
 }));
 
-vi.mock('../components/AnnotationAiSettings', () => ({
-  AnnotationAiSettings: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+vi.mock("../components/AnnotationAiSettings", () => ({
+  AnnotationAiSettings: ({
+    children,
+    configurations,
+    selectedConfigurationId,
+    onProviderChange,
+  }: {
+    children: ReactNode;
+    configurations: { id: string }[];
+    selectedConfigurationId: string | null;
+    onProviderChange: (configuration: { id: string }, model: string) => void;
+  }) => (
+    <div>
+      <span data-testid="selected-provider">{selectedConfigurationId}</span>
+      {configurations.map((configuration) => (
+        <button
+          key={configuration.id}
+          type="button"
+          data-testid={`choose-${configuration.id}`}
+          onClick={() => {
+            onProviderChange(configuration, "");
+          }}
+        />
+      ))}
+      {children}
+    </div>
+  ),
 }));
 
-vi.mock('../components/AnnotationResultsPanel', () => ({
+vi.mock("../components/AnnotationResultsPanel", () => ({
   AnnotationResultsPanel: ({
     nodeId,
     textColumn,
@@ -289,9 +353,9 @@ vi.mock('../components/AnnotationResultsPanel', () => ({
   }) => (
     <div>
       <span data-testid="manual-review-snapshot">
-        {nodeId}:{textColumn}:{annotationColumn}:{classNodeId ?? 'none'}
+        {nodeId}:{textColumn}:{annotationColumn}:{classNodeId ?? "none"}
       </span>
-      <span>Correction: {correction.column ?? 'None'}</span>
+      <span>Correction: {correction.column ?? "None"}</span>
       <button type="button" onClick={correction.onCreate}>
         Create correction column
       </button>
@@ -299,8 +363,12 @@ vi.mock('../components/AnnotationResultsPanel', () => ({
   ),
 }));
 
-vi.mock('@/features/views/common/components/RunAllReviewTable', () => ({
-  RunAllReviewTable: ({ correction }: { correction: { onUseAsExample: () => void } }) => (
+vi.mock("@/features/views/common/components/RunAllReviewTable", () => ({
+  RunAllReviewTable: ({
+    correction,
+  }: {
+    correction: { onUseAsExample: () => void };
+  }) => (
     <div>
       Run All review table
       <button type="button" onClick={correction.onUseAsExample}>
@@ -310,7 +378,7 @@ vi.mock('@/features/views/common/components/RunAllReviewTable', () => ({
   ),
 }));
 
-vi.mock('../hooks/useAnnotationClassDescriptions', () => ({
+vi.mock("../hooks/useAnnotationClassDescriptions", () => ({
   useAnnotationClassDescriptions: () => ({
     rows: mocks.classRows,
     taskContext: mocks.taskContext,
@@ -320,14 +388,14 @@ vi.mock('../hooks/useAnnotationClassDescriptions', () => ({
   }),
 }));
 
-vi.mock('@/features/provider-credentials/useProviderCredentials', () => ({
+vi.mock("@/features/provider-credentials/useProviderCredentials", () => ({
   useProviderCredentials: () => ({
     annotationProviders: mocks.providerConfigurations,
     revision: 0,
   }),
 }));
 
-vi.mock('../../common/hooks/useAnalysisFeature', () => ({
+vi.mock("../../common/hooks/useAnalysisFeature", () => ({
   useAnalysisFeature: () => ({
     request: null,
     result: null,
@@ -342,44 +410,50 @@ vi.mock('../../common/hooks/useAnalysisFeature', () => ({
   }),
 }));
 
-vi.mock('../hooks/useAnnotationAiPreview', () => ({
+vi.mock("../hooks/useAnnotationAiPreview", () => ({
   useAnnotationAiPreview: () => ({}),
 }));
 
-import AnnotationFeature from '../AnnotationFeature';
+import AnnotationFeature from "../AnnotationFeature";
 import {
+  lastAiProviderKey,
   projectAiModelsKey,
   useAnalysisTabsPresentationStore,
-} from '@/features/views/common/tabs/analysisTabsPresentationStore';
+} from "@/features/views/common/tabs/analysisTabsPresentationStore";
 
-const runAllAnalysis = (state: 'succeeded' | 'failed', message?: string): Analysis =>
+const runAllAnalysis = (
+  state: "succeeded" | "failed",
+  message?: string,
+): Analysis =>
   ({
     id: `run-all-${state}`,
     state,
-    error: message ? { code: 'annotation_provider_authentication_failed', message } : null,
+    error: message
+      ? { code: "annotation_provider_authentication_failed", message }
+      : null,
     progress: { completed: 0, total: 0, message: null },
     request: {
-      kind: 'annotation_run_all',
+      kind: "annotation_run_all",
       source: {
-        kind: 'annotation',
-        node_id: 'source-1',
-        text_column: 'text',
-        annotation_column: 'annotation',
-        class_node_id: 'class-1',
-        class_column: 'class',
-        description_column: 'description',
-        classes: [{ name: 'support', description: 'Supports the claim' }],
-        instruction: '',
-        model: 'gpt-test',
-        provider: 'openai',
-        provider_configuration_id: 'provider-1',
+        kind: "annotation",
+        node_id: "source-1",
+        text_column: "text",
+        annotation_column: "annotation",
+        class_node_id: "class-1",
+        class_column: "class",
+        description_column: "description",
+        classes: [{ name: "support", description: "Supports the claim" }],
+        instruction: "",
+        model: "gpt-test",
+        provider: "openai",
+        provider_configuration_id: "provider-1",
       },
       batch_size: 20,
-      processing_mode: 'reprocess_all',
+      processing_mode: "reprocess_all",
     },
   }) as Analysis;
 
-describe('AnnotationFeature', () => {
+describe("AnnotationFeature", () => {
   beforeEach(() => {
     window.HTMLElement.prototype.hasPointerCapture = vi.fn();
     window.HTMLElement.prototype.setPointerCapture = vi.fn();
@@ -402,47 +476,53 @@ describe('AnnotationFeature', () => {
     mocks.classSelected = false;
     mocks.columnFit = { filled: 0, notCodes: 0, examples: [] };
     mocks.classRows = [];
-    mocks.taskContext = '';
+    mocks.taskContext = "";
     mocks.scale = false;
     mocks.outsideScale = [];
     mocks.providerConfigurations = [];
-    mocks.sourceColumnNames = ['text'];
+    mocks.sourceColumnNames = ["text"];
     mocks.workspaceNodes = [];
     mocks.runAllResult = null;
-    mocks.createSqlDataBlock.mockResolvedValue({ id: 'class-node-1' });
+    mocks.createSqlDataBlock.mockResolvedValue({ id: "class-node-1" });
     mocks.polarsExpressionApply.mockResolvedValue(undefined);
     mocks.clearResults.mockResolvedValue(undefined);
     mocks.ensureNodeColors.mockResolvedValue(undefined);
-    mocks.submitPreview.mockResolvedValue({ data: { id: 'analysis-1' } });
-    mocks.submitRunAll.mockResolvedValue({ data: { id: 'run-all-1' } });
+    mocks.submitPreview.mockResolvedValue({ data: { id: "analysis-1" } });
+    mocks.submitRunAll.mockResolvedValue({ data: { id: "run-all-1" } });
   });
 
-  it('holds AI Preview and Run while a code has different descriptions (issue 389)', () => {
+  it("holds AI Preview and Run while a code has different descriptions (issue 389)", () => {
     mocks.classSelected = true;
     mocks.classRows = [
-      { class: 'support', description: 'Supports the claim' },
-      { class: 'Support', description: 'Agrees' },
+      { class: "support", description: "Supports the claim" },
+      { class: "Support", description: "Agrees" },
     ];
     mocks.providerConfigurations = [
-      { id: 'provider-1', name: 'OpenAI', provider: 'openai', base_url: null, has_api_key: true },
+      {
+        id: "provider-1",
+        name: "OpenAI",
+        provider: "openai",
+        base_url: null,
+        has_api_key: true,
+      },
     ];
-    mocks.sourceColumnNames = ['text', 'annotation'];
+    mocks.sourceColumnNames = ["text", "annotation"];
 
     render(
       <AnnotationFeature
         host={{
-          tabId: 'tab-1',
+          tabId: "tab-1",
           analyses: [],
           latestPreview: null,
           latestRunAll: null,
           activeAnalysis: null,
           inputSets: {},
           settings: annotationSettings({
-            annotationMode: 'ai',
-            annotationTargets: { 'source-1': 'annotation' },
-            aiProviderConfigurationId: 'provider-1',
-            aiProviderType: 'openai',
-            aiProviderModels: { 'provider-1': 'gpt-test' },
+            annotationMode: "ai",
+            annotationTargets: { "source-1": "annotation" },
+            aiProviderConfigurationId: "provider-1",
+            aiProviderType: "openai",
+            aiProviderModels: { "provider-1": "gpt-test" },
           }),
           correctionColumns: {},
           setInputSet: mocks.setInputSet,
@@ -454,37 +534,40 @@ describe('AnnotationFeature', () => {
       />,
     );
 
-    const reason = '“support” has different descriptions in the Codebook. Choose one with Edit.';
-    expect(screen.getByTestId('preview-disabled-reason')).toHaveTextContent(reason);
-    expect(screen.getByTestId('run-disabled-reason')).toHaveTextContent(reason);
+    const reason =
+      "“support” has different descriptions in the Codebook. Choose one with Edit.";
+    expect(screen.getByTestId("preview-disabled-reason")).toHaveTextContent(
+      reason,
+    );
+    expect(screen.getByTestId("run-disabled-reason")).toHaveTextContent(reason);
   });
 
-  it('propagates persisted example sampling settings to Preview and Run All', async () => {
+  it("propagates persisted example sampling settings to Preview and Run All", async () => {
     const user = userEvent.setup();
     mocks.exampleSelected = true;
     mocks.classSelected = true;
     mocks.classRows = [
-      { class: 'support', description: 'Supports the claim' },
-      { class: 'Not applicable', description: 'Not about the claim' },
+      { class: "support", description: "Supports the claim" },
+      { class: "Not applicable", description: "Not about the claim" },
     ];
-    mocks.taskContext = '  Posts from a workers forum.  ';
+    mocks.taskContext = "  Posts from a workers forum.  ";
     mocks.scale = true;
-    mocks.outsideScale = ['Not applicable'];
+    mocks.outsideScale = ["Not applicable"];
     mocks.providerConfigurations = [
       {
-        id: 'provider-1',
-        name: 'OpenAI',
-        provider: 'openai',
+        id: "provider-1",
+        name: "OpenAI",
+        provider: "openai",
         base_url: null,
         has_api_key: true,
       },
     ];
-    mocks.sourceColumnNames = ['text', 'annotation'];
+    mocks.sourceColumnNames = ["text", "annotation"];
 
     render(
       <AnnotationFeature
         host={{
-          tabId: 'tab-1',
+          tabId: "tab-1",
           analyses: [],
           latestPreview: null,
           latestRunAll: null,
@@ -492,13 +575,13 @@ describe('AnnotationFeature', () => {
           inputSets: {},
           // Examples are advanced settings, sent only in Advanced.
           settings: advancedSettings({
-            annotationMode: 'ai',
-            annotationTargets: { 'source-1': 'annotation' },
-            aiProviderConfigurationId: 'provider-1',
-            aiProviderType: 'openai',
-            aiProviderModels: { 'provider-1': 'gpt-test' },
+            annotationMode: "ai",
+            annotationTargets: { "source-1": "annotation" },
+            aiProviderConfigurationId: "provider-1",
+            aiProviderType: "openai",
+            aiProviderModels: { "provider-1": "gpt-test" },
             aiMaxExamplesPerClass: 3,
-            aiExampleSamplingMethod: 'random',
+            aiExampleSamplingMethod: "random",
             aiExampleRandomSeed: 42,
           }),
           correctionColumns: {},
@@ -511,47 +594,57 @@ describe('AnnotationFeature', () => {
       />,
     );
 
-    await user.click(screen.getAllByLabelText('Annotation column')[1]);
-    await user.click(screen.getByRole('option', { name: 'class' }));
-    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    await user.click(screen.getAllByLabelText("Annotation column")[1]);
+    await user.click(screen.getByRole("option", { name: "class" }));
+    await user.click(screen.getByRole("button", { name: "Preview" }));
 
     await waitFor(() => expect(mocks.submitPreview).toHaveBeenCalledOnce());
     const previewRequest = mocks.submitPreview.mock.calls[0]?.[0].request;
     expect(previewRequest).toMatchObject({
-      example_node_id: 'example-1',
-      example_text_column: 'text',
-      example_annotation_column: 'class',
+      example_node_id: "example-1",
+      example_text_column: "text",
+      example_annotation_column: "class",
       max_examples_per_class: 3,
-      example_sampling_method: 'random',
+      example_sampling_method: "random",
       example_random_seed: 42,
       // The codebook's Task context goes with the request (issue 408).
-      task_context: 'Posts from a workers forum.',
+      task_context: "Posts from a workers forum.",
       // An ordered-scale codebook rates the texts on its levels.
       scale: true,
-      outside_scale: ['Not applicable'],
+      outside_scale: ["Not applicable"],
     });
     expect(previewRequest.classes).toEqual([
-      { name: 'support', description: 'Supports the claim' },
-      { name: 'Not applicable', description: 'Not about the claim' },
+      { name: "support", description: "Supports the claim" },
+      { name: "Not applicable", description: "Not about the claim" },
     ]);
 
-    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await user.click(screen.getByRole("button", { name: "Run" }));
     await waitFor(() => expect(mocks.submitRunAll).toHaveBeenCalledOnce());
-    expect(mocks.submitRunAll.mock.calls[0]?.[0].source).toEqual(previewRequest);
+    expect(mocks.submitRunAll.mock.calls[0]?.[0].source).toEqual(
+      previewRequest,
+    );
   });
 
-  describe('checks the annotation column before Run (issue 499)', () => {
+  describe("checks the annotation column before Run (issue 499)", () => {
     const renderAiTab = (settings: Record<string, string>) => {
       mocks.classSelected = true;
-      mocks.classRows = [{ class: 'support', description: 'Supports the claim' }];
-      mocks.providerConfigurations = [
-        { id: 'provider-1', name: 'OpenAI', provider: 'openai', base_url: null, has_api_key: true },
+      mocks.classRows = [
+        { class: "support", description: "Supports the claim" },
       ];
-      mocks.sourceColumnNames = ['text', 'annotation'];
+      mocks.providerConfigurations = [
+        {
+          id: "provider-1",
+          name: "OpenAI",
+          provider: "openai",
+          base_url: null,
+          has_api_key: true,
+        },
+      ];
+      mocks.sourceColumnNames = ["text", "annotation"];
       render(
         <AnnotationFeature
           host={{
-            tabId: 'tab-1',
+            tabId: "tab-1",
             analyses: [],
             latestPreview: null,
             latestRunAll: null,
@@ -569,123 +662,153 @@ describe('AnnotationFeature', () => {
       );
     };
     const aiSettings = {
-      annotationMode: 'ai' as const,
-      annotationTargets: { 'source-1': 'annotation' },
-      aiProviderConfigurationId: 'provider-1',
-      aiProviderType: 'openai' as const,
-      aiProviderModels: { 'provider-1': 'gpt-test' },
+      annotationMode: "ai" as const,
+      annotationTargets: { "source-1": "annotation" },
+      aiProviderConfigurationId: "provider-1",
+      aiProviderType: "openai" as const,
+      aiProviderModels: { "provider-1": "gpt-test" },
     };
 
-    it('runs at once into an empty column, with no reminder', async () => {
+    it("runs at once into an empty column, with no reminder", async () => {
       const user = userEvent.setup();
       renderAiTab(annotationSettings(aiSettings));
 
-      expect(screen.queryByTestId('annotation-run-target')).not.toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: 'Run' }));
+      expect(
+        screen.queryByTestId("annotation-run-target"),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Run" }));
       await waitFor(() => expect(mocks.submitRunAll).toHaveBeenCalledOnce());
-      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
 
-    it('asks before filling the empty rows of a column that holds codes, and Cancel stops', async () => {
+    it("asks before filling the empty rows of a column that holds codes, and Cancel stops", async () => {
       const user = userEvent.setup();
       mocks.columnFit = { filled: 1240, notCodes: 0, examples: [] };
       renderAiTab(annotationSettings(aiSettings));
 
-      expect(screen.getByTestId('annotation-run-target')).toHaveTextContent(
-        'annotation already holds codes in 1,240 of 2,380 rows. Run will fill only the 1,140 empty rows.',
+      expect(screen.getByTestId("annotation-run-target")).toHaveTextContent(
+        "annotation already holds codes in 1,240 of 2,380 rows. Run will fill only the 1,140 empty rows.",
       );
-      await user.click(screen.getByRole('button', { name: 'Run' }));
-      const dialog = await screen.findByRole('alertdialog', { name: 'Fill the empty rows?' });
-      expect(dialog).toHaveTextContent('turn on Advanced and change “Which rows to annotate”');
-      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await user.click(screen.getByRole("button", { name: "Run" }));
+      const dialog = await screen.findByRole("alertdialog", {
+        name: "Fill the empty rows?",
+      });
+      expect(dialog).toHaveTextContent(
+        "turn on Advanced and change “Which rows to annotate”",
+      );
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
       expect(mocks.submitRunAll).not.toHaveBeenCalled();
 
-      await user.click(screen.getByRole('button', { name: 'Run' }));
-      await user.click(await screen.findByRole('button', { name: 'Fill the empty rows' }));
+      await user.click(screen.getByRole("button", { name: "Run" }));
+      await user.click(
+        await screen.findByRole("button", { name: "Fill the empty rows" }),
+      );
       await waitFor(() => expect(mocks.submitRunAll).toHaveBeenCalledOnce());
       expect(mocks.submitRunAll.mock.calls[0]?.[0]).toMatchObject({
-        processingMode: 'fill_missing',
+        processingMode: "fill_missing",
       });
     });
 
-    it('asks before replacing existing codes when Advanced says every row', async () => {
+    it("asks before replacing existing codes when Advanced says every row", async () => {
       const user = userEvent.setup();
       mocks.columnFit = { filled: 1240, notCodes: 0, examples: [] };
-      renderAiTab(advancedSettings({ ...aiSettings, aiProcessingMode: 'reprocess_all' }));
-
-      expect(screen.getByTestId('annotation-run-target')).toHaveTextContent(
-        'Run will replace them all.',
+      renderAiTab(
+        advancedSettings({ ...aiSettings, aiProcessingMode: "reprocess_all" }),
       );
-      await user.click(screen.getByRole('button', { name: 'Run' }));
-      await user.click(await screen.findByRole('button', { name: 'Replace the codes' }));
+
+      expect(screen.getByTestId("annotation-run-target")).toHaveTextContent(
+        "Run will replace them all.",
+      );
+      await user.click(screen.getByRole("button", { name: "Run" }));
+      await user.click(
+        await screen.findByRole("button", { name: "Replace the codes" }),
+      );
       await waitFor(() => expect(mocks.submitRunAll).toHaveBeenCalledOnce());
       expect(mocks.submitRunAll.mock.calls[0]?.[0]).toMatchObject({
-        processingMode: 'reprocess_all',
+        processingMode: "reprocess_all",
       });
     });
 
-    it('warns about values that are not codes and only offers to overwrite the whole column', async () => {
+    it("warns about values that are not codes and only offers to overwrite the whole column", async () => {
       const user = userEvent.setup();
-      mocks.columnFit = { filled: 30, notCodes: 30, examples: ['Promise', 'Cuts'] };
+      mocks.columnFit = {
+        filled: 30,
+        notCodes: 30,
+        examples: ["Promise", "Cuts"],
+      };
       renderAiTab(annotationSettings(aiSettings));
 
-      expect(screen.getByTestId('annotation-run-target')).toHaveTextContent(
-        'None of the 30 values in annotation are codes in the selected codebook (for example “Promise”, “Cuts”). Check that the right column and codebook are selected: Run would overwrite the whole column.',
+      expect(screen.getByTestId("annotation-run-target")).toHaveTextContent(
+        "None of the 30 values in annotation are codes in the selected codebook (for example “Promise”, “Cuts”). Check that the right column and codebook are selected: Run would overwrite the whole column.",
       );
-      await user.click(screen.getByRole('button', { name: 'Run' }));
-      const dialog = await screen.findByRole('alertdialog', {
-        name: 'Overwrite the whole column?',
+      await user.click(screen.getByRole("button", { name: "Run" }));
+      const dialog = await screen.findByRole("alertdialog", {
+        name: "Overwrite the whole column?",
       });
-      expect(within(dialog).queryByRole('button', { name: 'Fill the empty rows' })).toBeNull();
-      await user.click(within(dialog).getByRole('button', { name: 'Overwrite the whole column' }));
+      expect(
+        within(dialog).queryByRole("button", { name: "Fill the empty rows" }),
+      ).toBeNull();
+      await user.click(
+        within(dialog).getByRole("button", {
+          name: "Overwrite the whole column",
+        }),
+      );
       await waitFor(() => expect(mocks.submitRunAll).toHaveBeenCalledOnce());
       // "Which rows to annotate" says empty rows only, but the whole column is overwritten.
       expect(mocks.submitRunAll.mock.calls[0]?.[0]).toMatchObject({
-        processingMode: 'reprocess_all',
+        processingMode: "reprocess_all",
       });
     });
 
-    it('says there is nothing to fill when every row holds a code', async () => {
+    it("says there is nothing to fill when every row holds a code", async () => {
       const user = userEvent.setup();
       mocks.columnFit = { filled: 2380, notCodes: 0, examples: [] };
       renderAiTab(annotationSettings(aiSettings));
 
-      await user.click(screen.getByRole('button', { name: 'Run' }));
-      const dialog = await screen.findByRole('alertdialog', { name: 'Nothing to fill' });
-      await user.click(within(dialog).getByRole('button', { name: 'OK' }));
+      await user.click(screen.getByRole("button", { name: "Run" }));
+      const dialog = await screen.findByRole("alertdialog", {
+        name: "Nothing to fill",
+      });
+      await user.click(within(dialog).getByRole("button", { name: "OK" }));
       expect(mocks.submitRunAll).not.toHaveBeenCalled();
     });
   });
 
-  it('sends the defaults of the hidden advanced settings in Basic, and keeps the draft', async () => {
+  it("sends the defaults of the hidden advanced settings in Basic, and keeps the draft", async () => {
     const user = userEvent.setup();
     mocks.classSelected = true;
-    mocks.classRows = [{ class: 'support', description: 'Supports the claim' }];
+    mocks.classRows = [{ class: "support", description: "Supports the claim" }];
     mocks.providerConfigurations = [
-      { id: 'provider-1', name: 'OpenAI', provider: 'openai', base_url: null, has_api_key: true },
+      {
+        id: "provider-1",
+        name: "OpenAI",
+        provider: "openai",
+        base_url: null,
+        has_api_key: true,
+      },
     ];
-    mocks.sourceColumnNames = ['text', 'annotation'];
+    mocks.sourceColumnNames = ["text", "annotation"];
 
     render(
       <AnnotationFeature
         host={{
-          tabId: 'tab-1',
+          tabId: "tab-1",
           analyses: [],
           latestPreview: null,
           latestRunAll: null,
           activeAnalysis: null,
           inputSets: {},
           settings: annotationSettings({
-            annotationMode: 'ai',
-            annotationTargets: { 'source-1': 'annotation' },
-            aiProviderConfigurationId: 'provider-1',
-            aiProviderType: 'openai',
-            aiProviderModels: { 'provider-1': 'gpt-test' },
-            aiPrompt: 'Label stance carefully.',
+            annotationMode: "ai",
+            annotationTargets: { "source-1": "annotation" },
+            aiProviderConfigurationId: "provider-1",
+            aiProviderType: "openai",
+            aiProviderModels: { "provider-1": "gpt-test" },
+            aiPrompt: "Label stance carefully.",
             aiTemperature: 0.7,
             aiMaxExamplesPerClass: 3,
             aiBatchSize: 50,
-            aiProcessingMode: 'reprocess_all',
+            aiProcessingMode: "reprocess_all",
           }),
           correctionColumns: {},
           setInputSet: mocks.setInputSet,
@@ -697,8 +820,10 @@ describe('AnnotationFeature', () => {
       />,
     );
 
-    expect(screen.getByRole('switch', { name: 'Advanced settings' })).not.toBeChecked();
-    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(
+      screen.getByRole("switch", { name: "Advanced settings" }),
+    ).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Preview" }));
     await waitFor(() => expect(mocks.submitPreview).toHaveBeenCalledOnce());
     const previewRequest = mocks.submitPreview.mock.calls[0]?.[0].request;
     expect(previewRequest).toMatchObject({
@@ -708,11 +833,11 @@ describe('AnnotationFeature', () => {
     });
     expect(previewRequest.example_node_id).toBeUndefined();
 
-    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await user.click(screen.getByRole("button", { name: "Run" }));
     await waitFor(() => expect(mocks.submitRunAll).toHaveBeenCalledOnce());
     expect(mocks.submitRunAll.mock.calls[0]?.[0]).toMatchObject({
       batchSize: 20,
-      processingMode: 'fill_missing',
+      processingMode: "fill_missing",
     });
     // Turning Advanced off sent the defaults without changing the draft.
     expect(mocks.setSetting).not.toHaveBeenCalledWith(
@@ -724,20 +849,26 @@ describe('AnnotationFeature', () => {
   it("starts a new tab with the Project's last model for the provider, and a run records it", async () => {
     const user = userEvent.setup();
     mocks.classSelected = true;
-    mocks.classRows = [{ class: 'support', description: 'Supports the claim' }];
+    mocks.classRows = [{ class: "support", description: "Supports the claim" }];
     mocks.providerConfigurations = [
-      { id: 'provider-1', name: 'OpenAI', provider: 'openai', base_url: null, has_api_key: true },
+      {
+        id: "provider-1",
+        name: "OpenAI",
+        provider: "openai",
+        base_url: null,
+        has_api_key: true,
+      },
     ];
-    mocks.sourceColumnNames = ['text', 'annotation'];
-    const projectKey = projectAiModelsKey(null, 'workspace-1');
+    mocks.sourceColumnNames = ["text", "annotation"];
+    const projectKey = projectAiModelsKey(null, "workspace-1");
     useAnalysisTabsPresentationStore.setState({
-      projectAiModels: { [projectKey]: { 'provider-1': 'model-used-before' } },
+      projectAiModels: { [projectKey]: { "provider-1": "model-used-before" } },
     });
 
     render(
       <AnnotationFeature
         host={{
-          tabId: 'tab-2',
+          tabId: "tab-2",
           analyses: [],
           latestPreview: null,
           latestRunAll: null,
@@ -745,8 +876,8 @@ describe('AnnotationFeature', () => {
           inputSets: {},
           // A new tab: no provider or model chosen yet.
           settings: annotationSettings({
-            annotationMode: 'ai',
-            annotationTargets: { 'source-1': 'annotation' },
+            annotationMode: "ai",
+            annotationTargets: { "source-1": "annotation" },
           }),
           correctionColumns: {},
           setInputSet: mocks.setInputSet,
@@ -758,32 +889,70 @@ describe('AnnotationFeature', () => {
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    await user.click(screen.getByRole("button", { name: "Preview" }));
     await waitFor(() => expect(mocks.submitPreview).toHaveBeenCalledOnce());
     expect(mocks.submitPreview.mock.calls[0]?.[0].request).toMatchObject({
-      provider_configuration_id: 'provider-1',
-      model: 'model-used-before',
+      provider_configuration_id: "provider-1",
+      model: "model-used-before",
     });
-    expect(useAnalysisTabsPresentationStore.getState().projectAiModels[projectKey]).toEqual({
-      'provider-1': 'model-used-before',
+    expect(
+      useAnalysisTabsPresentationStore.getState().projectAiModels[projectKey],
+    ).toEqual({
+      "provider-1": "model-used-before",
     });
     useAnalysisTabsPresentationStore.setState({ projectAiModels: {} });
   });
 
-  it('persists manual text-column choices for source and example Data Blocks', async () => {
+  it("starts a new tab with the provider last used, and choosing another records it", async () => {
     const user = userEvent.setup();
-    mocks.exampleSelected = true;
+    mocks.classSelected = true;
+    mocks.classRows = [{ class: "support", description: "Supports the claim" }];
+    mocks.providerConfigurations = [
+      {
+        id: "provider-1",
+        name: "OpenAI",
+        provider: "openai",
+        base_url: null,
+        has_api_key: true,
+      },
+      {
+        id: "provider-2",
+        name: "Local",
+        provider: "custom",
+        base_url: "http://x",
+        has_api_key: false,
+      },
+      {
+        id: "provider-3",
+        name: "Claude",
+        provider: "anthropic",
+        base_url: null,
+        has_api_key: true,
+      },
+    ];
+    mocks.sourceColumnNames = ["text", "annotation"];
+    const projectKey = projectAiModelsKey(null, "workspace-1");
+    useAnalysisTabsPresentationStore.setState({
+      // Another Project used provider-2 last; this Project has used none.
+      lastAiProviders: { [lastAiProviderKey(null)]: "provider-2" },
+      projectAiProviders: {},
+      projectAiModels: { [projectKey]: { "provider-2": "local-model" } },
+    });
 
     render(
       <AnnotationFeature
         host={{
-          tabId: 'tab-1',
+          tabId: "tab-3",
           analyses: [],
           latestPreview: null,
           latestRunAll: null,
           activeAnalysis: null,
           inputSets: {},
-          settings: advancedSettings({ annotationMode: 'ai' }),
+          // A new tab: no provider or model chosen yet.
+          settings: annotationSettings({
+            annotationMode: "ai",
+            annotationTargets: { "source-1": "annotation" },
+          }),
           correctionColumns: {},
           setInputSet: mocks.setInputSet,
           setSetting: mocks.setSetting,
@@ -794,25 +963,100 @@ describe('AnnotationFeature', () => {
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: 'Change Data Blocks text column' }));
-    expect(screen.getAllByText('Example Data Block')[0]).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Change Example Data Block text column' }));
+    // Not the first in the list.
+    await waitFor(() =>
+      expect(screen.getByTestId("selected-provider")).toHaveTextContent(
+        "provider-2",
+      ),
+    );
+    // Selecting a provider for a new tab is not a use of it.
+    expect(
+      useAnalysisTabsPresentationStore.getState().projectAiProviders,
+    ).toEqual({});
 
-    expect(mocks.setSourceColumn).toHaveBeenCalledWith('source-1', 'body');
-    expect(mocks.setExampleColumn).toHaveBeenCalledWith('example-1', 'body');
+    // A run is: this Project now has its own last provider.
+    await user.click(screen.getByRole("button", { name: "Preview" }));
+    await waitFor(() => expect(mocks.submitPreview).toHaveBeenCalledOnce());
+    expect(mocks.submitPreview.mock.calls[0]?.[0].request).toMatchObject({
+      provider_configuration_id: "provider-2",
+      model: "local-model",
+    });
+    expect(
+      useAnalysisTabsPresentationStore.getState().projectAiProviders,
+    ).toEqual({
+      [projectKey]: "provider-2",
+    });
+
+    await user.click(screen.getByTestId("choose-provider-3"));
+    expect(screen.getByTestId("selected-provider")).toHaveTextContent(
+      "provider-3",
+    );
+    expect(
+      useAnalysisTabsPresentationStore.getState().projectAiProviders,
+    ).toEqual({
+      [projectKey]: "provider-3",
+    });
+    expect(useAnalysisTabsPresentationStore.getState().lastAiProviders).toEqual(
+      {
+        [lastAiProviderKey(null)]: "provider-3",
+      },
+    );
+    useAnalysisTabsPresentationStore.setState({
+      projectAiModels: {},
+      projectAiProviders: {},
+      lastAiProviders: {},
+    });
+  });
+
+  it("persists manual text-column choices for source and example Data Blocks", async () => {
+    const user = userEvent.setup();
+    mocks.exampleSelected = true;
+
+    render(
+      <AnnotationFeature
+        host={{
+          tabId: "tab-1",
+          analyses: [],
+          latestPreview: null,
+          latestRunAll: null,
+          activeAnalysis: null,
+          inputSets: {},
+          settings: advancedSettings({ annotationMode: "ai" }),
+          correctionColumns: {},
+          setInputSet: mocks.setInputSet,
+          setSetting: mocks.setSetting,
+          setCorrectionColumn: vi.fn(),
+          clearCorrectionColumns: vi.fn(),
+          refreshAnalyses: vi.fn(),
+        }}
+      />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Change Data Blocks text column" }),
+    );
+    expect(screen.getAllByText("Example Data Block")[0]).toBeVisible();
+    await user.click(
+      screen.getByRole("button", {
+        name: "Change Example Data Block text column",
+      }),
+    );
+
+    expect(mocks.setSourceColumn).toHaveBeenCalledWith("source-1", "body");
+    expect(mocks.setExampleColumn).toHaveBeenCalledWith("example-1", "body");
     expect(mocks.persistDocumentColumn.mock.calls).toEqual([
-      ['source-1', 'body'],
-      ['example-1', 'body'],
+      ["source-1", "body"],
+      ["example-1", "body"],
     ]);
   });
 
-  it('creates and selects an empty class Data Block from the explicit action', async () => {
+  it("creates and selects an empty class Data Block from the explicit action", async () => {
     const user = userEvent.setup();
 
     render(
       <AnnotationFeature
         host={{
-          tabId: 'tab-1',
+          tabId: "tab-1",
           analyses: [],
           latestPreview: null,
           latestRunAll: null,
@@ -829,38 +1073,42 @@ describe('AnnotationFeature', () => {
       />,
     );
 
-    expect(screen.getByTestId('annotation-node-selector-grid')).toHaveClass(
-      '@min-[640px]/annotation-selectors:grid-cols-2',
+    expect(screen.getByTestId("annotation-node-selector-grid")).toHaveClass(
+      "@min-[640px]/annotation-selectors:grid-cols-2",
     );
-    expect(screen.getByRole('heading', { name: 'Annotation Data Block', level: 3 })).toHaveClass(
-      'mb-3',
-    );
-    expect(screen.getByRole('heading', { name: 'Codebook', level: 3 })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Create new' }));
+    expect(
+      screen.getByRole("heading", { name: "Annotation Data Block", level: 3 }),
+    ).toHaveClass("mb-3");
+    expect(
+      screen.getByRole("heading", { name: "Codebook", level: 3 }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Create new" }));
 
     expect(mocks.createSqlDataBlock).toHaveBeenCalledWith(
-      ['source-1'],
+      ["source-1"],
       'SELECT CAST("text" AS VARCHAR) AS "class", CAST("text" AS VARCHAR) AS "description" FROM "source-1" LIMIT 0',
-      'Source_codebook',
+      "Source_codebook",
     );
-    expect(mocks.setInputSet).toHaveBeenCalledWith('classDescriptions', [
-      { node_id: 'class-node-1', column: 'class' },
+    expect(mocks.setInputSet).toHaveBeenCalledWith("classDescriptions", [
+      { node_id: "class-node-1", column: "class" },
     ]);
   });
 
-  it('creates and selects a new annotation column from the picker dialog', async () => {
+  it("creates and selects a new annotation column from the picker dialog", async () => {
     const user = userEvent.setup();
 
     render(
       <AnnotationFeature
         host={{
-          tabId: 'tab-1',
+          tabId: "tab-1",
           analyses: [],
           latestPreview: null,
           latestRunAll: null,
           activeAnalysis: null,
           inputSets: {},
-          settings: annotationSettings({ annotationTargets: { 'source-1': 'text' } }),
+          settings: annotationSettings({
+            annotationTargets: { "source-1": "text" },
+          }),
           correctionColumns: {},
           setInputSet: mocks.setInputSet,
           setSetting: mocks.setSetting,
@@ -871,64 +1119,76 @@ describe('AnnotationFeature', () => {
       />,
     );
 
-    await user.click(screen.getByRole('combobox', { name: 'Annotation column' }));
-    await user.click(screen.getByRole('option', { name: 'Start new annotation' }));
+    await user.click(
+      screen.getByRole("combobox", { name: "Annotation column" }),
+    );
+    await user.click(
+      screen.getByRole("option", { name: "Start new annotation" }),
+    );
 
-    expect(screen.getByRole('heading', { name: 'Create annotation column' })).toBeInTheDocument();
-    const columnName = screen.getByRole('textbox', { name: 'Column name' });
-    expect(columnName).toHaveValue('');
-    expect(columnName).toHaveAttribute('placeholder', 'annotation');
+    expect(
+      screen.getByRole("heading", { name: "Create annotation column" }),
+    ).toBeInTheDocument();
+    const columnName = screen.getByRole("textbox", { name: "Column name" });
+    expect(columnName).toHaveValue("");
+    expect(columnName).toHaveAttribute("placeholder", "annotation");
     await user.click(columnName);
     await user.tab();
-    expect(columnName).toHaveValue('annotation');
+    expect(columnName).toHaveValue("annotation");
     expect(columnName).toHaveFocus();
-    await user.click(screen.getByRole('button', { name: 'Create' }));
+    await user.click(screen.getByRole("button", { name: "Create" }));
 
     expect(mocks.polarsExpressionApply).toHaveBeenCalledWith(
-      'source-1',
+      "source-1",
       {
-        context: 'with_columns',
+        context: "with_columns",
         expressions: [
           {
             expression: {
-              op: 'cast',
-              operand: { op: 'literal', value: null },
-              dtype: 'string',
+              op: "cast",
+              operand: { op: "literal", value: null },
+              dtype: "string",
               strict: false,
             },
-            alias: 'annotation',
+            alias: "annotation",
           },
         ],
         group_by: [],
         name: null,
       },
-      'update',
+      "update",
     );
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'Annotation column' })).toHaveTextContent(
-      'annotation',
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Annotation column" }),
+    ).toHaveTextContent("annotation");
+    expect(screen.queryByLabelText("New Column Name")).not.toBeInTheDocument();
+    expect(mocks.setSetting.mock.lastCall?.[0]).toBe(
+      ANNOTATION_TAB_SETTINGS_KEY,
     );
-    expect(screen.queryByLabelText('New Column Name')).not.toBeInTheDocument();
-    expect(mocks.setSetting.mock.lastCall?.[0]).toBe(ANNOTATION_TAB_SETTINGS_KEY);
-    expect(JSON.parse(mocks.setSetting.mock.lastCall?.[1] ?? '{}').annotationTargets).toEqual({
-      'source-1': 'annotation',
+    expect(
+      JSON.parse(mocks.setSetting.mock.lastCall?.[1] ?? "{}").annotationTargets,
+    ).toEqual({
+      "source-1": "annotation",
     });
   });
 
-  it('labels the manual review action Start before opening and Close while open', async () => {
+  it("labels the manual review action Start before opening and Close while open", async () => {
     const user = userEvent.setup();
-    mocks.sourceColumnNames = ['text', 'annotation'];
+    mocks.sourceColumnNames = ["text", "annotation"];
 
     render(
       <AnnotationFeature
         host={{
-          tabId: 'tab-1',
+          tabId: "tab-1",
           analyses: [],
           latestPreview: null,
           latestRunAll: null,
           activeAnalysis: null,
           inputSets: {},
-          settings: annotationSettings({ annotationTargets: { 'source-1': 'annotation' } }),
+          settings: annotationSettings({
+            annotationTargets: { "source-1": "annotation" },
+          }),
           correctionColumns: {},
           setInputSet: mocks.setInputSet,
           setSetting: mocks.setSetting,
@@ -939,22 +1199,24 @@ describe('AnnotationFeature', () => {
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: 'Start' }));
+    await user.click(screen.getByRole("button", { name: "Start" }));
     expect(mocks.ensureNodeColors).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
   });
 
-  it('lets the open Manual table follow the codebook and annotation column (issue 498)', async () => {
+  it("lets the open Manual table follow the codebook and annotation column (issue 498)", async () => {
     const user = userEvent.setup();
-    mocks.sourceColumnNames = ['text', 'annotation'];
+    mocks.sourceColumnNames = ["text", "annotation"];
     const host = {
-      tabId: 'tab-1',
+      tabId: "tab-1",
       analyses: [],
       latestPreview: null,
       latestRunAll: null,
       activeAnalysis: null,
       inputSets: {},
-      settings: annotationSettings({ annotationTargets: { 'source-1': 'annotation' } }),
+      settings: annotationSettings({
+        annotationTargets: { "source-1": "annotation" },
+      }),
       correctionColumns: {},
       setInputSet: mocks.setInputSet,
       setSetting: mocks.setSetting,
@@ -965,111 +1227,132 @@ describe('AnnotationFeature', () => {
 
     const { rerender } = render(<AnnotationFeature host={host} />);
 
-    await user.click(screen.getByRole('button', { name: 'Start' }));
-    expect(screen.getByTestId('manual-review-snapshot')).toHaveTextContent(
-      'source-1:text:annotation:none',
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(screen.getByTestId("manual-review-snapshot")).toHaveTextContent(
+      "source-1:text:annotation:none",
     );
 
     // A codebook chosen (or created) after Start: no Close and Start needed.
     mocks.classSelected = true;
     rerender(<AnnotationFeature host={{ ...host }} />);
-    expect(screen.getByTestId('manual-review-snapshot')).toHaveTextContent(
-      'source-1:text:annotation:class-1',
+    expect(screen.getByTestId("manual-review-snapshot")).toHaveTextContent(
+      "source-1:text:annotation:class-1",
     );
-    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('combobox', { name: 'Annotation column' }));
-    await user.click(screen.getByRole('option', { name: 'text' }));
-    expect(screen.getByTestId('manual-review-snapshot')).toHaveTextContent(
-      'source-1:text:text:class-1',
+    await user.click(
+      screen.getByRole("combobox", { name: "Annotation column" }),
+    );
+    await user.click(screen.getByRole("option", { name: "text" }));
+    expect(screen.getByTestId("manual-review-snapshot")).toHaveTextContent(
+      "source-1:text:text:class-1",
     );
   });
 
-  it('previews the main Data Block color and aborts Manual Start when persistence fails', async () => {
+  it("previews the main Data Block color and aborts Manual Start when persistence fails", async () => {
     const user = userEvent.setup();
-    mocks.sourceColumnNames = ['text', 'annotation'];
-    mocks.ensureNodeColors.mockRejectedValue(new Error('color write failed'));
+    mocks.sourceColumnNames = ["text", "annotation"];
+    mocks.ensureNodeColors.mockRejectedValue(new Error("color write failed"));
 
     render(
       <AnnotationFeature
         host={{
-          tabId: 'tab-1',
-          analyses: [],
-          latestPreview: null,
-          latestRunAll: null,
-          activeAnalysis: null,
-          inputSets: {},
-          settings: annotationSettings({ annotationTargets: { 'source-1': 'annotation' } }),
-          correctionColumns: {},
-          setInputSet: mocks.setInputSet,
-          setSetting: mocks.setSetting,
-          setCorrectionColumn: vi.fn(),
-          clearCorrectionColumns: vi.fn(),
-          refreshAnalyses: vi.fn(),
-        }}
-      />,
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Change Data Blocks color' }));
-    expect(mocks.setNodeColor).toHaveBeenCalledWith('source-1', '#dc2626');
-    await user.click(screen.getByRole('button', { name: 'Start' }));
-    await waitFor(() => expect(mocks.ensureNodeColors).toHaveBeenCalledTimes(1));
-    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
-  });
-
-  it('keeps the dialog open rather than overwriting an existing column', async () => {
-    const user = userEvent.setup();
-
-    render(
-      <AnnotationFeature
-        host={{
-          tabId: 'tab-1',
-          analyses: [],
-          latestPreview: null,
-          latestRunAll: null,
-          activeAnalysis: null,
-          inputSets: {},
-          settings: annotationSettings({ annotationTargets: { 'source-1': 'text' } }),
-          correctionColumns: {},
-          setInputSet: mocks.setInputSet,
-          setSetting: mocks.setSetting,
-          setCorrectionColumn: vi.fn(),
-          clearCorrectionColumns: vi.fn(),
-          refreshAnalyses: vi.fn(),
-        }}
-      />,
-    );
-
-    await user.click(screen.getByRole('combobox', { name: 'Annotation column' }));
-    await user.click(screen.getByRole('option', { name: 'Start new annotation' }));
-    await user.type(screen.getByRole('textbox', { name: 'Column name' }), 'text');
-    await user.click(screen.getByRole('button', { name: 'Create' }));
-
-    expect(screen.getByRole('alert')).toHaveTextContent('A column named "text" already exists.');
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(mocks.polarsExpressionApply).not.toHaveBeenCalled();
-    expect(mocks.setSetting).not.toHaveBeenCalled();
-  });
-
-  it('creates correction columns from the Manual toolbar without an example shortcut', async () => {
-    const user = userEvent.setup();
-    const setCorrectionColumn = vi.fn();
-    mocks.sourceColumnNames = ['text', 'annotation', 'review'];
-
-    render(
-      <AnnotationFeature
-        host={{
-          tabId: 'tab-1',
+          tabId: "tab-1",
           analyses: [],
           latestPreview: null,
           latestRunAll: null,
           activeAnalysis: null,
           inputSets: {},
           settings: annotationSettings({
-            annotationMode: 'manual',
-            annotationTargets: { 'source-1': 'annotation' },
+            annotationTargets: { "source-1": "annotation" },
           }),
-          correctionColumns: { 'source-1': 'review' },
+          correctionColumns: {},
+          setInputSet: mocks.setInputSet,
+          setSetting: mocks.setSetting,
+          setCorrectionColumn: vi.fn(),
+          clearCorrectionColumns: vi.fn(),
+          refreshAnalyses: vi.fn(),
+        }}
+      />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Change Data Blocks color" }),
+    );
+    expect(mocks.setNodeColor).toHaveBeenCalledWith("source-1", "#dc2626");
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    await waitFor(() =>
+      expect(mocks.ensureNodeColors).toHaveBeenCalledTimes(1),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Close" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the dialog open rather than overwriting an existing column", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <AnnotationFeature
+        host={{
+          tabId: "tab-1",
+          analyses: [],
+          latestPreview: null,
+          latestRunAll: null,
+          activeAnalysis: null,
+          inputSets: {},
+          settings: annotationSettings({
+            annotationTargets: { "source-1": "text" },
+          }),
+          correctionColumns: {},
+          setInputSet: mocks.setInputSet,
+          setSetting: mocks.setSetting,
+          setCorrectionColumn: vi.fn(),
+          clearCorrectionColumns: vi.fn(),
+          refreshAnalyses: vi.fn(),
+        }}
+      />,
+    );
+
+    await user.click(
+      screen.getByRole("combobox", { name: "Annotation column" }),
+    );
+    await user.click(
+      screen.getByRole("option", { name: "Start new annotation" }),
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: "Column name" }),
+      "text",
+    );
+    await user.click(screen.getByRole("button", { name: "Create" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      'A column named "text" already exists.',
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(mocks.polarsExpressionApply).not.toHaveBeenCalled();
+    expect(mocks.setSetting).not.toHaveBeenCalled();
+  });
+
+  it("creates correction columns from the Manual toolbar without an example shortcut", async () => {
+    const user = userEvent.setup();
+    const setCorrectionColumn = vi.fn();
+    mocks.sourceColumnNames = ["text", "annotation", "review"];
+
+    render(
+      <AnnotationFeature
+        host={{
+          tabId: "tab-1",
+          analyses: [],
+          latestPreview: null,
+          latestRunAll: null,
+          activeAnalysis: null,
+          inputSets: {},
+          settings: annotationSettings({
+            annotationMode: "manual",
+            annotationTargets: { "source-1": "annotation" },
+          }),
+          correctionColumns: { "source-1": "review" },
           setInputSet: mocks.setInputSet,
           setSetting: mocks.setSetting,
           setCorrectionColumn,
@@ -1079,49 +1362,58 @@ describe('AnnotationFeature', () => {
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: 'Start' }));
-    expect(screen.getByText('Correction: review')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Use as example' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Create correction column' }));
-    const columnName = screen.getByRole('textbox', { name: 'Correction column name' });
-    expect(columnName).toHaveAttribute('placeholder', 'annotation.correction');
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expect(screen.getByText("Correction: review")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use as example" })).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Create correction column" }),
+    );
+    const columnName = screen.getByRole("textbox", {
+      name: "Correction column name",
+    });
+    expect(columnName).toHaveAttribute("placeholder", "annotation.correction");
     await user.click(columnName);
     await user.tab();
-    expect(columnName).toHaveValue('annotation.correction');
+    expect(columnName).toHaveValue("annotation.correction");
     expect(columnName).toHaveFocus();
-    await user.click(screen.getByRole('button', { name: 'Create' }));
+    await user.click(screen.getByRole("button", { name: "Create" }));
 
     await waitFor(() => {
-      expect(setCorrectionColumn).toHaveBeenCalledWith('source-1', 'annotation.correction');
+      expect(setCorrectionColumn).toHaveBeenCalledWith(
+        "source-1",
+        "annotation.correction",
+      );
     });
     expect(mocks.polarsExpressionApply).toHaveBeenCalledWith(
-      'source-1',
+      "source-1",
       expect.objectContaining({
-        expressions: [expect.objectContaining({ alias: 'annotation.correction' })],
+        expressions: [
+          expect.objectContaining({ alias: "annotation.correction" }),
+        ],
       }),
-      'update',
+      "update",
     );
   });
 
-  it('clears the persisted correction-column draft with the task results', async () => {
+  it("clears the persisted correction-column draft with the task results", async () => {
     const user = userEvent.setup();
     const clearCorrectionColumns = vi.fn();
-    mocks.sourceColumnNames = ['text', 'annotation', 'review'];
+    mocks.sourceColumnNames = ["text", "annotation", "review"];
 
     render(
       <AnnotationFeature
         host={{
-          tabId: 'tab-1',
+          tabId: "tab-1",
           analyses: [],
           latestPreview: null,
           latestRunAll: null,
           activeAnalysis: null,
           inputSets: {},
           settings: annotationSettings({
-            annotationMode: 'ai',
-            annotationTargets: { 'source-1': 'annotation' },
+            annotationMode: "ai",
+            annotationTargets: { "source-1": "annotation" },
           }),
-          correctionColumns: { 'source-1': 'review' },
+          correctionColumns: { "source-1": "review" },
           setInputSet: mocks.setInputSet,
           setSetting: mocks.setSetting,
           setCorrectionColumn: vi.fn(),
@@ -1131,7 +1423,7 @@ describe('AnnotationFeature', () => {
       />,
     );
 
-    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    await user.click(screen.getByRole("button", { name: "Clear" }));
 
     await waitFor(() => {
       expect(mocks.clearResults).toHaveBeenCalledTimes(1);
@@ -1139,18 +1431,19 @@ describe('AnnotationFeature', () => {
     });
   });
 
-  it('shows a fatal classified Run All error inline', () => {
-    const message = 'The provider rejected the saved credential. Update the API key in Settings.';
+  it("shows a fatal classified Run All error inline", () => {
+    const message =
+      "The provider rejected the saved credential. Update the API key in Settings.";
     render(
       <AnnotationFeature
         host={{
-          tabId: 'tab-1',
+          tabId: "tab-1",
           analyses: [],
           latestPreview: null,
-          latestRunAll: runAllAnalysis('failed', message),
+          latestRunAll: runAllAnalysis("failed", message),
           activeAnalysis: null,
           inputSets: {},
-          settings: annotationSettings({ annotationMode: 'ai' }),
+          settings: annotationSettings({ annotationMode: "ai" }),
           correctionColumns: {},
           setInputSet: mocks.setInputSet,
           setSetting: mocks.setSetting,
@@ -1161,22 +1454,24 @@ describe('AnnotationFeature', () => {
       />,
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
   });
 
-  it('shows durable partial-success counts beside the Annotation result', () => {
-    mocks.workspaceNodes = [{ id: 'source-1', color: '#2563eb', shape: [3, 2] }];
+  it("shows durable partial-success counts beside the Annotation result", () => {
+    mocks.workspaceNodes = [
+      { id: "source-1", color: "#2563eb", shape: [3, 2] },
+    ];
     mocks.runAllResult = { failed_row_count: 2, failed_batch_count: 1 };
     render(
       <AnnotationFeature
         host={{
-          tabId: 'tab-1',
+          tabId: "tab-1",
           analyses: [],
           latestPreview: null,
-          latestRunAll: runAllAnalysis('succeeded'),
+          latestRunAll: runAllAnalysis("succeeded"),
           activeAnalysis: null,
           inputSets: {},
-          settings: annotationSettings({ annotationMode: 'ai' }),
+          settings: annotationSettings({ annotationMode: "ai" }),
           correctionColumns: {},
           setInputSet: mocks.setInputSet,
           setSetting: mocks.setSetting,
@@ -1187,34 +1482,39 @@ describe('AnnotationFeature', () => {
       />,
     );
 
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Annotation completed with 2 failed rows across 1 failed batch',
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Annotation completed with 2 failed rows across 1 failed batch",
     );
-    expect(screen.getByText('Run All review table')).toBeInTheDocument();
+    expect(screen.getByText("Run All review table")).toBeInTheDocument();
   });
 
-  it('shows the Example Data Block after Use as example: back from maximised, scrolled and pulsing', async () => {
+  it("shows the Example Data Block after Use as example: back from maximised, scrolled and pulsing", async () => {
     const user = userEvent.setup();
-    mocks.workspaceNodes = [{ id: 'source-1', color: '#2563eb', shape: [3, 2] }];
+    mocks.workspaceNodes = [
+      { id: "source-1", color: "#2563eb", shape: [3, 2] },
+    ];
     mocks.runAllResult = { failed_row_count: 0, failed_batch_count: 0 };
-    useLayoutFocusStore.setState({ maximised: 'analysis' });
-    const scrollIntoView = vi.spyOn(window.HTMLElement.prototype, 'scrollIntoView');
+    useLayoutFocusStore.setState({ maximised: "analysis" });
+    const scrollIntoView = vi.spyOn(
+      window.HTMLElement.prototype,
+      "scrollIntoView",
+    );
     // jsdom has no matchMedia; the scroll asks it about reduced motion.
     vi.stubGlobal(
-      'matchMedia',
+      "matchMedia",
       vi.fn(() => ({ matches: false })),
     );
     render(
       <AnnotationFeature
         host={{
-          tabId: 'tab-1',
+          tabId: "tab-1",
           analyses: [],
           latestPreview: null,
-          latestRunAll: runAllAnalysis('succeeded'),
+          latestRunAll: runAllAnalysis("succeeded"),
           activeAnalysis: null,
           inputSets: {},
-          settings: advancedSettings({ annotationMode: 'ai' }),
-          correctionColumns: { 'source-1': 'review' },
+          settings: advancedSettings({ annotationMode: "ai" }),
+          correctionColumns: { "source-1": "review" },
           setInputSet: mocks.setInputSet,
           setSetting: mocks.setSetting,
           setCorrectionColumn: vi.fn(),
@@ -1223,20 +1523,23 @@ describe('AnnotationFeature', () => {
         }}
       />,
     );
-    const section = screen.getByTestId('annotation-example-section');
-    expect(section).not.toHaveAttribute('data-fresh-item');
+    const section = screen.getByTestId("annotation-example-section");
+    expect(section).not.toHaveAttribute("data-fresh-item");
 
-    await user.click(screen.getByRole('button', { name: 'Use as example' }));
+    await user.click(screen.getByRole("button", { name: "Use as example" }));
 
     expect(useLayoutFocusStore.getState().maximised).toBeNull();
-    expect(section).toHaveAttribute('data-fresh-item', 'true');
+    expect(section).toHaveAttribute("data-fresh-item", "true");
     await waitFor(() => {
       expect(scrollIntoView).toHaveBeenCalled();
     });
     // Like a new upload, it pulses until clicked.
     await user.click(section);
-    expect(section).not.toHaveAttribute('data-fresh-item');
-    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'smooth' });
+    expect(section).not.toHaveAttribute("data-fresh-item");
+    expect(scrollIntoView).toHaveBeenCalledWith({
+      block: "center",
+      behavior: "smooth",
+    });
     scrollIntoView.mockRestore();
     vi.unstubAllGlobals();
   });
