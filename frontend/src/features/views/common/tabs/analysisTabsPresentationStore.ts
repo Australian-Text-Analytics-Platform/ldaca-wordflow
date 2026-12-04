@@ -1,12 +1,10 @@
-import { create } from "zustand";
-import { devtools, persist } from "zustand/middleware";
-import { immer } from "zustand/middleware/immer";
-import { migrateLegacyAnnotationTabSettings } from "@/features/views/annotation/annotationTabSettings";
+import { create } from 'zustand';
+import { devtools, persist } from 'zustand/middleware';
+import { immer } from 'zustand/middleware/immer';
+import { migrateLegacyAnnotationTabSettings } from '@/features/views/annotation/annotationTabSettings';
 
-export const ANALYSIS_TABS_PRESENTATION_STORAGE_KEY =
-  "ldaca-analysis-tab-presentation-v4";
-const LEGACY_ANALYSIS_TABS_PRESENTATION_STORAGE_KEY =
-  "ldaca-analysis-tab-presentation-v3";
+export const ANALYSIS_TABS_PRESENTATION_STORAGE_KEY = 'ldaca-analysis-tab-presentation-v4';
+const LEGACY_ANALYSIS_TABS_PRESENTATION_STORAGE_KEY = 'ldaca-analysis-tab-presentation-v3';
 
 interface PersistedPresentationState {
   state?: {
@@ -22,19 +20,15 @@ export const migrateAnalysisTabsPresentationV3 = (storage: Storage): void => {
     storage.removeItem(LEGACY_ANALYSIS_TABS_PRESENTATION_STORAGE_KEY);
     return;
   }
-  const legacyValue = storage.getItem(
-    LEGACY_ANALYSIS_TABS_PRESENTATION_STORAGE_KEY,
-  );
+  const legacyValue = storage.getItem(LEGACY_ANALYSIS_TABS_PRESENTATION_STORAGE_KEY);
   if (!legacyValue) return;
   try {
     const persisted = JSON.parse(legacyValue) as PersistedPresentationState;
     const tabSettings = Object.fromEntries(
-      Object.entries(persisted.state?.tabSettings ?? {}).map(
-        ([key, settings]) => [
-          key,
-          migrateLegacyAnnotationTabSettings(settings),
-        ],
-      ),
+      Object.entries(persisted.state?.tabSettings ?? {}).map(([key, settings]) => [
+        key,
+        migrateLegacyAnnotationTabSettings(settings),
+      ]),
     );
     storage.setItem(
       ANALYSIS_TABS_PRESENTATION_STORAGE_KEY,
@@ -46,14 +40,11 @@ export const migrateAnalysisTabsPresentationV3 = (storage: Storage): void => {
     );
     storage.removeItem(LEGACY_ANALYSIS_TABS_PRESENTATION_STORAGE_KEY);
   } catch (error) {
-    console.warn(
-      "[analysis-tabs] Couldn't migrate v3 presentation settings:",
-      error,
-    );
+    console.warn("[analysis-tabs] Couldn't migrate v3 presentation settings:", error);
   }
 };
 
-if (typeof localStorage !== "undefined") {
+if (typeof localStorage !== 'undefined') {
   migrateAnalysisTabsPresentationV3(localStorage);
 }
 
@@ -113,11 +104,7 @@ interface AnalysisTabsPresentationActions {
     configurationId: string,
   ) => void;
   pruneWorkspaces: (userId: string, workspaceIds: readonly string[]) => void;
-  pruneTabs: (
-    userId: string,
-    workspaceId: string,
-    tabIds: readonly string[],
-  ) => void;
+  pruneTabs: (userId: string, workspaceId: string, tabIds: readonly string[]) => void;
 }
 
 type AnalysisTabsPresentationStore = AnalysisTabsPresentationState &
@@ -127,178 +114,150 @@ export const analysisTabsPresentationKey = (
   userId: string | null | undefined,
   workspaceId: string | null | undefined,
   analysisType: string,
-): string =>
-  `${userId ?? "__anonymous__"}::${workspaceId ?? "__none__"}::${analysisType}`;
+): string => `${userId ?? '__anonymous__'}::${workspaceId ?? '__none__'}::${analysisType}`;
 
 /** Key of a Project's remembered Annotation models. */
 export const projectAiModelsKey = (
   userId: string | null | undefined,
   workspaceId: string | null | undefined,
-): string => `${userId ?? "__anonymous__"}::${workspaceId ?? "__none__"}`;
+): string => `${userId ?? '__anonymous__'}::${workspaceId ?? '__none__'}`;
 
 /** Key of the AI provider a person last used for Annotation, in any Project. */
 export const lastAiProviderKey = (userId: string | null | undefined): string =>
-  userId ?? "__anonymous__";
+  userId ?? '__anonymous__';
 
 export const analysisTabSettingsKey = (
   userId: string | null | undefined,
   workspaceId: string | null | undefined,
   tabId: string,
-): string =>
-  `${userId ?? "__anonymous__"}::${workspaceId ?? "__none__"}::${tabId}`;
+): string => `${userId ?? '__anonymous__'}::${workspaceId ?? '__none__'}::${tabId}`;
 
 /**
  * Device-local analysis presentation memory. Tab identity, Analysis ownership,
  * requests, and Results remain backend resources; only the active Tab and
  * post-run presentation controls live here.
  */
-export const useAnalysisTabsPresentationStore =
-  create<AnalysisTabsPresentationStore>()(
-    devtools(
-      persist(
-        immer((set) => ({
-          activeTabIds: {},
-          tabSettings: {},
-          projectAiModels: {},
-          projectAiProviders: {},
-          lastAiProviders: {},
+export const useAnalysisTabsPresentationStore = create<AnalysisTabsPresentationStore>()(
+  devtools(
+    persist(
+      immer((set) => ({
+        activeTabIds: {},
+        tabSettings: {},
+        projectAiModels: {},
+        projectAiProviders: {},
+        lastAiProviders: {},
 
-          rememberActiveTab: (userId, workspaceId, analysisType, tabId) =>
-            set((state) => {
-              if (!workspaceId) return;
-              const key = analysisTabsPresentationKey(
-                userId,
-                workspaceId,
-                analysisType,
-              );
-              if (tabId) {
-                state.activeTabIds[key] = tabId;
-              } else {
-                state.activeTabIds = Object.fromEntries(
-                  Object.entries(state.activeTabIds).filter(
-                    ([storedKey]) => storedKey !== key,
-                  ),
-                );
-              }
-            }),
-
-          rememberTabSetting: (userId, workspaceId, tabId, key, value) =>
-            set((state) => {
-              if (!workspaceId) return;
-              const settingsKey = analysisTabSettingsKey(
-                userId,
-                workspaceId,
-                tabId,
-              );
-              state.tabSettings[settingsKey] = {
-                ...(state.tabSettings[settingsKey] ?? {}),
-                [key]: value,
-              };
-            }),
-
-          rememberProjectAiModel: (
-            userId,
-            workspaceId,
-            configurationId,
-            model,
-          ) =>
-            set((state) => {
-              const name = model.trim();
-              if (!workspaceId || !name) return;
-              const key = projectAiModelsKey(userId, workspaceId);
-              state.projectAiModels[key] = {
-                ...(state.projectAiModels[key] ?? {}),
-                [configurationId]: name,
-              };
-            }),
-
-          rememberAiProvider: (userId, workspaceId, configurationId) =>
-            set((state) => {
-              if (!configurationId) return;
-              state.lastAiProviders[lastAiProviderKey(userId)] =
-                configurationId;
-              if (!workspaceId) return;
-              state.projectAiProviders[
-                projectAiModelsKey(userId, workspaceId)
-              ] = configurationId;
-            }),
-
-          forgetTabSettings: (userId, workspaceId, tabId) =>
-            set((state) => {
-              if (!workspaceId) return;
-              const settingsKey = analysisTabSettingsKey(
-                userId,
-                workspaceId,
-                tabId,
-              );
-              state.tabSettings = Object.fromEntries(
-                Object.entries(state.tabSettings).filter(
-                  ([storedKey]) => storedKey !== settingsKey,
-                ),
-              );
-            }),
-
-          pruneWorkspaces: (userId, workspaceIds) =>
-            set((state) => {
-              const valid = new Set(workspaceIds);
-              const keepWorkspaceKey = (storedKey: string) => {
-                if (!storedKey.startsWith(`${userId}::`)) return true;
-                const workspaceId = storedKey.split("::")[1];
-                return workspaceId ? valid.has(workspaceId) : false;
-              };
+        rememberActiveTab: (userId, workspaceId, analysisType, tabId) =>
+          set((state) => {
+            if (!workspaceId) return;
+            const key = analysisTabsPresentationKey(userId, workspaceId, analysisType);
+            if (tabId) {
+              state.activeTabIds[key] = tabId;
+            } else {
               state.activeTabIds = Object.fromEntries(
-                Object.entries(state.activeTabIds).filter(([storedKey]) =>
-                  keepWorkspaceKey(storedKey),
-                ),
+                Object.entries(state.activeTabIds).filter(([storedKey]) => storedKey !== key),
               );
-              state.tabSettings = Object.fromEntries(
-                Object.entries(state.tabSettings).filter(([storedKey]) =>
-                  keepWorkspaceKey(storedKey),
-                ),
-              );
-              state.projectAiModels = Object.fromEntries(
-                Object.entries(state.projectAiModels).filter(([storedKey]) =>
-                  keepWorkspaceKey(storedKey),
-                ),
-              );
-              state.projectAiProviders = Object.fromEntries(
-                Object.entries(state.projectAiProviders).filter(([storedKey]) =>
-                  keepWorkspaceKey(storedKey),
-                ),
-              );
-            }),
-
-          pruneTabs: (userId, workspaceId, tabIds) =>
-            set((state) => {
-              const valid = new Set(tabIds);
-              const prefix = `${userId}::${workspaceId}::`;
-              state.activeTabIds = Object.fromEntries(
-                Object.entries(state.activeTabIds).filter(
-                  ([storedKey, tabId]) =>
-                    !storedKey.startsWith(prefix) || valid.has(tabId),
-                ),
-              );
-              state.tabSettings = Object.fromEntries(
-                Object.entries(state.tabSettings).filter(([storedKey]) => {
-                  if (!storedKey.startsWith(prefix)) return true;
-                  const tabId = storedKey.slice(prefix.length);
-                  return valid.has(tabId);
-                }),
-              );
-            }),
-        })),
-        {
-          name: ANALYSIS_TABS_PRESENTATION_STORAGE_KEY,
-          version: 4,
-          partialize: (state) => ({
-            activeTabIds: state.activeTabIds,
-            tabSettings: state.tabSettings,
-            projectAiModels: state.projectAiModels,
-            projectAiProviders: state.projectAiProviders,
-            lastAiProviders: state.lastAiProviders,
+            }
           }),
-        },
-      ),
-      { name: "analysis-tabs-presentation-store" },
+
+        rememberTabSetting: (userId, workspaceId, tabId, key, value) =>
+          set((state) => {
+            if (!workspaceId) return;
+            const settingsKey = analysisTabSettingsKey(userId, workspaceId, tabId);
+            state.tabSettings[settingsKey] = {
+              ...(state.tabSettings[settingsKey] ?? {}),
+              [key]: value,
+            };
+          }),
+
+        rememberProjectAiModel: (userId, workspaceId, configurationId, model) =>
+          set((state) => {
+            const name = model.trim();
+            if (!workspaceId || !name) return;
+            const key = projectAiModelsKey(userId, workspaceId);
+            state.projectAiModels[key] = {
+              ...(state.projectAiModels[key] ?? {}),
+              [configurationId]: name,
+            };
+          }),
+
+        rememberAiProvider: (userId, workspaceId, configurationId) =>
+          set((state) => {
+            if (!configurationId) return;
+            state.lastAiProviders[lastAiProviderKey(userId)] = configurationId;
+            if (!workspaceId) return;
+            state.projectAiProviders[projectAiModelsKey(userId, workspaceId)] = configurationId;
+          }),
+
+        forgetTabSettings: (userId, workspaceId, tabId) =>
+          set((state) => {
+            if (!workspaceId) return;
+            const settingsKey = analysisTabSettingsKey(userId, workspaceId, tabId);
+            state.tabSettings = Object.fromEntries(
+              Object.entries(state.tabSettings).filter(([storedKey]) => storedKey !== settingsKey),
+            );
+          }),
+
+        pruneWorkspaces: (userId, workspaceIds) =>
+          set((state) => {
+            const valid = new Set(workspaceIds);
+            const keepWorkspaceKey = (storedKey: string) => {
+              if (!storedKey.startsWith(`${userId}::`)) return true;
+              const workspaceId = storedKey.split('::')[1];
+              return workspaceId ? valid.has(workspaceId) : false;
+            };
+            state.activeTabIds = Object.fromEntries(
+              Object.entries(state.activeTabIds).filter(([storedKey]) =>
+                keepWorkspaceKey(storedKey),
+              ),
+            );
+            state.tabSettings = Object.fromEntries(
+              Object.entries(state.tabSettings).filter(([storedKey]) =>
+                keepWorkspaceKey(storedKey),
+              ),
+            );
+            state.projectAiModels = Object.fromEntries(
+              Object.entries(state.projectAiModels).filter(([storedKey]) =>
+                keepWorkspaceKey(storedKey),
+              ),
+            );
+            state.projectAiProviders = Object.fromEntries(
+              Object.entries(state.projectAiProviders).filter(([storedKey]) =>
+                keepWorkspaceKey(storedKey),
+              ),
+            );
+          }),
+
+        pruneTabs: (userId, workspaceId, tabIds) =>
+          set((state) => {
+            const valid = new Set(tabIds);
+            const prefix = `${userId}::${workspaceId}::`;
+            state.activeTabIds = Object.fromEntries(
+              Object.entries(state.activeTabIds).filter(
+                ([storedKey, tabId]) => !storedKey.startsWith(prefix) || valid.has(tabId),
+              ),
+            );
+            state.tabSettings = Object.fromEntries(
+              Object.entries(state.tabSettings).filter(([storedKey]) => {
+                if (!storedKey.startsWith(prefix)) return true;
+                const tabId = storedKey.slice(prefix.length);
+                return valid.has(tabId);
+              }),
+            );
+          }),
+      })),
+      {
+        name: ANALYSIS_TABS_PRESENTATION_STORAGE_KEY,
+        version: 4,
+        partialize: (state) => ({
+          activeTabIds: state.activeTabIds,
+          tabSettings: state.tabSettings,
+          projectAiModels: state.projectAiModels,
+          projectAiProviders: state.projectAiProviders,
+          lastAiProviders: state.lastAiProviders,
+        }),
+      },
     ),
-  );
+    { name: 'analysis-tabs-presentation-store' },
+  ),
+);
