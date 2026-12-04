@@ -6,12 +6,12 @@
 
 
 Topic modelling discovers recurring themes in a collection. Wordflow divides
-each document into **Topic Segments**, embeds those segments, groups similar
-segments, and rolls their topic assignments back up to each source document.
+each document into **Topic Passages**, embeds those passages, groups similar
+passages, and rolls their topic assignments back up to each source document.
 
 <img src="tutorials/assets/ui/topic_results.png" alt="Native Topic results with retained-stage controls, source counts and an explanation of Colour by availability" width="2582" height="1800" />
 
-Model, segmentation and requested topic count remain visible. Open **Advanced** for Maximum segment tokens, maximum topic size and Random seed. With Advanced off, Preview and Run use the model’s token limit, no maximum topic size and seed 0. Reopen Advanced to recover your draft.
+Model, passage splitting and requested topic count remain visible. Open **Advanced** for Maximum tokens per passage, maximum topic size and Random seed. With Advanced off, Preview and Run use the model’s token limit, no maximum topic size and seed 0. Reopen Advanced to recover your draft.
 
 <h2 id="help-topic-modeling-parameters">Parameter panel</h2>
 
@@ -37,14 +37,14 @@ though only sampled text is fitted. Preview topics can differ from a full Run.
 
 <h3 id="help-topic-modeling-options">Step 3 — Configure the model</h3>
 
-<h4 id="help-topic-modeling-segmentation-method">Segmentation method</h4>
+<h4 id="help-topic-modeling-segmentation-method">Passage splitting method</h4>
 
 Choose the English MiniLM embedding model (default) or multilingual MiniLM.
 Model assets download on demand; documents remain on your computer. Both input
 cards share one representative-word tokenizer: changing either changes both.
 The embedding model uses its own tokenizer independently.
 
-This setting controls which spans become Topic Segments. The same method is
+This setting controls which spans become Topic Passages. The same method is
 used for every selected Data Block.
 
 | Method | Boundary behavior | Oversized text |
@@ -55,11 +55,13 @@ used for every selected Data Block.
 
 Line means a physical non-empty line, not a blank-line block. Sentence
 uses a language-independent Unicode boundary algorithm, so abbreviations may
-occasionally form a short segment.
+occasionally form a short passage.
 
-<h4 id="help-topic-modeling-max-segment-tokens">Maximum tokens per segment</h4>
+<h4 id="help-topic-modeling-max-segment-tokens">Maximum tokens per passage</h4>
 
-Sets the maximum size of a Topic Segment in model tokens. The default is 256
+Sets the maximum size of a passage in model tokens. A lower limit can speed up
+an analysis when most passages are short. It splits longer passages into more
+pieces. The default is 256
 for English MiniLM (128 for multilingual MiniLM). The minimum is 4 and the
 maximum follows the chosen model. Switching models visibly lowers an excessive value. Tokens may be complete words or parts of
 words, and the cap includes special tokens added by the embedding model. A
@@ -71,8 +73,8 @@ discards the tail of an oversized semantic unit.
 
 <h4 id="help-topic-modeling-min-cluster-size">Topic size and count</h4>
 
-HDBSCAN uses an internal minimum of 10 segments and its default density settings.
-**Limit maximum topic size** sets a hard segment limit above 10; it defaults to
+HDBSCAN uses an internal minimum of 10 passages and its default density settings.
+**Limit maximum topic size** sets a hard passage limit above 10; it defaults to
 unlimited. **Request a number of Topics** sets a target for merging the fitted
 hierarchy; the default is the natural Topic count. Wordflow fits once, respects
 the hard maximum during merges and reports the achieved count when the target
@@ -89,15 +91,15 @@ stability.
 See [Preview and sampling](#help-topic-modeling-sampling) and
 [Clear results](#help-topic-modeling-clear-results) for related actions.
 
-Choose **Run**. The native pipeline constructs Topic Segments, embeds
+Choose **Run**. The native pipeline constructs Topic Passages, embeds
 them with the configured sentence-transformer model, reduces the embeddings
 with PaCMAP, clusters them with HDBSCAN, calculates c-TF-IDF representative
 words, and saves the Result. The first run can be slower while model resources
 are loaded or downloaded.
 
-Every mode uses this same downstream pipeline. Each Topic Segment is one equal
+Every mode uses this same downstream pipeline. Each Topic Passage is one equal
 clustering observation. When assignments are rolled back to documents, each
-segment is weighted by the Unicode-character length of its owned source span.
+passage is weighted by the Unicode-character length of its owned source span.
 Outlier coverage remains part of normalized Topic Coverage and can be dominant.
 
 Run saves the submitted request and clears previous owned output before fitting.
@@ -151,6 +153,12 @@ Enter a value and press Enter or leave the input to request one update. Partial
 input and the already-applied value make no request. Changing only this value
 updates bubble sizes and publication membership without moving the Topic layout or clearing selection,
 search, lasso filters, pan, zoom, or an open Add to Project dialog.
+
+### Display options
+
+Use **Display options** to adjust the chart, then collapse the controls to a
+summary when you need more room. They sit beside the chart on wide results panes
+and stack above it on narrower panes.
 
 ### Adjust retained stages and Colour by
 
@@ -209,7 +217,7 @@ Topic lists and Result data.
 
 Hover for a representative-word cloud. Word order reflects c-TF-IDF
 distinctiveness, while word size reflects occurrences in assigned Topic
-Segments. Because segments do not overlap, source tokens are not counted twice. These are
+Passages. Because passages do not overlap, source tokens are not counted twice. These are
 not source-document frequencies.
 
 Drag empty graph space to pan and scroll or pinch to zoom. The graph initially
@@ -239,17 +247,17 @@ result and its current counts.
 
 **Clear results** releases Preview and removes saved output, retaining the
 submitted request and Analysis identity. Published outputs remain independent. The selected
-segmentation method, maximum-token value, maximum Topic size and count target remain
+passage splitting method, maximum-token value, maximum Topic size and count target remain
 available for the next run.
 
 <h2 id="help-topic-modeling-troubleshooting">Troubleshooting</h2>
 
 | Symptom | What to try |
 | --- | --- |
-| Almost all documents are outliers | Increase sampling, try another segmentation method, or check whether the corpus has shared themes |
+| Almost all documents are outliers | Increase sampling, try another passage splitting method, or check whether the corpus has shared themes |
 | Topics change substantially between runs | Increase sampling and compare runs with fixed seeds |
-| Representative words describe formatting rather than subject matter | Clean boilerplate or choose a segmentation method that better matches the document structure |
-| A structural unit becomes many segments | Increase Maximum tokens per segment or choose a coarser segmentation mode |
+| Representative words describe formatting rather than subject matter | Clean boilerplate or choose a passage splitting method that better matches the document structure |
+| A structural unit becomes many passages | Increase Maximum tokens per passage or choose a coarser passage splitting mode |
 | Run time is very long | Try a sampled Preview first; Run always uses all rows |
 
 <h2 id="help-topic-modeling-defaults">Quick-reference defaults</h2>
@@ -260,9 +268,9 @@ available for the next run.
 | Preview sampling | Up to 1,000 documents per Data Block |
 | Embedding model | English MiniLM |
 | Representative tokenizer | Plain words (languages with spaces), shared |
-| Segmentation method | Automatic |
-| Maximum tokens per segment | 256 |
-| Internal minimum Topic size | 10 segments |
+| Passage splitting method | Automatic |
+| Maximum tokens per passage | 256 |
+| Internal minimum Topic size | 10 passages |
 | Max topic size | Unlimited |
 | Requested Topic count | Natural count |
 | Random seed | 0 |
@@ -271,7 +279,7 @@ available for the next run.
 
 ## Practice exercise
 
-1. Run a corpus with Automatic segmentation.
+1. Run a corpus with Automatic passage splitting.
 2. Change Top topics per document and compare bubble membership without moving the map.
 3. Move Number of topics down and compare the merged representative words.
 4. Clear the Result, choose Line or Sentence, and run again with the same

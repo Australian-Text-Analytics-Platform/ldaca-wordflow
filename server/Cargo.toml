@@ -25,7 +25,7 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 utoipa = { version = "=6.0.0", features = ["uuid", "axum_extras"] }
 utoipa-axum = "=0.3.0"
-uuid = { version = "1.26.1", features = ["v4", "serde"] }
+uuid = { version = "1.26.1", features = ["v4", "serde", "v5"] }
 
 openidconnect = { version = "4.0.1", default-features = false, features = ["reqwest", "rustls-tls"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "json", "multipart", "stream"] }
@@ -33,6 +33,7 @@ rusqlite = { version = "0.40.2", features = ["bundled"] }
 sha2 = "0.11.0"
 fs2 = "0.4.3"
 zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
+serde_yaml_ng = "0.10.0"
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "1.1.5", features = ["fs"] }
 [dev-dependencies]

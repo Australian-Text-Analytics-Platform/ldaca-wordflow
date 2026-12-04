@@ -28,7 +28,7 @@ anyhow = "1.0.104"
 duckdb = { version = "~1.10506.0", features = ["bundled", "json"], optional = true }
 fs2 = { version = "0.4.3", optional = true }
 hf-hub = { version = "1.0.0", default-features = false, features = ["blocking", "rustls-tls"], optional = true }
-ureq = { version = "3.4.2", default-features = false, features = ["rustls"], optional = true }
+ureq = { version = "3.4.2", default-features = false, features = ["rustls", "platform-verifier"], optional = true }
 zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"], optional = true }
 lindera = { version = "6.2.0", default-features = false, features = ["mmap"], optional = true }
 regex = "1.13.1"

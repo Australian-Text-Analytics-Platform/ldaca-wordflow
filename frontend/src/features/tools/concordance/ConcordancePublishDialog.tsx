@@ -244,9 +244,25 @@ export function ConcordancePublishDialog({
                       }}
                     />
                   </label>
-                  <p className="text-description">
-                    The source document column ({corpus.input.column}) is required.
-                  </p>
+                  {projection === 'matches' ? (
+                    <label className="flex items-center gap-2">
+                      <Checkbox
+                        checked={output.include_source_text !== false}
+                        onCheckedChange={(value) =>
+                          setOutputs((old) =>
+                            old.map((item, i) =>
+                              i === index ? { ...item, include_source_text: value === true } : item,
+                            ),
+                          )
+                        }
+                      />
+                      Include source text ({corpus.input.column})
+                    </label>
+                  ) : (
+                    <p className="text-description">
+                      The source document column ({corpus.input.column}) is required.
+                    </p>
+                  )}
                   {projection === 'documents' && (
                     <p className="text-description">
                       <strong>Match in context</strong> (CONC_extraction) contains one passage per
@@ -275,7 +291,13 @@ export function ConcordancePublishDialog({
                         <label key={field} className="flex items-center gap-2">
                           <Checkbox
                             aria-label={label}
-                            checked={output.fields.includes(field)}
+                            checked={
+                              output.fields.includes(field) &&
+                              (output.include_source_text !== false || !field.endsWith('_idx'))
+                            }
+                            disabled={
+                              output.include_source_text === false && field.endsWith('_idx')
+                            }
                             onCheckedChange={(value) => {
                               update(index, 'fields', field, value === true);
                             }}

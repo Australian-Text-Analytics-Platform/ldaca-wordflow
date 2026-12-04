@@ -110,7 +110,7 @@ export function ResultDownloadMenu({
               checked={includeDocument}
               onCheckedChange={(value) => setIncludeDocument(value === true)}
             />
-            Include document
+            Include source text
           </label>
           {!includeDocument && (
             <p className="text-description">Document position fields are omitted too.</p>

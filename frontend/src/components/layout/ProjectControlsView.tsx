@@ -1,4 +1,4 @@
-import { PanelRightClose, Search } from 'lucide-react';
+import { PanelBottomClose, PanelRightClose, Search } from 'lucide-react';
 import HelpIcon from '@/components/help/HelpIcon';
 import { Button } from '@/components/ui/button';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -25,7 +25,8 @@ export function ProjectControlsView({
           aria-label="Collapse project panel"
           title="Collapse"
         >
-          <PanelRightClose className="h-4 w-4" />
+          <PanelRightClose className="h-4 w-4 max-md:hidden @max-[639px]/project-shell:hidden" />
+          <PanelBottomClose className="hidden h-4 w-4 max-md:block @max-[639px]/project-shell:block" />
         </button>
       )}
       <h3 className="text-body font-medium text-foreground">Data Graph</h3>

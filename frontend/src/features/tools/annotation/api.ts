@@ -66,14 +66,23 @@ export type AnnotationRequest = Omit<WireAnnotationRequest, 'inference'> & {
 };
 
 function wireAnnotation(input: AnnotationRequest, basic: boolean): WireAnnotationRequest {
-  const { temperature, thinking, reasoning, batch_size, retries, concurrency, ...visible } =
-    input.inference;
+  const {
+    temperature,
+    thinking,
+    reasoning,
+    batch_size,
+    retries,
+    concurrency,
+    task_context,
+    ...visible
+  } = input.inference;
   const { examples, ...request } = input;
   return {
     ...request,
     ...(examples ? { examples } : {}),
     inference: {
       ...visible,
+      ...(task_context?.trim() ? { task_context: task_context.trim() } : {}),
       ...(temperature == null ? {} : { temperature }),
       ...(thinking ? { thinking } : {}),
       ...(reasoning === 'default' ? {} : { reasoning }),

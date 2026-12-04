@@ -139,3 +139,16 @@ The real-model Chromium journeys now exercise full Run, sampled Preview,
 retained-stage adjustment, captured metadata, publication and four figure
 download choices. These are behavioral checks, not new performance measurements.
 See the [integration acceptance record](../../specs/active/v07-native-integration/acceptance.md).
+
+## V07-360 and V07-366 native baseline
+
+The release-mode synthetic probes on Apple Silicon measured 36.57 seconds for
+1,197 topic centroids with 384 dimensions and 1.20 seconds for representative-word
+counting over 200,000 passages using `native:plain_words_en`. Each step used one
+thread. The two measurements used separate fixtures.
+
+With 8,200 fixed synthetic embedding vectors and seed 42, two repetitions each
+at 1, 4, and 8 PaCMAP threads produced 17 topics, no outliers, and identical
+assignments after normalizing topic labels. This fixture exercises the approximate
+neighbour path. Repeatability in these runs does not establish determinism for
+other corpora.

@@ -24,6 +24,9 @@ troubleshooting. [Error details](./ui.md#help-ui-help-feedback)
 
 <h2 id="help-settings-ai">AI connections</h2>
 
+Hosted Wordflow can show read-only connections provided by the server alongside
+personal connections. Choose a connection and an available model in Annotation.
+
 Manage available providers and their credentials. Choose the connection and
 model in the tool that sends the request. Built-in connections are managed by
 the installation or host. [Annotation guide](./annotation.md)

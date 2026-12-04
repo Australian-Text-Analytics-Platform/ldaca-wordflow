@@ -68,6 +68,7 @@ export function AnnotationAi({
   onCancel,
   active,
   onEditingChange,
+  onTaskContextChange,
 }: {
   base: string;
   tab: analysesApi.Tab;
@@ -77,6 +78,7 @@ export function AnnotationAi({
   tasks: tasksApi.NativeTask[];
   onCancel: (id: string) => void;
   active: boolean;
+  onTaskContextChange?: (value: string) => void;
   onEditingChange?: (editing: boolean) => void;
 }) {
   const { settings, change: changeSettings } = useTabSettings(base, tab);
@@ -203,6 +205,7 @@ export function AnnotationAi({
           provider: request.inference.provider,
           model: request.inference.model,
           prompt: request.inference.prompt,
+          task_context: request.inference.task_context?.trim() || undefined,
           concurrency: defaultConcurrency,
         },
       };
@@ -335,6 +338,15 @@ export function AnnotationAi({
             });
           }}
         />
+        <label className="block space-y-1">
+          Task context (optional)
+          <Textarea
+            value={request.inference.task_context ?? ''}
+            placeholder="Describe the material or research task."
+            onChange={(event) => update({ task_context: event.target.value })}
+            onBlur={(event) => onTaskContextChange?.(event.target.value)}
+          />
+        </label>
         <label className="block space-y-1">
           Instruction
           <Textarea

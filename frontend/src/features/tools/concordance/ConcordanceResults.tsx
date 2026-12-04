@@ -113,9 +113,12 @@ export function ConcordanceResults({
   const [highlightContext, setHighlightContext] = useState(true);
   const [metadata, setMetadata] = useState<string[]>([]);
   const [columnSearch, setColumnSearch] = useState('');
-  const [detail, setDetail] = useState<{ row: DocumentRow; index: number; group: number } | null>(
-    null,
-  );
+  const [detail, setDetail] = useState<{
+    row: DocumentRow;
+    index: number;
+    group: number;
+    match?: Match;
+  } | null>(null);
   const [proportional, setProportional] = useState(false);
   const [chartMode, setChartMode] = useState<DispersionChartMode>('line');
   const [binCount, setBinCount] = useState(20);
@@ -645,7 +648,9 @@ export function ConcordanceResults({
                   className="flex flex-wrap gap-3 rounded px-3 py-2"
                   style={combined ? undefined : { background: toNodeSurfaceColor(color(index)) }}
                 >
-                  {combined && !saved && <h3 className="w-full font-semibold">Combined Results (Preview)</h3>}
+                  {combined && !saved && (
+                    <h3 className="w-full font-semibold">Combined Results (Preview)</h3>
+                  )}
                   {(combined ? request.inputs : [request.inputs[index]]).map(
                     (input, sourceIndex) =>
                       input && (
@@ -657,7 +662,8 @@ export function ConcordanceResults({
                             className="size-2 shrink-0 rounded-full"
                             style={{ backgroundColor: color(combined ? sourceIndex : index) }}
                           />
-                          {input.source.name}{!saved && !combined && ' (Preview)'}
+                          {input.source.name}
+                          {!saved && !combined && ' (Preview)'}
                         </h3>
                       ),
                   )}
@@ -806,7 +812,7 @@ export function ConcordanceResults({
                             }
                             onClick={(event) => {
                               inspectAnalysisRow(event, () => {
-                                setDetail({ row, index: rowIndex, group: index });
+                                setDetail({ row, index: rowIndex, group: index, match });
                               });
                             }}
                           >
@@ -843,7 +849,7 @@ export function ConcordanceResults({
                                     style={{ color: color(row.sourceIndex) }}
                                     onClick={() => {
                                       if (!window.getSelection()?.toString())
-                                        setDetail({ row, index: rowIndex, group: index });
+                                        setDetail({ row, index: rowIndex, group: index, match });
                                     }}
                                   >
                                     {match.matched_text}
@@ -958,6 +964,7 @@ export function ConcordanceResults({
           analysisId={saved ? result?.id : undefined}
           key={JSON.stringify([detail.group, detail.row.documentId, detail.index])}
           initialIndex={detail.index}
+          initialMatch={detail.match}
           rows={groups[detail.group] ?? []}
           inputs={request.inputs}
           sequenceKey={JSON.stringify([
@@ -1041,6 +1048,7 @@ function Inspection({
   base,
   analysisId,
   initialIndex,
+  initialMatch,
   rows,
   inputs,
   sequenceKey,
@@ -1054,6 +1062,7 @@ function Inspection({
   base: string;
   analysisId?: string;
   initialIndex: number;
+  initialMatch?: Match;
   rows: DocumentRow[];
   inputs: concordanceApi.ConcordanceInput[];
   sequenceKey: string;
@@ -1076,6 +1085,13 @@ function Inspection({
     toPayload: (row) => ({ record: row.source, textColumn: inputs[row.sourceIndex]?.column }),
   });
   const selected = controller.selectedItem;
+  const [initialRow] = useState(() => rows[initialIndex]);
+  const selectedMatch = initialMatch
+    ? selected?.documentId === initialRow?.documentId &&
+      selected?.sourceIndex === initialRow?.sourceIndex
+      ? initialMatch
+      : selected?.matches[0]
+    : undefined;
   const capturedText = controller.detailPayload?.textColumn
     ? controller.detailPayload.record[controller.detailPayload.textColumn]
     : undefined;
@@ -1143,7 +1159,13 @@ function Inspection({
             )}
             <HighlightedDocument
               text={text}
-              matches={matches ?? controller.selectedItem?.matches ?? []}
+              matches={
+                initialMatch
+                  ? selectedMatch
+                    ? [selectedMatch]
+                    : []
+                  : (matches ?? selected?.matches ?? [])
+              }
             />
           </>
         ),

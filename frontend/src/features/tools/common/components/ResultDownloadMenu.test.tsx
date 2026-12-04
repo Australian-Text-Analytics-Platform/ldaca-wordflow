@@ -29,7 +29,7 @@ it('downloads only captured Preview rows and omits position fields with the docu
     />,
   );
   await user.click(screen.getByRole('button', { name: 'Download Preview' }));
-  await user.click(screen.getByRole('checkbox', { name: 'Include document' }));
+  await user.click(screen.getByRole('checkbox', { name: 'Include source text' }));
   expect(screen.getByRole('checkbox', { name: 'start_idx' })).toBeDisabled();
   await user.click(screen.getByRole('button', { name: 'JSON', exact: true }));
   expect(request).toHaveBeenCalledTimes(1);

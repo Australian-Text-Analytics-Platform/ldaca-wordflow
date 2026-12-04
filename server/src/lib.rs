@@ -2,6 +2,7 @@
 pub mod auth;
 pub mod config;
 mod files;
+pub mod managed_ai;
 mod routes;
 pub mod workers;
 /// Increment when the private gateway/worker contract changes.
@@ -215,5 +216,6 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     document.merge(host);
     document.merge(preferences);
     document.merge(auth::contract());
+    document.merge(managed_ai::contract());
     document
 }

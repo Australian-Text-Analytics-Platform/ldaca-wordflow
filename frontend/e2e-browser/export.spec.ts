@@ -19,6 +19,7 @@ import * as frequencyApi from '@/features/tools/token-frequency/api';
 import * as objectsApi from '@/features/project/objects';
 import * as tasksApi from '@/features/project/tasksApi';
 import { baseUrl, outputDir, screenshot } from './fixtures';
+import { expectAppError } from './diagnostics';
 
 const literal = (text: string) => `'${text.replaceAll("'", "''")}'`;
 async function downloaded(name: string, action: () => Promise<unknown>) {
@@ -200,4 +201,46 @@ it('exports every row and value in four formats, ZIP members, and reopens select
       });
     }
   });
+});
+
+it('names the oversized Excel column and opens bundled format Help', async () => {
+  await browser.url('/');
+  const source = { schema: 'data' as const, name: 'excel_limit_check' };
+  const table = `data.${objectsApi.identifier(source.name)}`;
+  const changed = { objects: [source], resources: ['graph' as const] };
+  await projectApi.executeSql(
+    baseUrl,
+    [
+      { sql: `CREATE TABLE ${table} AS SELECT repeat('x', 32768) AS transcript` },
+      {
+        sql: 'INSERT INTO wordflow.nodes(table_name, visible) VALUES (?, true)',
+        parameters: [source.name],
+      },
+    ],
+    changed,
+  );
+  try {
+    await browser.refresh();
+    await $('button=Export').click();
+    const panel = $('[data-testid="export-feature"]');
+    await addResearchInput(panel, source.name);
+    await panel.$('#export-format').click();
+    await $('[role="option"]=Excel (.xlsx)').click();
+    expectAppError(/32,767-character limit/);
+    await panel.$('button=Export').click();
+    const notice = $('//*[@data-sonner-toast][contains(., "32,767-character limit")]');
+    await expect(notice).toHaveText(expect.stringContaining('Column "transcript"'));
+    await expect(notice).toHaveText(expect.stringContaining('CSV, JSON, or Parquet'));
+    await notice.$('button=Excel export limits and alternatives').click();
+    await expect($('h1=Export data and projects')).toBeDisplayed();
+  } finally {
+    await projectApi.executeSql(
+      baseUrl,
+      [
+        { sql: 'DELETE FROM wordflow.nodes WHERE table_name = ?', parameters: [source.name] },
+        { sql: `DROP TABLE ${table}` },
+      ],
+      changed,
+    );
+  }
 });

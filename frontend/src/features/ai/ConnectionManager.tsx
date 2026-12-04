@@ -48,7 +48,9 @@ export function ConnectionManager({ base }: { base: string }) {
               <p className="text-description text-body-secondary">
                 {row.provider} ·{' '}
                 {row.built_in
-                  ? 'Built in'
+                  ? row.provider === 'custom'
+                    ? 'Provided by this Wordflow server'
+                    : 'Built in'
                   : row.has_credential
                     ? row.credential_mode === 'browser'
                       ? 'Stored in this browser'

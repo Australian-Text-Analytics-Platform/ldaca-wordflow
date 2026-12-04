@@ -41,6 +41,11 @@ it('supplies credentials only in operation headers and preserves the stored requ
   });
   expect(JSON.stringify(body)).toBe(before);
   expect(transportHeaders('GET')).toEqual({});
+  storeProviderKey(connection, null);
+  expect(transportHeaders('POST', body)).toEqual({
+    'x-wordflow-csrf': 'test-csrf',
+    'x-wordflow-managed-provider': connection,
+  });
 });
 it('reports invalid storage without replacing it', () => {
   setAccount({ id: a, name: null, browser_credentials: true });

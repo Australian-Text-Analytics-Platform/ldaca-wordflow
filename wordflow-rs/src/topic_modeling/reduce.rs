@@ -143,6 +143,65 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "manual report of native reproducibility, no dependency changes"]
+    fn migration_v07_repeatability() {
+        use super::super::cluster::{cluster, TopicSizeLimit};
+        use std::collections::{BTreeMap, BTreeSet};
+        let points: Vec<Vec<f32>> = (0..8_200)
+            .map(|row| {
+                let group = row % 24;
+                (0..32)
+                    .map(|column| {
+                        let offset =
+                            ((row * 2957 + column * 3571 + row * column * 17) % 8191) as f32;
+                        ((group * 17 + column * 7) as f32).sin() + (offset / 8191.0 - 0.5) * 0.18
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut baseline: Option<Vec<i32>> = None;
+        for threads in [1, 4, 8] {
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .unwrap();
+            for run in 1..=2 {
+                let start = std::time::Instant::now();
+                let reduced = pool.install(|| reduce(&points, 10, 42)).unwrap();
+                let result = cluster(&reduced, 10, TopicSizeLimit::Uncapped).unwrap();
+                let mut first_occurrence = BTreeMap::new();
+                let canonical: Vec<_> = result
+                    .labels
+                    .iter()
+                    .enumerate()
+                    .map(|(index, &label)| {
+                        if label < 0 {
+                            -1
+                        } else {
+                            *first_occurrence.entry(label).or_insert(index as i32)
+                        }
+                    })
+                    .collect();
+                let topics = canonical
+                    .iter()
+                    .copied()
+                    .filter(|&label| label >= 0)
+                    .collect::<BTreeSet<_>>()
+                    .len();
+                let outliers = canonical.iter().filter(|&&label| label < 0).count();
+                let reference = baseline.get_or_insert_with(|| canonical.clone());
+                let changed = canonical
+                    .iter()
+                    .zip(reference.iter())
+                    .filter(|(a, b)| a != b)
+                    .count();
+                eprintln!("Native repeatability: {threads} PaCMAP threads, run {run}, {topics} topics, {outliers} outliers, {changed} differing assignments, {:?}", start.elapsed());
+                assert_eq!(canonical.len(), points.len());
+            }
+        }
+    }
+
+    #[test]
     fn reduce_rejects_single_output_dimension() {
         let pts = vec![vec![0.0f32, 1.0]; 12];
         let err = reduce(&pts, 1, 42).unwrap_err();

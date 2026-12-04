@@ -149,7 +149,16 @@ fn ensure_dict_in(kind: LinderaDict, root: &Path) -> Result<PathBuf> {
 
 fn download_archive(kind: LinderaDict) -> Result<Vec<u8>> {
     let url = kind.download_url();
-    let mut response = ureq::get(&url)
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .build()
+        .into();
+    let mut response = agent
+        .get(&url)
         .header("User-Agent", "wordflow-rs")
         .call()
         .with_context(|| format!("Failed to download Lindera dictionary from {url}"))?;

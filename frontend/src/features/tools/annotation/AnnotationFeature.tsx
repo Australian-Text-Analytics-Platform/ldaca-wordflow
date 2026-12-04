@@ -488,7 +488,24 @@ function AnnotationTab({
           onCancel={onCancel}
           active={active}
           onEditingChange={setAiEditing}
-          request={{ ...aiRestored.request, ...local?.execution, setup: captured }}
+          onTaskContextChange={(value) => {
+            if (value !== (settings.annotation_task_context ?? '')) {
+              change({ annotation_task_context: value });
+            }
+          }}
+          request={{
+            ...aiRestored.request,
+            ...local?.execution,
+            setup: captured,
+            inference: {
+              ...(local?.execution?.inference ?? aiRestored.request.inference),
+              task_context:
+                local?.execution?.inference.task_context ??
+                (typeof settings.annotation_task_context === 'string'
+                  ? settings.annotation_task_context
+                  : aiRestored.request.inference.task_context),
+            },
+          }}
           onChange={(request) => {
             const { setup: next, ...execution } = request;
             useAnnotationState

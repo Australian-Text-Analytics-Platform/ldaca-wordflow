@@ -80,12 +80,25 @@ async function start() {
         );
         return;
       }
+      const providers = await request(base, '/api/auth/providers', 'get', {})
+        .then((response) => response.json())
+        .catch(() => null);
       createRoot(container!).render(
         <main className="p-6">
           <h1>Sign in to Wordflow</h1>
-          <a href={`${base}/api/auth/google/login`}>Sign in with Google</a>
-          <br />
-          <a href={`${base}/api/auth/cilogon/login`}>Sign in with CILogon</a>
+          {providers?.length ? (
+            <ul className="space-y-2">
+              {providers.map(({ id, label }) => (
+                <li key={id}>
+                  <a href={`${base}/api/auth/${encodeURIComponent(id)}/login`}>
+                    Sign in with {label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p role="alert">Sign-in providers could not be loaded. Reload to try again.</p>
+          )}
         </main>,
       );
       return;

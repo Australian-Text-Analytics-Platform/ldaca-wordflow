@@ -29,7 +29,7 @@ export async function request<P extends HttpPath, M extends Method<P>>(
         ...transportHeaders(
           requestMethod,
           body,
-          /\/api\/ai\/providers\/([^/]+)\/models$/.exec(path)?.[1],
+          /\/api\/ai\/providers\/([^/]+)\/(?:models|model-catalogue|capabilities)(?:\?|$)/.exec(path)?.[1],
         ),
       },
       body: body === undefined ? undefined : JSON.stringify(body),

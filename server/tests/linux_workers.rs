@@ -316,3 +316,41 @@ async fn real_workers_isolate_storage_projects_credentials_sockets_and_limits() 
     );
     restarted.shutdown().await.unwrap();
 }
+
+#[test]
+fn unusable_gateway_data_paths_fail_before_readiness() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let directory = tempfile::tempdir().unwrap();
+    let current_uid = directory.path().metadata().unwrap().uid();
+    if current_uid == 0 {
+        return; // The real gateway runs under an unprivileged service account.
+    }
+    std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
+    let fail_at = |path: &Path| {
+        let output = Command::new(env!("CARGO_BIN_EXE_wordflow-server"))
+            .args([
+                "--mode",
+                "multi-user",
+                "--bind",
+                "127.0.0.1:0",
+                "--data-dir",
+            ])
+            .arg(path)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success(), "{stderr}");
+        assert!(
+            stderr.contains(path.join(".system").to_str().unwrap()),
+            "{stderr}"
+        );
+        assert!(!String::from_utf8_lossy(&output.stdout).contains("Wordflow server ready"));
+    };
+    fail_at(directory.path());
+    std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+
+    // A kernel pseudo-filesystem is root-owned and cannot create an app directory.
+    let foreign = Path::new("/sys");
+    assert_ne!(foreign.metadata().unwrap().uid(), current_uid);
+    fail_at(foreign);
+}

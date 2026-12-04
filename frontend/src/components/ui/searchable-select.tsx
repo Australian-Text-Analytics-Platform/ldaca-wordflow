@@ -10,6 +10,7 @@ export interface SearchableSelectOption {
   value: string;
   /** Display text; falls back to `value`. Both are matched when filtering. */
   label?: string;
+  description?: string;
 }
 
 export interface SearchableSelectProps {
@@ -263,7 +264,14 @@ export function SearchableSelect({
                     commit(row.value);
                   }}
                 >
-                  <span className="whitespace-normal break-words">{row.label ?? row.value}</span>
+                  <span className="min-w-0 whitespace-normal break-words">
+                    <span className="block">{row.label ?? row.value}</span>
+                    {row.description && (
+                      <span className="block text-body-secondary text-description">
+                        {row.description}
+                      </span>
+                    )}
+                  </span>
                   {isSelected && <Check className="absolute right-2 h-4 w-4" aria-hidden="true" />}
                 </button>
               );

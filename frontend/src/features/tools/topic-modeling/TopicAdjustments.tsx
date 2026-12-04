@@ -78,7 +78,7 @@ export function RequestedTopicCount({
         />
       )}
       <p className="text-description text-label-secondary">
-        A target for hierarchy merges. The maximum segment size remains a hard limit.
+        A target for hierarchy merges. The maximum topic size remains a hard limit.
       </p>
     </div>
   );

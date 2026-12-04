@@ -61,6 +61,8 @@ pub(crate) struct QuotationPublish {
     pub name: String,
     pub metadata: Vec<String>,
     pub fields: Vec<String>,
+    #[serde(default)]
+    pub include_source_text: Option<bool>,
 }
 const MATCH_COLUMNS: &str = "speaker VARCHAR,speaker_start_idx BIGINT,speaker_end_idx BIGINT,quote VARCHAR,quote_start_idx BIGINT,quote_end_idx BIGINT,verb VARCHAR,verb_start_idx BIGINT,verb_end_idx BIGINT,quote_type VARCHAR,quote_token_count BIGINT,is_floating_quote BOOLEAN,quote_row_idx BIGINT";
 const FIELDS: &[&str] = &[
@@ -476,9 +478,12 @@ impl Database {
             .map(|field| format!("QUOTE_{field}"))
             .chain(std::iter::once("QUOTE_extraction".into()))
             .collect::<Vec<_>>();
+        let include_source_text = request.projection == Projection::Documents
+            || request.include_source_text.unwrap_or(true);
         let (mut names, mut fields) = publication_fields(
             &source.columns,
             &source.input.column,
+            include_source_text,
             &request.metadata,
             &reserved,
         )?;
@@ -494,6 +499,11 @@ impl Database {
             )
         } else {
             for field in &request.fields {
+                if !include_source_text
+                    && (field.ends_with("_start_idx") || field.ends_with("_end_idx"))
+                {
+                    continue;
+                }
                 if !FIELDS.contains(&field.as_str()) {
                     return Err(Error::invalid("Unknown quotation field"));
                 }
@@ -506,6 +516,9 @@ impl Database {
             }
             projection
         };
+        if fields.is_empty() {
+            return Err(Error::invalid("Choose at least one output column"));
+        }
         if let Some(column) = &source.processed_column {
             let documents =
                 copy_publication_relation(&tx, &artifact_relation(&tx, id, source.documents)?)?;
@@ -565,7 +578,10 @@ impl Database {
         }
         tx.execute(
             "INSERT INTO wordflow.nodes(table_name,document_column) VALUES (?,?)",
-            params![target.name, source.input.column],
+            params![
+                target.name,
+                include_source_text.then_some(source.input.column.as_str())
+            ],
         )?;
         let selected_columns = source
             .columns
@@ -809,6 +825,7 @@ mod tests {
             .publish_quotation(
                 analysis.id,
                 QuotationPublish {
+                    include_source_text: None,
                     name: "live_quotes".into(),
                     projection: Projection::Documents,
                     metadata: vec!["tags".into()],
@@ -1006,6 +1023,7 @@ mod tests {
             .publish_quotation(
                 result.id,
                 QuotationPublish {
+                    include_source_text: None,
                     projection: Projection::Documents,
                     name: "quote documents".into(),
                     metadata: vec!["tags".into(), "document_id".into(), "recorded".into()],
@@ -1056,6 +1074,7 @@ mod tests {
                 .publish_quotation(
                     result.id,
                     QuotationPublish {
+                        include_source_text: None,
                         projection: Projection::Matches,
                         name: "quote documents".into(),
                         metadata: vec![],
@@ -1115,6 +1134,7 @@ mod tests {
             .publish_quotation(
                 result.id,
                 QuotationPublish {
+                    include_source_text: None,
                     projection: Projection::Matches,
                     name: "empty quotes".into(),
                     metadata: vec!["recorded".into()],

@@ -278,8 +278,8 @@ no update preferences; Settings displays that updates are disabled. This derives
 from the merged configuration rather than debug assertions, so packaged Dev
 builds remain isolated and production-identity debug bundles can test updating.
 
-Automatic checks are enabled by default and occur at most once per 24 hours.
-Rust persists `automaticChecks`, `lastCheckAt`, and `skippedVersion` in the
+Automatic checks are enabled by default and run once per app launch.
+Rust persists `automaticChecks` and `skippedVersion` in the
 device-local Tauri Store. Automatic checks remain silent when no update is
 available, fail without interrupting startup, and suppress only the exact
 skipped version. Manual checks bypass both cadence and skip suppression. The

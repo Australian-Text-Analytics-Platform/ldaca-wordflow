@@ -161,6 +161,32 @@ function mount(active = true) {
   const view = render(tree(active));
   return { client, ...view, show: (active: boolean) => view.rerender(tree(active)) };
 }
+it('highlights only the clicked Table occurrence after a Unicode character', async () => {
+  useConcordanceState.getState().setDraft(base, tab.id, request);
+  vi.mocked(concordanceApi.previewConcordance).mockResolvedValue({
+    ...page,
+    matchCount: 2,
+    table: tableFromArrays({
+      document_id: [1],
+      source: vectorFromArray(
+        [{ text: '😀 cat CAT' }],
+        new Struct([new Field('text', new Utf8())]),
+      ),
+      matches: vectorFromArray(
+        [[hit, { ...hit, match_order: 1, matched_text: 'CAT', start_idx: 6, end_idx: 9 }]],
+        new List(new Field('item', matchType)),
+      ),
+    }),
+  });
+  mount();
+  await waitFor(() => expect(previewButton()).toHaveAttribute('aria-disabled', 'false'));
+  fireEvent.click(previewButton());
+  fireEvent.click(await screen.findByRole('button', { name: 'CAT', exact: true }));
+  const dialog = await screen.findByRole('dialog');
+  expect(Array.from(dialog.querySelectorAll('mark'), (node) => node.textContent)).toEqual(['CAT']);
+  expect(dialog).toHaveTextContent('😀 cat CAT');
+});
+
 it('calculates only after Preview and reuses pages for presentation and unrelated changes', async () => {
   useConcordanceState.getState().setDraft(base, tab.id, request);
   const { client } = mount();
@@ -340,7 +366,9 @@ it('keeps Text options when changing modes and restores Preview fields and docum
   fireEvent.click(screen.getByRole('button', { name: 'Text', exact: true }));
   expect(screen.getByRole('checkbox', { name: 'Regex', exact: true })).toBeChecked();
   fireEvent.click(previewButton());
-  await screen.findByText('1 matches in 1 of 20 inspected documents. Choose Run to check all documents.');
+  await screen.findByText(
+    '1 matches in 1 of 20 inspected documents. Choose Run to check all documents.',
+  );
   const results = within(screen.getByRole('region', { name: 'Concordance results' }));
   for (const name of ['L1', 'R1'])
     expect(results.getByRole('columnheader', { name, exact: true })).toBeInTheDocument();

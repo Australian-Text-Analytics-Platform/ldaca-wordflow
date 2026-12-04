@@ -1,5 +1,7 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useUIStore } from '@/stores/uiStore';
+import { getDocumentTarget } from '@/tutorials/documentationRegistry';
 import { recordSessionError } from '@/features/diagnostics/sessionErrors';
 
 export function reportProjectError(
@@ -13,6 +15,10 @@ export function reportProjectError(
   const entry = recordSessionError(error, title, 'notification', taskId);
   const details = entry.details ?? entry.message;
   const toastId = id ?? entry.id;
+  const help =
+    error && typeof error === 'object' && 'code' in error && error.code === 'excel_cell_text_limit'
+      ? getDocumentTarget('tutorial', 'analysis.export.format')
+      : undefined;
   const show = (expanded: boolean) => {
     toast.error(title, {
       id: toastId,
@@ -20,6 +26,15 @@ export function reportProjectError(
       description: (
         <div className="min-w-0 max-w-full">
           <p className="mb-1 line-clamp-3 whitespace-pre-wrap break-words">{entry.message}</p>
+          {help && (
+            <button
+              type="button"
+              className="mr-2 cursor-pointer text-foreground underline"
+              onClick={(event) => useUIStore.getState().openDocument(help, event.currentTarget)}
+            >
+              Excel export limits and alternatives
+            </button>
+          )}
           <button
             type="button"
             aria-expanded={expanded}

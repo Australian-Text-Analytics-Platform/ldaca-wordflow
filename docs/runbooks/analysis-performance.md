@@ -168,6 +168,18 @@ Keep instrumented times out of baseline statistics. Model acceptance also checks
 both curated models against CPU with blank, Unicode, long, duplicate and partial
 batch inputs, and exercises CPU fallback after a compiled-cache failure.
 
+## Topic hierarchy, term counting, and repeatability
+
+Run the model-independent migration probes from the repository root:
+
+```sh
+cargo test --locked -p wordflow-rs --release --no-default-features --features topic-modeling --lib migration_v07 -- --ignored --nocapture --test-threads=1
+```
+
+The probes time the hierarchy and word counting independently. The repeatability
+probe runs PaCMAP on identical vectors twice at each thread count and reports
+changes in cluster membership after normalizing labels.
+
 ## CPU parallelism
 
 Embedding intra-operation execution, Topic segmentation and HDBSCAN use all

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import HelpIcon from '@/components/help/HelpIcon';
 import { Button } from '@/components/ui/button';
 import { recordSessionError } from '@/features/diagnostics/sessionErrors';
 import { useUIStore } from '@/stores/uiStore';
@@ -49,6 +50,15 @@ export function OperationError({
         <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all">{details}</pre>
       </details>
       <div className="mt-2 flex flex-wrap gap-2">
+        {error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === 'excel_cell_text_limit' ? (
+          <HelpIcon
+            targetKey="analysis.export.format"
+            label="Excel export limits and alternatives"
+          />
+        ) : null}
         {onRetry && (
           <Button size="sm" variant="outline" onClick={onRetry}>
             Retry

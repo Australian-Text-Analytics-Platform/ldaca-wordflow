@@ -161,6 +161,38 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "manual performance baseline"]
+    fn migration_v07_representative_word_baseline() {
+        let passages = [
+            "The public transport plan expands the railway and ferry timetable.",
+            "Council approved housing and heritage work around the central station.",
+            "Researchers counted bird species in parks and along the coast.",
+            "The report explains changes to the water supply and the new reservoir.",
+        ];
+        let topic_count = 400;
+        let segment_count = 200_000;
+        let tokenizer = "native:plain_words_en";
+        ensure_tokenizer_for_model_in(tokenizer, None).unwrap();
+        let start = std::time::Instant::now();
+        let counts = count_topic_terms_with_assets(
+            topic_count,
+            (0..segment_count).map(|index| {
+                (
+                    (index % topic_count) as i32,
+                    passages[index % passages.len()],
+                )
+            }),
+            tokenizer,
+            true,
+            None,
+            &mut || Ok(()),
+        )
+        .unwrap();
+        eprintln!("Native word count baseline: {segment_count} passages, {topic_count} topics, {tokenizer}, one thread, {:?}", start.elapsed());
+        assert_eq!(counts.len(), topic_count);
+    }
+
+    #[test]
     fn exclusions_replenish_candidates_without_changing_scores() {
         let counts = (0..150)
             .map(|i| (format!("word{i:03}"), 150 - i))

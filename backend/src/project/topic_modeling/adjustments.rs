@@ -45,7 +45,7 @@ impl TopicModel {
         }
         if request.settings.minimum_topic_size != 10 {
             return Err(Error::invalid(
-                "Native Topic fitting uses a fixed minimum size of 10 segments.",
+                "Native Topic fitting uses a fixed minimum size of 10 passages.",
             ));
         }
         if self.revision != request.expected_projection {
@@ -58,7 +58,7 @@ impl TopicModel {
             model_error("Required Topic intermediates are unavailable. Rerun this analysis.")
         })?;
         let cache = cache.ok_or_else(|| {
-            model_error("Required segment embedding cache is unavailable. Rerun this analysis.")
+            model_error("Required passage embeddings are unavailable. Rerun this analysis.")
         })?;
         let natural = engine::adjust_with_progress_in(
             &texts.iter().map(String::as_str).collect::<Vec<_>>(),

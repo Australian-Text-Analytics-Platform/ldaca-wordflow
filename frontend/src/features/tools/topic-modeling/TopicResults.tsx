@@ -18,7 +18,7 @@ import * as analysesApi from '@/features/tools/common/analysisApi';
 import * as topicApi from '@/features/tools/topic-modeling/api';
 import { saveGeneratedExport } from '@/lib/download';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { buildChartExport, CHART_FORMATS, type ChartExportFormat } from '../common/chartExport';
 import { AnalysisNumberInput } from '../common/components/AnalysisNumberInput';
 import { AnalysisProgress } from '../common/components/AnalysisProgress';
@@ -326,6 +326,8 @@ export function TopicResults({
       return next;
     });
   };
+  const [displayExpanded, setDisplayExpanded] = useState(true);
+  const displayId = useId();
   const changeCount = (next: number) => {
     if (next === count) return;
     setCount(next);
@@ -369,7 +371,7 @@ export function TopicResults({
   return (
     <section
       aria-label="Topic Modelling results"
-      className="space-y-3 rounded-lg border border-surface-border p-3"
+      className="@container/topic-results space-y-3 rounded-lg border border-surface-border p-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">{isSaved ? 'Results' : 'Preview'}</h2>
@@ -424,39 +426,13 @@ export function TopicResults({
         </div>
       </div>
       <p className="text-description text-label-secondary">
-        {scope} · {summary.segment_count.toLocaleString()} segments.{' '}
+        {scope} · {summary.segment_count.toLocaleString()} passages.{' '}
         {isSaved
           ? sources.some((source) => source.processed_column != null)
             ? 'Fitted outputs stay fixed; matching source rows and metadata are live.'
             : 'Historical result retains its saved source snapshot.'
           : 'Sample topics may differ from a full Run.'}
       </p>
-      <div className="flex flex-wrap gap-3">
-        {sources.map((source, i) => (
-          <span key={i} className="inline-flex min-w-0 items-center gap-2 break-words">
-            <span
-              className="size-3 shrink-0 rounded-full"
-              style={{ background: nodeColors[sourceIds[i] ?? ''] }}
-            />
-            {source.input.source.name} · {source.document_count.toLocaleString()} documents
-          </span>
-        ))}
-      </div>
-      {sources.length === 2 && (
-        <p className="flex flex-wrap items-center gap-2 text-description">
-          <span
-            className="size-3 rounded-full"
-            style={{
-              background: interpolateVizColor(
-                nodeColors[sourceIds[0] ?? ''] ?? GREY,
-                nodeColors[sourceIds[1] ?? ''] ?? GREY,
-                0.5,
-              ),
-            }}
-          />
-          In between: shared by both, by share of each Data Block.
-        </p>
-      )}
       <TopicAdjustments
         base={base}
         owner={owner}
@@ -464,157 +440,6 @@ export function TopicResults({
         request={request}
         disabled={editing || outdated || !active}
         onAdjusted={onAdjusted}
-      />
-      {
-        <label className="block max-w-sm space-y-1">
-          <span>Colour by</span>
-          <Select
-            value={colourField ? (colourBy ?? '__source') : '__source'}
-            disabled={sources.length !== 1 || applied.basis.colour_fields.length === 0 || failed}
-            onValueChange={(value) => {
-              const next = value === '__source' ? null : value;
-              onSettings({ topic_colour_by: next });
-            }}
-          >
-            <SelectTrigger aria-label="Colour by">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__source">Data Block</SelectItem>
-              {applied.basis.colour_fields.map((field) => (
-                <SelectItem key={field.column} value={field.column}>
-                  {field.column}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {(sources.length !== 1 || applied.basis.colour_fields.length === 0 || failed) && (
-            <p className="text-description text-label-secondary">
-              {sources.length !== 1
-                ? 'Colour by is available with one Data Block.'
-                : failed
-                  ? 'Could not refresh Topic results. Retry the result refresh.'
-                  : 'No current field has 2–8 nonmissing groups.'}
-            </p>
-          )}
-        </label>
-      }
-      {colourGroups && (
-        <div aria-label="Metadata colour legend" className="flex flex-wrap gap-3">
-          {colourGroups.map((group, index) => (
-            <span key={index} className="inline-flex items-center gap-1 text-description">
-              <span className="size-3 rounded-full" style={{ background: group.color }} />
-              {topicGroupLabel(group.label)} · {group.count.toLocaleString()} documents
-            </span>
-          ))}
-        </div>
-      )}
-      <p className="text-description text-label-secondary">
-        Counts show each topic’s dominant documents and their share of each Data Block or metadata
-        group. Bubble area uses the selected Top topics per document; blended colours use each
-        group’s own population.
-      </p>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))] gap-3">
-        <div className="space-y-2">
-          <label className="flex items-center justify-between gap-2">
-            Requested number of Topics
-            <AnalysisNumberInput
-              aria-label="Requested number of Topics"
-              className="w-24"
-              value={count}
-              min={summary.natural_topic_count ? 1 : 0}
-              max={Number.MAX_SAFE_INTEGER}
-              disabled={summary.natural_topic_count === 0}
-              onCommit={changeCount}
-            />
-          </label>
-          {applied.basis.topics.length !== applied.count && (
-            <p role="status" className="text-description">
-              Achieved {applied.basis.topics.length} Topics; requested {applied.count}. The retained
-              hierarchy cannot reach this target while respecting the maximum segment size.
-            </p>
-          )}
-          <input
-            type="range"
-            aria-label="Number of topics slider"
-            className="w-full accent-primary"
-            min={1}
-            max={Math.max(1, summary.natural_topic_count)}
-            value={sliderValue ?? Math.min(count, summary.natural_topic_count)}
-            disabled={summary.natural_topic_count < 2}
-            onChange={(event) => {
-              setSliderValue(Number(event.target.value));
-            }}
-            onPointerUp={(event) => {
-              changeCount(Number(event.currentTarget.value));
-              setSliderValue(null);
-            }}
-            onKeyUp={(event) => {
-              changeCount(Number(event.currentTarget.value));
-              setSliderValue(null);
-            }}
-          />
-        </div>
-        <label className="space-y-1">
-          <span>Top topics per document</span>
-          <AnalysisNumberInput
-            aria-label="Top topics per document"
-            value={topN}
-            min={applied.basis.topics.length ? 1 : 0}
-            max={applied.basis.topics.length}
-            disabled={applied.basis.topics.length < 2}
-            onCommit={(value) => {
-              setTopN(value);
-              if (isSaved)
-                onSettings({
-                  topic_projection: { analysis: modelId, topic_count: count, top_n: value },
-                });
-            }}
-          />
-        </label>
-        <label className="space-y-1">
-          <span>Words per topic</span>
-          <AnalysisNumberInput
-            aria-label="Words per topic"
-            value={wordLimit}
-            min={3}
-            max={100}
-            onCommit={(value) => {
-              onSettings({ topic_word_limit: value });
-            }}
-          />
-        </label>
-      </div>
-      <StopwordControl
-        active={active}
-        base={base}
-        nodes={nodes}
-        selected={stopwordSource}
-        enabled={stopwordsEnabled}
-        disabled={editing}
-        compact
-        help={
-          <HelpIcon
-            targetKey="analysis.topic-modeling.words-per-topic"
-            label="About topic stopwords"
-          />
-        }
-        appliedWords={
-          !appliedStopwords
-            ? []
-            : !stopwords.words.isFetching &&
-                !stopwords.words.isPlaceholderData &&
-                !words.isFetching &&
-                !words.isPlaceholderData &&
-                applied?.words === words.data
-              ? stopwords.words.data
-              : undefined
-        }
-        controller={stopwords}
-        onSelect={selectStopwords}
-        onEnabledChange={(enabled) => {
-          onSettings({ stopwords_enabled: enabled });
-        }}
       />
       {failed && (
         <OperationError
@@ -648,36 +473,244 @@ export function TopicResults({
           )}
         </div>
       )}
+      <div className="grid min-w-0 gap-3 @min-[780px]/topic-results:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]">
+        <div className="min-w-0 space-y-2 @min-[780px]/topic-results:col-start-2 @min-[780px]/topic-results:row-start-1 @min-[780px]/topic-results:max-h-[440px] @min-[780px]/topic-results:overflow-y-auto">
+          <div className="flex flex-wrap gap-3">
+            {sources.map((source, i) => (
+              <span key={i} className="inline-flex min-w-0 items-center gap-2 break-words">
+                <span
+                  className="size-3 shrink-0 rounded-full"
+                  style={{ background: nodeColors[sourceIds[i] ?? ''] }}
+                />
+                {source.input.source.name} · {source.document_count.toLocaleString()} documents
+              </span>
+            ))}
+          </div>
+          {sources.length === 2 && (
+            <p className="flex flex-wrap items-center gap-2 text-description">
+              <span
+                className="size-3 rounded-full"
+                style={{
+                  background: interpolateVizColor(
+                    nodeColors[sourceIds[0] ?? ''] ?? GREY,
+                    nodeColors[sourceIds[1] ?? ''] ?? GREY,
+                    0.5,
+                  ),
+                }}
+              />
+              In between: shared by both, by share of each Data Block.
+            </p>
+          )}
+          <div className="rounded-md border border-surface-border p-2">
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-auto w-full justify-start whitespace-normal text-left"
+              aria-expanded={displayExpanded}
+              aria-controls={displayId}
+              onClick={() => setDisplayExpanded((open) => !open)}
+            >
+              Display options
+            </Button>
+            {!displayExpanded && (
+              <p className="px-2 text-description text-label-secondary">
+                {topN} topics per document · {wordLimit} words per topic ·{' '}
+                {colourBy || 'Data Block'} · Stop words {stopwordsEnabled ? 'on' : 'off'}
+              </p>
+            )}
+            <div id={displayId} hidden={!displayExpanded} className="space-y-2 p-2">
+              {
+                <label className="flex max-w-sm flex-wrap items-center gap-2">
+                  <span>Colour by</span>
+                  <Select
+                    value={colourField ? (colourBy ?? '__source') : '__source'}
+                    disabled={
+                      sources.length !== 1 || applied.basis.colour_fields.length === 0 || failed
+                    }
+                    onValueChange={(value) => {
+                      const next = value === '__source' ? null : value;
+                      onSettings({ topic_colour_by: next });
+                    }}
+                  >
+                    <SelectTrigger aria-label="Colour by">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__source">Data Block</SelectItem>
+                      {applied.basis.colour_fields.map((field) => (
+                        <SelectItem key={field.column} value={field.column}>
+                          {field.column}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {(sources.length !== 1 || applied.basis.colour_fields.length === 0 || failed) && (
+                    <p className="text-description text-label-secondary">
+                      {sources.length !== 1
+                        ? 'Colour by is available with one Data Block.'
+                        : failed
+                          ? 'Could not refresh Topic results. Retry the result refresh.'
+                          : 'No current field has 2–8 nonmissing groups.'}
+                    </p>
+                  )}
+                </label>
+              }
+              {colourGroups && (
+                <div aria-label="Metadata colour legend" className="flex flex-wrap gap-3">
+                  {colourGroups.map((group, index) => (
+                    <span key={index} className="inline-flex items-center gap-1 text-description">
+                      <span className="size-3 rounded-full" style={{ background: group.color }} />
+                      {topicGroupLabel(group.label)} · {group.count.toLocaleString()} documents
+                    </span>
+                  ))}
+                </div>
+              )}
+              <p className="text-description text-label-secondary">
+                Counts show each topic’s dominant documents and their share of each Data Block or
+                metadata group. Bubble area uses the selected Top topics per document; blended
+                colours use each group’s own population.
+              </p>
+              <div className="space-y-2">
+                <div className="space-y-2">
+                  <label className="flex items-center justify-between gap-2">
+                    Requested number of Topics
+                    <AnalysisNumberInput
+                      aria-label="Requested number of Topics"
+                      className="w-24"
+                      value={count}
+                      min={summary.natural_topic_count ? 1 : 0}
+                      max={Number.MAX_SAFE_INTEGER}
+                      disabled={summary.natural_topic_count === 0}
+                      onCommit={changeCount}
+                    />
+                  </label>
+                  {applied.basis.topics.length !== applied.count && (
+                    <p role="status" className="text-description">
+                      Achieved {applied.basis.topics.length} Topics; requested {applied.count}. The
+                      retained hierarchy cannot reach this target while respecting the maximum topic
+                      size.
+                    </p>
+                  )}
+                  <input
+                    type="range"
+                    aria-label="Number of topics slider"
+                    className="w-full accent-primary"
+                    min={1}
+                    max={Math.max(1, summary.natural_topic_count)}
+                    value={sliderValue ?? Math.min(count, summary.natural_topic_count)}
+                    disabled={summary.natural_topic_count < 2}
+                    onChange={(event) => {
+                      setSliderValue(Number(event.target.value));
+                    }}
+                    onPointerUp={(event) => {
+                      changeCount(Number(event.currentTarget.value));
+                      setSliderValue(null);
+                    }}
+                    onKeyUp={(event) => {
+                      changeCount(Number(event.currentTarget.value));
+                      setSliderValue(null);
+                    }}
+                  />
+                </div>
+                <label className="flex flex-wrap items-center justify-between gap-2">
+                  <span>Top topics per document</span>
+                  <AnalysisNumberInput
+                    aria-label="Top topics per document"
+                    value={topN}
+                    min={applied.basis.topics.length ? 1 : 0}
+                    max={applied.basis.topics.length}
+                    disabled={applied.basis.topics.length < 2}
+                    onCommit={(value) => {
+                      setTopN(value);
+                      if (isSaved)
+                        onSettings({
+                          topic_projection: { analysis: modelId, topic_count: count, top_n: value },
+                        });
+                    }}
+                  />
+                </label>
+                <label className="flex flex-wrap items-center justify-between gap-2">
+                  <span>Words per topic</span>
+                  <AnalysisNumberInput
+                    aria-label="Words per topic"
+                    value={wordLimit}
+                    min={3}
+                    max={100}
+                    onCommit={(value) => {
+                      onSettings({ topic_word_limit: value });
+                    }}
+                  />
+                </label>
+              </div>
+              <StopwordControl
+                active={active}
+                base={base}
+                nodes={nodes}
+                selected={stopwordSource}
+                enabled={stopwordsEnabled}
+                disabled={editing}
+                compact
+                help={
+                  <HelpIcon
+                    targetKey="analysis.topic-modeling.words-per-topic"
+                    label="About topic stopwords"
+                  />
+                }
+                appliedWords={
+                  !appliedStopwords
+                    ? []
+                    : !stopwords.words.isFetching &&
+                        !stopwords.words.isPlaceholderData &&
+                        !words.isFetching &&
+                        !words.isPlaceholderData &&
+                        applied?.words === words.data
+                      ? stopwords.words.data
+                      : undefined
+                }
+                controller={stopwords}
+                onSelect={selectStopwords}
+                onEnabledChange={(enabled) => {
+                  onSettings({ stopwords_enabled: enabled });
+                }}
+              />
+            </div>
+          </div>
+        </div>
+        {applied.basis.topics.length > 0 && (
+          <div className="min-w-0 @min-[780px]/topic-results:col-start-1 @min-[780px]/topic-results:row-start-1">
+            <div
+              ref={frame}
+              className="relative h-[440px] min-h-[300px] overflow-hidden rounded-md border border-surface-border"
+            >
+              <TopicModelingFlowChart
+                bubbles={bubbles}
+                corpusPresentation={corpusPresentation}
+                projectionKey={`${modelId}-${String(applied.count)}`}
+                lassoMode={lassoMode}
+                lassoFilterActive={lasso.size > 0}
+                onToggleLassoMode={() => {
+                  setLassoMode((old) => !old);
+                }}
+                onClearLassoFilter={() => {
+                  setLasso(new Set());
+                }}
+                onAddLassoTopics={(ids) => {
+                  setLasso((old) => new Set([...old, ...ids]));
+                }}
+                onViewReady={() => undefined}
+                onToggleTopicSelection={toggle}
+              />
+            </div>
+          </div>
+        )}
+      </div>
       {applied.basis.topics.length === 0 ? (
         <p>
-          No topics were found. The model may have insufficient usable text or all segments may be
+          No topics were found. The model may have insufficient usable text or all passages may be
           assigned to No topic.
         </p>
       ) : (
         <>
-          <div
-            ref={frame}
-            className="relative h-[440px] min-h-[300px] overflow-hidden rounded-md border border-surface-border"
-          >
-            <TopicModelingFlowChart
-              bubbles={bubbles}
-              corpusPresentation={corpusPresentation}
-              projectionKey={`${modelId}-${String(applied.count)}`}
-              lassoMode={lassoMode}
-              lassoFilterActive={lasso.size > 0}
-              onToggleLassoMode={() => {
-                setLassoMode((old) => !old);
-              }}
-              onClearLassoFilter={() => {
-                setLasso(new Set());
-              }}
-              onAddLassoTopics={(ids) => {
-                setLasso((old) => new Set([...old, ...ids]));
-              }}
-              onViewReady={() => undefined}
-              onToggleTopicSelection={toggle}
-            />
-          </div>
           <TopicSelectionPanel
             eligibility={eligibility}
             canPublish={isSaved}

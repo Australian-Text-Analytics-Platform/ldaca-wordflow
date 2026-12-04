@@ -716,6 +716,7 @@ function QuotationPublishDialog({
   );
   const [metadata, setMetadata] = useState<string[]>([]);
   const [fields, setFields] = useState<string[]>([...quotationFields]);
+  const [includeSourceText, setIncludeSourceText] = useState(true);
   const reserved = new Set([
     ...quotationFields.map((field) => `QUOTE_${field}`.toLowerCase()),
     'quote_extraction',
@@ -731,6 +732,7 @@ function QuotationPublishDialog({
         name,
         metadata,
         fields,
+        include_source_text: includeSourceText,
       }),
     onSuccess: onClose,
   });
@@ -765,7 +767,17 @@ function QuotationPublishDialog({
             }}
           />
         </label>
-        <p>Required: {input.column}</p>
+        {projection === 'matches' ? (
+          <label className="flex items-center gap-2">
+            <Checkbox
+              checked={includeSourceText}
+              onCheckedChange={(value) => setIncludeSourceText(value === true)}
+            />
+            Include source text ({input.column})
+          </label>
+        ) : (
+          <p>Required: {input.column}</p>
+        )}
         {projection === 'documents' && (
           <p className="text-description">
             QUOTE_extraction contains only the extracted quotations, in document order.
@@ -808,7 +820,11 @@ function QuotationPublishDialog({
             quotationFields.map((field) => (
               <label key={field} className="flex items-center gap-2">
                 <Checkbox
-                  checked={fields.includes(field)}
+                  checked={
+                    fields.includes(field) &&
+                    (includeSourceText || !/(?:start|end)_idx$/.test(field))
+                  }
+                  disabled={!includeSourceText && /(?:start|end)_idx$/.test(field)}
                   onCheckedChange={(v) => {
                     setFields(v ? [...fields, field] : fields.filter((n) => n !== field));
                   }}

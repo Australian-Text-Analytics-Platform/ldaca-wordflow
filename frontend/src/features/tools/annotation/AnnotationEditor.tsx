@@ -332,6 +332,45 @@ export function ReviewFilter({
     </Popover>
   );
 }
+function codebookConflicts(
+  rows: { values: Record<string, string | null> }[],
+  codeColumn: string,
+  descriptionColumn: string,
+) {
+  const byCode = new Map<string, { label: string; count: number; descriptions: Set<string> }>();
+  const byDescription = new Map<string, Map<string, string>>();
+  for (const { values } of rows) {
+    const label = values[codeColumn]?.trim();
+    if (!label || label.toLowerCase() === '__scale__') continue;
+    const code = label.toLowerCase();
+    const description = values[descriptionColumn]?.trim().replace(/\s+/g, ' ').toLowerCase() ?? '';
+    const entry = byCode.get(code) ?? { label, count: 0, descriptions: new Set<string>() };
+    entry.count += 1;
+    entry.descriptions.add(description);
+    byCode.set(code, entry);
+    if (description) {
+      const codes = byDescription.get(description) ?? new Map<string, string>();
+      codes.set(code, label);
+      byDescription.set(description, codes);
+    }
+  }
+  return [
+    ...Array.from(byCode.values()).flatMap(({ label, count, descriptions }) =>
+      count < 2
+        ? []
+        : [
+            descriptions.size > 1
+              ? `Conflicting descriptions for ${label}.`
+              : `Repeated code: ${label}.`,
+          ],
+    ),
+    ...new Set(
+      Array.from(byDescription.values()).flatMap((codes) =>
+        codes.size < 2 ? [] : [`Shared description: ${Array.from(codes.values()).join(', ')}.`],
+      ),
+    ),
+  ];
+}
 export function AnnotationEditor({
   base,
   session,
@@ -376,6 +415,7 @@ export function AnnotationEditor({
     onFinished,
     allowRowChanges: !setup,
     initialPageSize: 10,
+    inspectRows: Boolean(designer),
     liveDependencies: setup?.codebook ? [objectsApi.objectRef(setup.codebook.source)] : undefined,
     review: setup ? { compare, filter } : undefined,
   });
@@ -408,6 +448,10 @@ export function AnnotationEditor({
     : summary?.category_order?.length
       ? summary.category_order
       : undefined;
+  const conflicts =
+    designer && editor.effectiveRows
+      ? codebookConflicts(editor.effectiveRows, designer.code, designer.description)
+      : [];
   const metrics = metricOptions(summary?.category_order);
   const preferredMetric = settings.annotation_metric ?? metric;
   const activeMetric = (metrics.find(({ value }) => value === preferredMetric)?.value ??
@@ -501,6 +545,27 @@ export function AnnotationEditor({
           </p>
         </>
       )}
+      {designer && editor.inspectedRows.isError && (
+        <div className="flex flex-wrap items-center gap-2 text-description" role="status">
+          Could not check all Codebook rows.
+          <Button variant="ghost" onClick={() => void editor.inspectedRows.refetch()}>
+            Retry
+          </Button>
+        </div>
+      )}
+      {conflicts.length > 0 && (
+        <div
+          role="status"
+          className="max-h-[min(7rem,12vh)] shrink-0 overflow-auto rounded border border-surface-border p-2 text-description"
+        >
+          <p className="font-medium">Check Codebook entries</p>
+          <ul className="list-disc pl-5">
+            {conflicts.map((conflict) => (
+              <li key={conflict}>{conflict}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {designer && editor.replaceRows && (
         <CodeDesigner
           key={JSON.stringify([designer.setup.source, designer.setup.document])}
@@ -519,7 +584,7 @@ export function AnnotationEditor({
           }}
         />
       )}
-      <ReviewViewport>
+      <ReviewViewport fit={!setup}>
         <EditableTable
           editor={editor}
           documentColumn={setup?.document}
@@ -604,7 +669,7 @@ export function AnnotationEditor({
           Retry loading page
         </Button>
       )}
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
         <span className="mr-auto text-description text-label-secondary">
           {editor.changedCells} changed cells
           {editor.addedRows ? ` · ${String(editor.addedRows)} added rows` : ''}

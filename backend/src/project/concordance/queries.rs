@@ -340,6 +340,8 @@ pub(crate) struct PublishSource {
     pub metadata: Vec<String>,
     pub fields: Vec<String>,
     #[serde(default)]
+    pub include_source_text: Option<bool>,
+    #[serde(default)]
     pub filter: ConcordanceFilter,
 }
 #[derive(Clone, Debug, Deserialize, Serialize, utoipa::ToSchema)]
@@ -401,9 +403,12 @@ impl Database {
             .iter()
             .map(|field| output_name(field).map(str::to_owned))
             .collect::<Result<Vec<_>>>()?;
+            let include_source_text = request.projection == Projection::Documents
+                || selected.include_source_text.unwrap_or(true);
             let (mut names, mut fields) = publication_fields(
                 &source.columns,
                 &source.input.column,
+                include_source_text,
                 &selected.metadata,
                 &reserved,
             )?;
@@ -413,6 +418,9 @@ impl Database {
             } else {
                 let mut selected_fields = std::collections::HashSet::new();
                 for field in &selected.fields {
+                    if !include_source_text && (matches!(field.as_str(), "start_idx" | "end_idx")) {
+                        continue;
+                    }
                     if !selected_fields.insert(field) {
                         return Err(Error::invalid("Duplicate output field"));
                     }
@@ -423,6 +431,9 @@ impl Database {
                         query::quote(&output)
                     ));
                 }
+            }
+            if fields.is_empty() {
+                return Err(Error::invalid("Choose at least one output column"));
             }
             let document_rows = |sql: &str| {
                 format!(
@@ -526,7 +537,10 @@ impl Database {
             }
             tx.execute(
                 "INSERT INTO wordflow.nodes(table_name,document_column) VALUES (?,?)",
-                params![target.name, source.input.column],
+                params![
+                    target.name,
+                    include_source_text.then_some(source.input.column.as_str())
+                ],
             )?;
             let selected_columns = source
                 .columns

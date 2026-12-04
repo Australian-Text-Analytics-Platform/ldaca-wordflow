@@ -104,6 +104,8 @@ can be omitted from downloads, together with its dependent position fields.
 
 Run the full analysis to enable **Add to Project**.
 
+For quotation rows, **Include source text** is selected by default. Clear it to keep selected quotation fields and metadata. Source offsets are omitted when the source text is excluded. Keep the source text to check results against the original document or run another text analysis on the new Data Block.
+
 **Add to Project → Quotations** creates a live View with one row per saved quote.
 **Add to Project → Documents** creates a live View with `QUOTE_extraction` containing only
 the extracted quotation snippets in document order. Checked texts with no quotation remain included with empty outputs.

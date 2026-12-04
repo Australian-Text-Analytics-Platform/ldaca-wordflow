@@ -196,8 +196,8 @@ export function CodeDesigner({
   }
 
   return (
-    <section aria-label="AI Code Designer" className="min-h-0 shrink-0 space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <section aria-label="AI Code Designer" className="flex min-h-0 flex-col gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
         <Button
           variant="outline"
           aria-expanded={open}
@@ -294,7 +294,8 @@ export function CodeDesigner({
             <p className="text-description">
               Your brief and excerpts from the selected text column are sent to the selected model.
               Each excerpt fits a budget of 150 words or about 300 Chinese or Japanese characters.
-              Code names and definitions use the language of the brief. Review the draft before saving.
+              Code names and definitions use the language of the brief. Review the draft before
+              saving.
             </p>
             {(!setup.source.name || !setup.document) && (
               <p className="text-description">

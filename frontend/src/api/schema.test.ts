@@ -27,8 +27,14 @@ describe('native OpenAPI contracts', () => {
         );
       }
     }
-    // Includes result downloads, Quotation partial/Resume and provider concurrency.
-    expect(ids.size).toBe(152);
+    for (const id of [
+      'ai_http_models',
+      'ai_http_model_catalogue',
+      'managed_ai_list',
+      'sign_in_providers',
+    ])
+      expect(ids.has(id)).toBe(true);
+    expect(ids.size).toBe(155);
     const refs = JSON.stringify(contract).matchAll(/"\$ref":"([^"]+)"/g);
     for (const [, ref] of refs) {
       expect(ref?.startsWith('#/components/schemas/')).toBe(true);

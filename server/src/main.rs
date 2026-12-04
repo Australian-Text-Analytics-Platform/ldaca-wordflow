@@ -89,16 +89,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         None
     };
+    let data_directory = config.directory()?;
     let _gateway_lock = if config.mode == wordflow_server::config::Mode::MultiUser {
-        let root = config.directory()?.join(".system");
-        wordflow_storage::private_directory(&root)?;
+        let root = data_directory.join(".system");
+        wordflow_storage::private_directory(&root).map_err(|error| {
+            format!(
+                "Cannot prepare Wordflow data directory {}: {error}",
+                root.display()
+            )
+        })?;
+        let lock_path = root.join("gateway.lock");
         let lock = std::fs::OpenOptions::new()
             .create(true)
             .truncate(false)
             .read(true)
             .write(true)
-            .open(root.join("gateway.lock"))?;
-        fs2::FileExt::try_lock_exclusive(&lock)?;
+            .open(&lock_path)
+            .map_err(|error| {
+                format!(
+                    "Cannot open Wordflow data lock {}: {error}",
+                    lock_path.display()
+                )
+            })?;
+        fs2::FileExt::try_lock_exclusive(&lock).map_err(|error| {
+            format!(
+                "Cannot acquire Wordflow data lock {}: {error}",
+                lock_path.display()
+            )
+        })?;
         Some(lock)
     } else {
         None
@@ -155,12 +173,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(wordflow_server::workers::Gateway {
             auth: wordflow_server::auth::Auth::new(&config).await?,
             workers: wordflow_server::workers::Workers::new(&config).await?,
+            managed_ai: wordflow_server::managed_ai::ManagedAi::from_environment()?,
         })
     } else {
         None
     };
     let host = if gateway.is_none() {
-        Some(Host::new(&config, origins, shutdown.clone()).await?)
+        Some(
+            Host::new(&config, origins, shutdown.clone())
+                .await
+                .map_err(|error| {
+                    format!(
+                        "Cannot initialize Wordflow data directory {}: {error}",
+                        data_directory.display()
+                    )
+                })?,
+        )
     } else {
         None
     };
@@ -175,7 +203,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         return Err("Host configuration failed".into());
     };
-    tracing::info!(address=%config.bind,data_dir=%config.directory()?.display(),"Wordflow server ready");
+    tracing::info!(address=%config.bind,data_dir=%data_directory.display(),"Wordflow server ready");
     let stop = shutdown.clone();
     let signals = tokio::spawn(async move {
         if let Err(error) = signal().await {

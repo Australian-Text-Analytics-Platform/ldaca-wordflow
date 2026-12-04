@@ -25,8 +25,15 @@ function connectionStatus(row: AiConnection): AiConnection {
 }
 
 export async function aiConnections(base: string, signal?: AbortSignal): Promise<AiConnection[]> {
-  const rows = await (await request(base, '/api/ai/providers', 'get', { signal })).json();
-  return rows.map(connectionStatus);
+  const [personal, managed] = await Promise.all([
+    request(base, '/api/ai/providers', 'get', { signal }).then((response) => response.json()),
+    browserCredentials()
+      ? request(base, '/api/ai/managed-providers', 'get', { signal }).then((response) =>
+          response.json(),
+        )
+      : [],
+  ]);
+  return [...managed, ...personal.map(connectionStatus)];
 }
 
 /** Call directly from the credential dialog; secret variables never enter a mutation cache. */
@@ -71,9 +78,13 @@ export async function deleteAiConnection(base: string, id: string) {
   if (browserCredentials()) storeProviderKey(id, null);
 }
 
-export async function aiModels(base: string, id: string, signal?: AbortSignal): Promise<string[]> {
+export async function aiModels(
+  base: string,
+  id: string,
+  signal?: AbortSignal,
+): Promise<components['schemas']['ModelInfo'][]> {
   return (
-    await request(base, '/api/ai/providers/{id}/models', 'get', {
+    await request(base, '/api/ai/providers/{id}/model-catalogue', 'get', {
       path: { id },
       signal,
     })

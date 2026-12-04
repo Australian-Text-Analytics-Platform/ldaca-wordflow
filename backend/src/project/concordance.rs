@@ -690,6 +690,7 @@ mod tests {
                 ConcordancePublish {
                     projection: Projection::Documents,
                     sources: vec![PublishSource {
+                        include_source_text: None,
                         source_index: 0,
                         name: "live_result".into(),
                         metadata: vec!["tags".into()],
@@ -931,6 +932,7 @@ mod tests {
                 ConcordancePublish {
                     projection: Projection::Documents,
                     sources: vec![PublishSource {
+                        include_source_text: None,
                         source_index: 0,
                         name: "live".into(),
                         metadata: vec!["document_id".into()],
@@ -1163,6 +1165,7 @@ mod tests {
             )
             .unwrap();
         let source = |name: &str| PublishSource {
+            include_source_text: None,
             source_index: 0,
             name: name.into(),
             metadata: vec![],
@@ -1224,6 +1227,7 @@ mod tests {
             )
             .unwrap();
         let selected = PublishSource {
+            include_source_text: None,
             source_index: 0,
             name: "published".into(),
             metadata: vec!["CONC_extraction".into()],
@@ -1473,6 +1477,7 @@ mod tests {
                 ConcordancePublish {
                     projection: Projection::Matches,
                     sources: vec![PublishSource {
+                        include_source_text: None,
                         source_index: 0,
                         name: "published_meta".into(),
                         metadata: vec!["nested".into()],
@@ -1486,6 +1491,35 @@ mod tests {
         assert_eq!(extension, "custom.text");
         let payload: String = project.database.conn.query_row("SELECT extension_metadata FROM wordflow.arrow_metadata WHERE schema_name='data' AND relation_name='published_meta' AND field_path=json_array('nested','text.with.dot')",[],|row|row.get(0)).unwrap();
         assert_eq!(payload, "opaque non-JSON");
+        let without_text = project
+            .database
+            .publish_concordance(
+                result.id,
+                ConcordancePublish {
+                    projection: Projection::Matches,
+                    sources: vec![PublishSource {
+                        include_source_text: Some(false),
+                        source_index: 0,
+                        name: "only_matches".into(),
+                        metadata: vec!["text".into()],
+                        fields: vec!["matched_text".into(), "start_idx".into(), "end_idx".into()],
+                        filter: ConcordanceFilter::default(),
+                    }],
+                },
+            )
+            .unwrap();
+        let conn = &project.database.conn;
+        let columns =
+            mutations::columns(conn, &without_text[0].resolve(conn).unwrap().relation).unwrap();
+        assert_eq!(columns, [("CONC_matched_text".into(), "VARCHAR".into())]);
+        let document: Option<String> = conn
+            .query_row(
+                "SELECT document_column FROM wordflow.nodes WHERE table_name='only_matches'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(document.is_none());
     }
     #[test]
     #[ignore = "Synthetic performance measurement, run explicitly"]
@@ -1547,6 +1581,7 @@ mod tests {
                 ConcordancePublish {
                     projection: Projection::Documents,
                     sources: vec![PublishSource {
+                        include_source_text: None,
                         source_index: 0,
                         name: "benchmark_output".into(),
                         metadata: vec![],
@@ -1616,6 +1651,7 @@ mod tests {
                 ConcordancePublish {
                     projection: Projection::Documents,
                     sources: vec![PublishSource {
+                        include_source_text: None,
                         source_index: 0,
                         name: "published".into(),
                         metadata: vec!["tags".into()],

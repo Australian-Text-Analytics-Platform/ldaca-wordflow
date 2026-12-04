@@ -37,6 +37,7 @@ import { AnalysisResultBoundary } from '../common/components/AnalysisResultBound
 import { NodeInputsPanel } from '../common/components/NodeInputsPanel';
 import { RequestCompatibilityWarning } from '../common/components/RequestCompatibilityWarning';
 import { TokenizerChoice } from '../common/language/TokenizerChoice';
+import { useDetectedColumnLanguage } from '../common/language/useDetectedColumnLanguage';
 import { useNodeInputs } from '../common/nodeInputs/useNodeInputs';
 import { useAnalysisRecovery } from '../common/useAnalysisRecovery';
 import { useNodePreferences } from '../common/useNodePreferences';
@@ -175,6 +176,44 @@ function TopicTab({
         input.column,
     })),
   };
+  const firstLanguage = useDetectedColumnLanguage({
+    base,
+    target: captured.inputs[0]?.source ?? null,
+    column: captured.inputs[0]?.column ?? null,
+    enabled: active,
+  });
+  const secondLanguage = useDetectedColumnLanguage({
+    base,
+    target: captured.inputs[1]?.source ?? null,
+    column: captured.inputs[1]?.column ?? null,
+    enabled: active,
+  });
+  const multilingual = models.data?.find(
+    (model) => model.token_limit === 128 && model.id.includes('multilingual'),
+  );
+  const tokenizerLanguages =
+    tokenizers.data?.find((tokenizer) => tokenizer.model_id === draft.tokenizer)?.languages ?? [];
+  const eastAsianTokenizer = tokenizerLanguages.some((language) =>
+    ['zh', 'ja', 'ko'].includes(language),
+  );
+  const detectedLanguage = [firstLanguage.data, secondLanguage.data].find(
+    (language) => language && language !== 'en',
+  );
+  const changeModel = (embedding_model: string) => {
+    const limit =
+      models.data?.find((model) => model.id === embedding_model)?.token_limit ??
+      topicApi.topicSegmentLimit(embedding_model);
+    setAdjustment(
+      captured.max_segment_tokens > limit
+        ? `Maximum passage length adjusted to this model's limit of ${String(limit)} tokens.`
+        : null,
+    );
+    update({
+      ...captured,
+      embedding_model,
+      max_segment_tokens: Math.min(limit, captured.max_segment_tokens),
+    });
+  };
   const currentTask = tasks.find((task) => task.tab_id === tab.id && task.finished_at === null);
   const run = useMutation({
     meta: { reportError: false },
@@ -226,7 +265,7 @@ function TopicTab({
     modeSwitch: true,
     error:
       draft.max_segment_tokens < 4 || draft.max_segment_tokens > modelLimit
-        ? 'Check the maximum segment tokens in Advanced.'
+        ? 'Check the maximum tokens per passage in Advanced.'
         : draft.maximum_topic_size != null && draft.maximum_topic_size <= draft.minimum_topic_size
           ? 'Maximum topic size must exceed minimum topic size.'
           : undefined,
@@ -314,24 +353,7 @@ function TopicTab({
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3">
           <label className="space-y-1">
             <span>Embedding model</span>
-            <Select
-              value={draft.embedding_model}
-              onValueChange={(embedding_model) => {
-                const limit =
-                  models.data?.find((model) => model.id === embedding_model)?.token_limit ??
-                  draft.max_segment_tokens;
-                setAdjustment(
-                  captured.max_segment_tokens > limit
-                    ? `Maximum segment length adjusted to this model's limit of ${String(limit)} tokens.`
-                    : null,
-                );
-                update({
-                  ...captured,
-                  embedding_model,
-                  max_segment_tokens: Math.min(limit, captured.max_segment_tokens),
-                });
-              }}
-            >
+            <Select value={draft.embedding_model} onValueChange={changeModel}>
               <SelectTrigger aria-label="Embedding model">
                 <SelectValue />
               </SelectTrigger>
@@ -353,7 +375,7 @@ function TopicTab({
             </Select>
           </label>
           <label className="space-y-1">
-            <span>Segmentation</span>
+            <span>Passages</span>
             <Select
               value={draft.segmentation}
               onValueChange={(value) => {
@@ -361,7 +383,7 @@ function TopicTab({
                   update({ ...captured, segmentation: value });
               }}
             >
-              <SelectTrigger aria-label="Segmentation">
+              <SelectTrigger aria-label="Passages">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -376,12 +398,26 @@ function TopicTab({
             onChange={(requested_topic_count) => update({ ...captured, requested_topic_count })}
           />
         </div>
+        {multilingual &&
+          draft.embedding_model !== multilingual.id &&
+          (eastAsianTokenizer || detectedLanguage) && (
+            <div className="flex flex-wrap items-center gap-2 text-description">
+              <p>
+                {eastAsianTokenizer
+                  ? 'The representative-word tokenizer is for Chinese, Japanese, or Korean.'
+                  : `The selected text appears to be ${new Intl.DisplayNames(['en-AU'], { type: 'language' }).of(detectedLanguage ?? 'und')}.`}
+              </p>
+              <Button type="button" variant="outline" onClick={() => changeModel(multilingual.id)}>
+                Use Multilingual
+              </Button>
+            </div>
+          )}
         <AdvancedParameters {...advanced} reminderTool="topic-modeling">
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
             <label className="space-y-1">
-              <span>Maximum segment tokens</span>
+              <span>Maximum tokens per passage</span>
               <AnalysisNumberInput
-                aria-label="Maximum segment tokens"
+                aria-label="Maximum tokens per passage"
                 min={4}
                 max={modelLimit}
                 value={draft.max_segment_tokens}
@@ -389,6 +425,10 @@ function TopicTab({
                   update({ ...captured, max_segment_tokens });
                 }}
               />
+              <span className="block text-description text-label-secondary">
+                A lower limit can speed up runs when most passages are short. Longer passages split
+                into more pieces.
+              </span>
             </label>
             <MaximumTopicSize
               value={draft.maximum_topic_size}

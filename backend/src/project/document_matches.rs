@@ -404,12 +404,18 @@ pub(super) fn delete_publication(conn: &Connection, target: &Relation) -> Result
 pub(super) fn publication_fields(
     columns: &[(String, String)],
     text: &str,
+    include_source_text: bool,
     selected: &[String],
     generated: &[String],
 ) -> Result<(std::collections::HashSet<String>, Vec<String>)> {
     let mut names = std::collections::HashSet::new();
     let mut fields = Vec::new();
-    for requested in std::iter::once(text).chain(selected.iter().map(String::as_str)) {
+    for requested in include_source_text.then_some(text).into_iter().chain(
+        selected
+            .iter()
+            .map(String::as_str)
+            .filter(|name| !name.eq_ignore_ascii_case(text)),
+    ) {
         let name = &columns
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case(requested))

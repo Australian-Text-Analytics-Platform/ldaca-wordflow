@@ -29,6 +29,8 @@ pub(crate) struct Documents {
     windows: Mutex<BTreeMap<String, Arc<Document>>>,
     sequence: AtomicU64,
     opening: AtomicUsize,
+    #[cfg(windows)]
+    opening_changed: tokio::sync::Notify,
     opening_gate: AsyncMutex<()>,
     quit: Arc<AsyncMutex<Option<Result<bool>>>>,
 }
@@ -224,12 +226,30 @@ async fn open_window(
 struct PendingOpen(AppHandle);
 impl Drop for PendingOpen {
     fn drop(&mut self) {
-        self.0
-            .state::<Documents>()
-            .opening
-            .fetch_sub(1, Ordering::SeqCst);
+        let documents = self.0.state::<Documents>();
+        documents.opening.fetch_sub(1, Ordering::SeqCst);
+        #[cfg(windows)]
+        documents.opening_changed.notify_waiters();
     }
 }
+/// Wait for a queued project window to be available as the Windows updater owner.
+#[cfg(windows)]
+pub(crate) async fn wait_for_project_window(app: &AppHandle) {
+    let documents = app.state::<Documents>();
+    loop {
+        let changed = documents.opening_changed.notified();
+        if documents.opening.load(Ordering::SeqCst) == 0
+            || app
+                .webview_windows()
+                .keys()
+                .any(|label| label.starts_with("project-"))
+        {
+            return;
+        }
+        changed.await;
+    }
+}
+
 fn enqueue_open(
     app: &AppHandle,
     path: Option<PathBuf>,
@@ -292,14 +312,23 @@ pub(crate) fn argument_paths(args: impl IntoIterator<Item = String>, cwd: &Path)
 }
 pub(crate) async fn choose_save(window: &WebviewWindow, filename: &str) -> Result<Option<PathBuf>> {
     let (send, receive) = oneshot::channel();
-    window
+    let mut dialog = window
         .dialog()
         .file()
         .set_parent(window)
-        .set_file_name(filename)
-        .save_file(move |path| {
-            let _ = send.send(path);
-        });
+        .set_file_name(filename);
+    if let Some(extension) = Path::new(filename)
+        .extension()
+        .and_then(|value| value.to_str())
+    {
+        dialog = dialog.add_filter(
+            format!("{} files", extension.to_ascii_uppercase()),
+            &[extension],
+        );
+    }
+    dialog.save_file(move |path| {
+        let _ = send.send(path);
+    });
     receive
         .await
         .map_err(native)?

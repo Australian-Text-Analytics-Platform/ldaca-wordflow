@@ -612,16 +612,16 @@
     "key": "analysis.topic-modeling.segmentation-method",
     "file": "tutorials/topic-modeling.md",
     "anchor": "help-topic-modeling-segmentation-method",
-    "label": "Segmentation method",
-    "title": "Topic modelling tutorial — Segmentation method"
+    "label": "Passages",
+    "title": "Topic modelling tutorial — Passages"
   },
   {
     "kind": "tutorial",
     "key": "analysis.topic-modeling.max-segment-tokens",
     "file": "tutorials/topic-modeling.md",
     "anchor": "help-topic-modeling-max-segment-tokens",
-    "label": "Maximum tokens per segment",
-    "title": "Topic modelling tutorial — Maximum tokens per segment"
+    "label": "Maximum tokens per passage",
+    "title": "Topic modelling tutorial — Maximum tokens per passage"
   },
   {
     "kind": "tutorial",

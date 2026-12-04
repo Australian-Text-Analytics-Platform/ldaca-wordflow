@@ -533,11 +533,16 @@ impl Workers {
 pub struct Gateway {
     pub auth: crate::auth::Auth,
     pub workers: Workers,
+    pub managed_ai: crate::managed_ai::ManagedAi,
 }
 impl Gateway {
     pub fn router(&self) -> axum::Router {
         axum::Router::new()
             .route("/api/{*path}", axum::routing::any(proxy))
+            .route(
+                "/api/ai/managed-providers",
+                axum::routing::get(crate::managed_ai::list),
+            )
             .route("/project/{*path}", axum::routing::any(proxy))
             .with_state(self.clone())
             .merge(self.auth.router())
@@ -560,6 +565,13 @@ async fn proxy(State(gateway): State<Gateway>, mut request: Request) -> Result<R
     ) {
         gateway.auth.mutation(request.headers()).await?;
     }
+    strip_hop_headers(request.headers_mut());
+    request
+        .headers_mut()
+        .remove(wordflow_backend::ai::MANAGED_CONNECTION_HEADER);
+    if let Some(response) = gateway.managed_ai.prepare_request(&mut request)? {
+        return Ok(response);
+    }
     let id = Uuid::parse_str(&user.id).map_err(|_| failure("Invalid stored account identity"))?;
     let client = gateway.workers.client(id).await?;
     let uri = request
@@ -567,7 +579,6 @@ async fn proxy(State(gateway): State<Gateway>, mut request: Request) -> Result<R
         .path_and_query()
         .map_or("/", |v| v.as_str())
         .to_owned();
-    strip_hop_headers(request.headers_mut());
     request.headers_mut().remove(header::COOKIE);
     request.headers_mut().remove("x-wordflow-csrf");
     request.headers_mut().remove(header::AUTHORIZATION);

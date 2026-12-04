@@ -185,6 +185,8 @@ Closing a tab cancels its work and removes owned results. Published Data Blocks 
 
 <h2 id="help-concordance-download">Downloads and Add to Project</h2>
 
+For match rows, **Include source text** is selected by default. Clear it to keep only selected match fields and metadata. Source offsets are omitted when the source text is excluded. Keep the source text to check results against the original document or run another text analysis on the new Data Block.
+
 Download summary charts as PNG, SVG or JPEG. Native saving uses the system chooser;
 browser saving downloads the file. Preview headings and Dispersion images are
 marked **Preview**, and exported chart filenames end in `_preview`.

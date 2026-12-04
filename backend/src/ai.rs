@@ -5,6 +5,7 @@ pub(crate) mod http;
 pub mod inference;
 use crate::{Error, error::Result};
 use credentials::{OsSecrets, Secrets};
+pub use http::ModelInfo;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -113,7 +114,18 @@ impl Secrets for Unavailable {
     }
 }
 
-type ModelCatalogues = BTreeMap<Uuid, (Uuid, Vec<String>)>;
+/// Metadata sent by the hosted gateway over the private worker socket.
+#[derive(Clone, Deserialize, Serialize)]
+pub struct ManagedConnection {
+    pub id: Uuid,
+    pub name: String,
+    pub endpoint: String,
+    pub models: Vec<String>,
+}
+
+pub const MANAGED_CONNECTION_HEADER: &str = "x-wordflow-managed-connection";
+
+type ModelCatalogues = BTreeMap<Uuid, (Uuid, Vec<http::ModelInfo>)>;
 
 struct Host {
     path: Option<PathBuf>,
@@ -122,6 +134,7 @@ struct Host {
     models: Arc<tokio::sync::Mutex<ModelCatalogues>>,
     browser_owned: bool,
     request_key: Option<(Uuid, String)>,
+    managed: Option<ManagedConnection>,
     client: reqwest::Client,
 }
 /// Clone once per project runtime. Hosts provide their own identity and safe configuration path.
@@ -145,6 +158,7 @@ impl AiConfiguration {
             models: Arc::new(tokio::sync::Mutex::new(BTreeMap::new())),
             browser_owned: false,
             request_key: None,
+            managed: None,
             client: reqwest::Client::new(),
         }))
     }
@@ -157,6 +171,7 @@ impl AiConfiguration {
             models: Arc::new(tokio::sync::Mutex::new(BTreeMap::new())),
             browser_owned: false,
             request_key: None,
+            managed: None,
             client: reqwest::Client::new(),
         }))
     }
@@ -193,6 +208,26 @@ impl AiConfiguration {
                 ));
             }
         };
+        let managed = if self.0.browser_owned {
+            headers
+                .get(MANAGED_CONNECTION_HEADER)
+                .map(|value| {
+                    let bytes = hex::decode(value.as_bytes())
+                        .map_err(|_| Error::invalid("Invalid managed connection"))?;
+                    let managed: ManagedConnection = serde_json::from_slice(&bytes)
+                        .map_err(|_| Error::invalid("Invalid managed connection"))?;
+                    if request_key.as_ref().map(|(id, _)| *id) != Some(managed.id) {
+                        return Err(Error::invalid(
+                            "Managed connection identity does not match its credential",
+                        ));
+                    }
+                    validate_endpoint(Provider::Custom, Some(&managed.endpoint))?;
+                    Ok(managed)
+                })
+                .transpose()?
+        } else {
+            None
+        };
         Ok(Self(Arc::new(Host {
             path: self.0.path.clone(),
             secrets: self.0.secrets.clone(),
@@ -200,6 +235,7 @@ impl AiConfiguration {
             models: self.0.models.clone(),
             browser_owned: self.0.browser_owned,
             request_key,
+            managed,
             client: self.0.client.clone(),
         })))
     }
@@ -383,6 +419,13 @@ impl AiConfiguration {
             let id = input.provider;
             input.concurrency = if id == apple::ID {
                 1
+            } else if self
+                .0
+                .managed
+                .as_ref()
+                .is_some_and(|managed| managed.id == id)
+            {
+                inference::capabilities(Provider::Custom, "").default_concurrency
             } else {
                 self.access(move |_, state| {
                     let row = connection(state, id)?;
@@ -396,7 +439,27 @@ impl AiConfiguration {
         Ok(())
     }
 
+    pub(crate) fn validate_managed_model(&self, id: Uuid, model: &str) -> Result<()> {
+        if let Some(managed) = self.0.managed.as_ref().filter(|managed| managed.id == id)
+            && !managed.models.is_empty()
+            && !managed.models.iter().any(|allowed| allowed == model)
+        {
+            return Err(Error::invalid(
+                "Choose a model offered by this managed AI connection",
+            ));
+        }
+        Ok(())
+    }
+
     pub(crate) async fn provider(&self, id: Uuid) -> Result<Provider> {
+        if self
+            .0
+            .managed
+            .as_ref()
+            .is_some_and(|managed| managed.id == id)
+        {
+            return Ok(Provider::Custom);
+        }
         if id == apple::ID {
             return Ok(Provider::Apple);
         }
@@ -404,6 +467,20 @@ impl AiConfiguration {
             .await
     }
     pub(crate) async fn resolve(&self, id: Uuid) -> Result<(Connection, Option<String>)> {
+        if let Some(managed) = self.0.managed.as_ref().filter(|managed| managed.id == id) {
+            return Ok((
+                Connection {
+                    id,
+                    revision: id,
+                    name: managed.name.clone(),
+                    provider: Provider::Custom,
+                    endpoint: Some(managed.endpoint.clone()),
+                    credential_mode: CredentialMode::Window,
+                    annotation_concurrency: None,
+                },
+                self.0.request_key.as_ref().map(|(_, key)| key.clone()),
+            ));
+        }
         if id == apple::ID {
             tokio::task::spawn_blocking(apple::availability).await??;
             return Ok((apple::connection(), None));
@@ -692,6 +769,7 @@ mod tests {
             models: Arc::new(tokio::sync::Mutex::new(BTreeMap::new())),
             browser_owned: false,
             request_key: None,
+            managed: None,
             client: reqwest::Client::new(),
         }))
     }

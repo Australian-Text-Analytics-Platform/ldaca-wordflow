@@ -108,7 +108,8 @@ mod tests {
                 }
             }
         }
-        assert_eq!(operations.len(), 128);
+        assert_eq!(operations.len(), 129);
+        assert!(operations.contains("ai_http_model_catalogue"));
         assert!(first["paths"]["/api/project/ldaca/credential"]["put"].is_object());
         assert!(first["paths"]["/api/project/views/batch"]["post"].is_object());
         assert_eq!(

@@ -54,11 +54,25 @@ WORDFLOW_CILOGON_CLIENT_ID=<registered-id>
 WORDFLOW_CILOGON_CLIENT_SECRET=<registered-secret>
 ```
 
-Both providers are required. Register these exact callbacks, retaining the
-configured public prefix:
+With the legacy environment variables above, both providers are required.
+Register these exact callbacks, retaining the configured public prefix:
 
 - `https://wordflow.example/wordflow/api/auth/google/callback`
 - `https://wordflow.example/wordflow/api/auth/cilogon/callback`
+
+For an explicit provider list, set `WORDFLOW_OIDC_PROVIDERS` to JSON in the
+gateway environment. A deployment can configure one institutional provider.
+Use the same entries for Google and CILogon when including them in the list.
+Put the actual credentials in the referenced environment variables. Optional
+`scopes` replaces the default `email` and `profile`; Wordflow always requests `openid`.
+
+```json
+[{"id":"university","label":"University SSO","issuer":"https://sso.example.edu/realms/wordflow","client_id_env":"UNIVERSITY_OIDC_CLIENT_ID","client_secret_env":"UNIVERSITY_OIDC_CLIENT_SECRET"}]
+```
+
+Register `https://wordflow.example/wordflow/api/auth/university/callback` for that
+entry. Keep provider IDs stable so registered callbacks remain valid. Leave the
+list unset to use the legacy Google and CILogon environment variables and labels.
 
 Use confidential OIDC clients with Authorization Code and PKCE, with `openid`
 and `profile` and `email` scopes. Follow [Google's OIDC guide](https://developers.google.com/identity/openid-connect/openid-connect)
@@ -84,6 +98,30 @@ Wordflow imposes no application upload size limit. Configure the proxy's request
 body limit and request/idle timeouts for the deployment's intended files; avoid
 buffering the complete request before streaming it to Wordflow. A proxy rejection
 is surfaced with its original response and can be retried after operator correction.
+
+## Managed AI providers
+
+Set `SERVER_AI_PROVIDERS_FILE` in the gateway environment to supply read-only
+Annotation connections in **Settings → AI**. Personal connections are available
+alongside them. Store credentials in the referenced gateway environment variables.
+
+```yaml
+providers:
+  - slug: research
+    name: Research LLM
+    base_url: https://llm.example.edu/v1
+    api_key_env: RESEARCH_LLM_API_KEY
+    models: [research-model]
+    model_descriptions:
+      research-model: General-purpose text classification model.
+```
+
+Keep `slug` stable. An optional `configuration_id` UUID overrides the ID derived
+from the slug. A configured model list limits inference to those models. If the
+list is omitted, discover models from the provider. Restart the gateway after
+configuration changes. Configure worker HTTPS egress if a provider uses an
+internal address. The gateway passes only the selected credential to the worker
+through its private socket for the authenticated request.
 
 ## Network policy and service lifecycle
 

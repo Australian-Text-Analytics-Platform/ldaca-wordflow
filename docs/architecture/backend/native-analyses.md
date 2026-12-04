@@ -482,6 +482,10 @@ successful NULL prediction may clear one. Final publication stores only the
 version-1 historical report, context and source-row diagnostics. Clear removes
 only report/artifacts and never rewrites labels.
 
+Optional Annotation task context belongs to the project tab's settings. Preview and
+Run use the current context with the instruction, and the saved Run request records
+the context used for that execution.
+
 Preview reads a fresh page and performs fresh inference on every explicit page
 action. It owns a cancellable runtime operation, no task or project records, and
 no prediction cache. Its transient mutation stamp is checked after correction

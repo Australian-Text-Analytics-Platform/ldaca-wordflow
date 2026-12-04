@@ -335,6 +335,21 @@ impl Database {
                     plan.items.iter().map(|i| i.entry.relation.name.as_str()),
                     format.extension(),
                 );
+                let now = time::OffsetDateTime::now_utc();
+                let timestamp =
+                    zip::DateTime::try_from(time::PrimitiveDateTime::new(now.date(), now.time()))
+                        .map_err(|_| Error::invalid("Export time is outside the ZIP date range"))?;
+                let mut options = zip::write::FullFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Deflated)
+                    .last_modified_time(timestamp)
+                    .large_file(true);
+                if let Ok(seconds) = i32::try_from(now.unix_timestamp()) {
+                    let mut extra = [1; 5]; // Only the modification time is present.
+                    extra[1..].copy_from_slice(&seconds.to_le_bytes());
+                    options
+                        .add_extra_data(0x5455, extra, false)
+                        .map_err(zip_error)?;
+                }
                 let mut zip = zip::ZipWriter::new(file.as_file_mut());
                 for (i, (item, name)) in plan.items.iter().zip(names).enumerate() {
                     if let Some(progress) = progress {
@@ -355,13 +370,7 @@ impl Database {
                         temporary_file(&self.conn)?,
                         &self.cancellation,
                     )?;
-                    zip.start_file(
-                        name,
-                        zip::write::SimpleFileOptions::default()
-                            .compression_method(zip::CompressionMethod::Deflated)
-                            .large_file(true),
-                    )
-                    .map_err(zip_error)?;
+                    zip.start_file(name, options.clone()).map_err(zip_error)?;
                     let mut buffer = [0; 64 * 1024];
                     loop {
                         check_cancellation(&self.cancellation)?;
@@ -1257,6 +1266,24 @@ mod tests {
         );
         let mut archive = zip::ZipArchive::new(file.reopen().unwrap()).unwrap();
         assert_eq!(archive.len(), 2);
+        let entry_time = |entry: &zip::read::ZipFile<'_, _>| {
+            let dos = entry.last_modified().unwrap();
+            let extended = entry
+                .extra_data_fields()
+                .find_map(|field| match field {
+                    zip::extra_fields::ExtraField::ExtendedTimestamp(timestamp) => {
+                        timestamp.mod_time()
+                    }
+                    _ => None,
+                })
+                .expect("exported entry has a UTC modification time");
+            (dos, extended)
+        };
+        let (dos, extended) = entry_time(&archive.by_index(0).unwrap());
+        assert_eq!((dos, extended), entry_time(&archive.by_index(1).unwrap()));
+        let now = time::OffsetDateTime::now_utc();
+        assert_eq!(i32::from(dos.year()), now.year());
+        assert!((now.unix_timestamp() - i64::from(extended)).abs() < 60);
         let mut bytes = Vec::new();
         archive
             .by_name("posts.xlsx")

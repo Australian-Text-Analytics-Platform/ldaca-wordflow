@@ -33,6 +33,37 @@ it('fits a temporary joint sample and publishes a full-data topic model from imp
     await browser.setWindowSize(windowSize.width, windowSize.height);
     await setAnalysisPaneSize('normal');
     const results = $('[aria-label="Topic Modelling results"]');
+    const display = role('button', { name: 'Display options', exact: true }, results);
+    await display.execute((element) => element.focus());
+    await browser.keys(Key.Enter);
+    await expect(display).toHaveAttribute('aria-expanded', 'false');
+    await expect(role('spinbutton', { name: 'Words per topic', exact: true }, results)).not.toBeDisplayed();
+    await browser.keys(Key.Enter);
+    await expect(display).toHaveAttribute('aria-expanded', 'true');
+    await expect(role('spinbutton', { name: 'Words per topic', exact: true }, results)).toBeDisplayed();
+    const layout = async () => (await results.execute((element) => {
+      const chart = element.querySelector('[aria-label="Topic graph controls"]');
+      const options = Array.from(element.querySelectorAll('button[aria-controls][aria-expanded]'))
+        .find((button) => button.textContent?.trim() === 'Display options');
+      if (!chart || !options) return null;
+      const controlBounds = options.getBoundingClientRect();
+      const chartBounds = chart.getBoundingClientRect();
+      return { beside: controlBounds.left > chartBounds.right, above: controlBounds.top < chartBounds.top };
+    })) as { beside: boolean; above: boolean } | null;
+    try {
+      await browser.setViewport({ width: 1920, height: 900 });
+      await setAnalysisPaneSize('normal');
+      await browser.waitUntil(async () => (await layout())?.beside === true);
+      await browser.setViewport({ width: 1000, height: 740 });
+      await setAnalysisPaneSize('normal');
+      await browser.waitUntil(async () => {
+        const placement = await layout();
+        return placement?.beside === false && placement.above;
+      });
+    } finally {
+      await browser.setViewport(windowSize);
+      await setAnalysisPaneSize('normal');
+    }
     const search = results.$('[aria-label="Search representative words"]');
     await search.setValue('wordflowabsentsearchterm');
     await results.$('[aria-label="Topic graph controls"]').click();

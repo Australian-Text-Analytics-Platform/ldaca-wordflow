@@ -54,10 +54,8 @@ export function ProviderSelector({
             value={provider}
             options={(connections.data ?? []).map((c) => ({ value: c.id, label: c.name }))}
             onChange={(id) => {
-              onChange(
-                id,
-                connections.data?.find((c) => c.id === id)?.provider === 'apple' ? 'system' : model,
-              );
+              const next = connections.data?.find((connection) => connection.id === id);
+              onChange(id, next?.provider === 'apple' ? 'system' : next?.built_in ? '' : model);
             }}
           />
         </label>
@@ -82,7 +80,10 @@ export function ProviderSelector({
             ariaLabel="Discovered AI model"
             disabled={disabled || models.isFetching}
             value={model}
-            options={(models.data ?? []).map((value) => ({ value }))}
+            options={(models.data ?? []).map(({ id, description }) => ({
+              value: id,
+              description: description ?? undefined,
+            }))}
             onChange={(value) => {
               onChange(provider, value);
             }}

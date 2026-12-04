@@ -39,6 +39,112 @@ pub struct Account {
     pub name: Option<String>,
     pub browser_credentials: bool,
 }
+#[derive(Clone, Serialize, utoipa::ToSchema)]
+struct SignInProvider {
+    id: String,
+    label: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProviderSettings {
+    id: String,
+    label: String,
+    issuer: String,
+    client_id_env: String,
+    client_secret_env: String,
+    #[serde(default = "identity_scopes")]
+    scopes: Vec<String>,
+}
+
+fn identity_scopes() -> Vec<String> {
+    vec!["email".into(), "profile".into()]
+}
+
+fn provider_settings(configured: Option<&str>) -> Result<Vec<ProviderSettings>> {
+    let providers: Vec<ProviderSettings> = if let Some(configured) = configured {
+        serde_json::from_str(configured).map_err(|_| {
+            Error::invalid("WORDFLOW_OIDC_PROVIDERS must be a JSON list of OIDC providers")
+        })?
+    } else {
+        [
+            (
+                "google",
+                "Google",
+                "https://accounts.google.com",
+                "WORDFLOW_GOOGLE",
+            ),
+            (
+                "cilogon",
+                "CILogon",
+                "https://cilogon.org",
+                "WORDFLOW_CILOGON",
+            ),
+        ]
+        .into_iter()
+        .map(|(id, label, issuer, prefix)| ProviderSettings {
+            id: id.into(),
+            label: label.into(),
+            issuer: issuer.into(),
+            client_id_env: format!("{prefix}_CLIENT_ID"),
+            client_secret_env: format!("{prefix}_CLIENT_SECRET"),
+            scopes: identity_scopes(),
+        })
+        .collect()
+    };
+    let mut ids = std::collections::BTreeSet::new();
+    if providers.is_empty() {
+        return Err(Error::invalid("Configure at least one OIDC provider"));
+    }
+    for provider in &providers {
+        let issuer = reqwest::Url::parse(&provider.issuer)
+            .map_err(|_| Error::invalid("OIDC issuer must be an HTTPS URL"))?;
+        if issuer.scheme() != "https"
+            || issuer.host_str().is_none()
+            || !issuer.username().is_empty()
+            || issuer.password().is_some()
+            || issuer.query().is_some()
+            || issuer.fragment().is_some()
+        {
+            return Err(Error::invalid(
+                "OIDC issuer must be an HTTPS URL without credentials, a query, or a fragment",
+            ));
+        }
+        if provider.id.is_empty()
+            || provider.id.len() > 64
+            || !provider
+                .id
+                .bytes()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+            || !ids.insert(&provider.id)
+            || provider.label.trim().is_empty()
+        {
+            return Err(Error::invalid(
+                "OIDC providers need unique lowercase IDs and a sign-in label",
+            ));
+        }
+        if provider
+            .scopes
+            .iter()
+            .any(|scope| scope.is_empty() || !scope.bytes().all(|c| c.is_ascii_graphic()))
+        {
+            return Err(Error::invalid("OIDC scopes must be nonblank tokens"));
+        }
+        for variable in [&provider.client_id_env, &provider.client_secret_env] {
+            if variable.is_empty()
+                || !variable
+                    .bytes()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
+            {
+                return Err(Error::invalid(
+                    "OIDC client credentials must name environment variables",
+                ));
+            }
+        }
+    }
+    Ok(providers)
+}
+
 struct Login {
     provider: String,
     nonce: Nonce,
@@ -52,6 +158,7 @@ struct Provider {
     id: ClientId,
     secret: ClientSecret,
     redirect: RedirectUrl,
+    scopes: Vec<Scope>,
 }
 impl Provider {
     fn new(
@@ -69,12 +176,14 @@ impl Provider {
             id,
             secret,
             redirect,
+            scopes: identity_scopes().into_iter().map(Scope::new).collect(),
         }
     }
 }
 struct Inner {
     database: Arc<Mutex<Connection>>,
     providers: BTreeMap<String, Provider>,
+    sign_in_providers: Vec<SignInProvider>,
     transactions: AsyncMutex<BTreeMap<String, Login>>,
     sessions_changed: tokio::sync::watch::Sender<u64>,
     http: openidconnect::reqwest::Client,
@@ -150,34 +259,48 @@ impl Auth {
             .timeout(Duration::from_secs(30))
             .build()
             .map_err(|_| login_failed())?;
+        let configured = match std::env::var("WORDFLOW_OIDC_PROVIDERS") {
+            Ok(value) => Some(value),
+            Err(std::env::VarError::NotPresent) => None,
+            Err(_) => return Err(Error::invalid("WORDFLOW_OIDC_PROVIDERS must be UTF-8")),
+        };
         let mut providers = BTreeMap::new();
-        for (name, issuer, prefix) in [
-            ("google", "https://accounts.google.com", "WORDFLOW_GOOGLE"),
-            ("cilogon", "https://cilogon.org", "WORDFLOW_CILOGON"),
-        ] {
-            let id = std::env::var(format!("{prefix}_CLIENT_ID"))
-                .map_err(|_| Error::invalid(format!("Missing {prefix}_CLIENT_ID")))?;
-            let secret = std::env::var(format!("{prefix}_CLIENT_SECRET"))
-                .map_err(|_| Error::invalid(format!("Missing {prefix}_CLIENT_SECRET")))?;
-            if id.is_empty() || secret.is_empty() {
-                return Err(Error::invalid(
-                    "Both OIDC providers need nonempty client credentials",
-                ));
-            }
+        let mut sign_in_providers = Vec::new();
+        for settings in provider_settings(configured.as_deref())? {
+            let read_credential = |variable: &str| {
+                std::env::var(variable)
+                    .ok()
+                    .filter(|value| !value.trim().is_empty())
+                    .ok_or_else(|| Error::invalid(format!("Missing OIDC credential {variable}")))
+            };
+            let id = read_credential(&settings.client_id_env)?;
+            let secret = read_credential(&settings.client_secret_env)?;
             let metadata = CoreProviderMetadata::discover_async(
-                IssuerUrl::new(issuer.into()).map_err(|_| login_failed())?,
+                IssuerUrl::new(settings.issuer).map_err(|_| login_failed())?,
                 &http,
             )
             .await
-            .map_err(|_| login_failed())?;
-            let client = Provider::new(
+            .map_err(|_| {
+                Error::invalid(format!("Could not discover OIDC provider {}", settings.id))
+            })?;
+            let mut client = Provider::new(
                 metadata,
                 ClientId::new(id),
                 ClientSecret::new(secret),
-                RedirectUrl::new(format!("{public_url}api/auth/{name}/callback"))
+                RedirectUrl::new(format!("{public_url}api/auth/{}/callback", settings.id))
                     .map_err(|_| login_failed())?,
             );
-            providers.insert(name.into(), client);
+            client.scopes = settings
+                .scopes
+                .into_iter()
+                .filter(|scope| scope != "openid")
+                .map(Scope::new)
+                .collect();
+            providers.insert(settings.id.clone(), client);
+            sign_in_providers.push(SignInProvider {
+                id: settings.id,
+                label: settings.label,
+            });
         }
         let directory = config.directory()?.join(".system");
         wordflow_storage::private_directory(&directory)?;
@@ -187,6 +310,7 @@ impl Auth {
         Ok(Self(Arc::new(Inner {
             database: Arc::new(Mutex::new(database)),
             providers,
+            sign_in_providers,
             transactions: AsyncMutex::new(BTreeMap::new()),
             sessions_changed: tokio::sync::watch::channel(0).0,
             http,
@@ -281,6 +405,7 @@ impl Auth {
     pub fn router(&self) -> axum::Router {
         axum::Router::new()
             .route("/api/account", axum::routing::get(account))
+            .route("/api/auth/providers", axum::routing::get(sign_in_providers))
             .route("/api/auth/logout", axum::routing::post(logout))
             .route("/api/auth/{provider}/login", axum::routing::get(login))
             .route(
@@ -325,22 +450,22 @@ async fn logout(State(auth): State<Auth>, headers: HeaderMap) -> Result<Response
     auth.set_cookie(&mut response, "wordflow_csrf", "", 0, false)?;
     Ok(response)
 }
+#[utoipa::path(get, path = "/api/auth/providers", operation_id = "sign_in_providers", responses((status = 200, body = [SignInProvider])))]
+async fn sign_in_providers(State(auth): State<Auth>) -> Json<Vec<SignInProvider>> {
+    Json(auth.0.sign_in_providers.clone())
+}
+
 async fn login(State(auth): State<Auth>, Path(provider): Path<String>) -> Result<Response> {
-    let client = &auth
-        .0
-        .providers
-        .get(&provider)
-        .ok_or_else(login_failed)?
-        .client;
+    let configured = auth.0.providers.get(&provider).ok_or_else(login_failed)?;
     let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
-    let (url, state, nonce) = client
+    let (url, state, nonce) = configured
+        .client
         .authorize_url(
             CoreAuthenticationFlow::AuthorizationCode,
             CsrfToken::new_random,
             Nonce::new_random,
         )
-        .add_scope(Scope::new("email".into()))
-        .add_scope(Scope::new("profile".into()))
+        .add_scopes(configured.scopes.iter().cloned())
         .set_pkce_challenge(challenge)
         .url();
     let binding = random();
@@ -480,7 +605,7 @@ async fn callback(
 
 pub fn contract() -> utoipa::openapi::OpenApi {
     #[derive(utoipa::OpenApi)]
-    #[openapi(paths(account, logout))]
+    #[openapi(paths(account, logout, sign_in_providers))]
     struct Contract;
     <Contract as utoipa::OpenApi>::openapi()
 }
@@ -505,6 +630,23 @@ mod tests {
     use rsa::pkcs1::EncodeRsaPrivateKey;
     use std::time::{Duration, Instant};
     use tower::ServiceExt;
+    #[test]
+    fn configured_single_provider_and_legacy_callbacks() {
+        let legacy = provider_settings(None).unwrap();
+        assert_eq!(
+            legacy
+                .iter()
+                .map(|provider| provider.id.as_str())
+                .collect::<Vec<_>>(),
+            ["google", "cilogon"]
+        );
+        let one = r#"[{"id":"university","label":"University SSO","issuer":"https://sso.example.edu/realms/wordflow","client_id_env":"UNIVERSITY_OIDC_CLIENT_ID","client_secret_env":"UNIVERSITY_OIDC_CLIENT_SECRET","scopes":[]}]"#;
+        let result = provider_settings(Some(one)).unwrap();
+        assert_eq!(result[0].label, "University SSO");
+        assert!(result[0].scopes.is_empty());
+        assert!(provider_settings(Some(&one.replace("https://", "http://"))).is_err());
+    }
+
     struct ProviderFixture {
         response: Mutex<serde_json::Value>,
         key: CoreRsaPrivateSigningKey,
@@ -590,6 +732,7 @@ mod tests {
                 open_database(&dir.path().join("auth.sqlite3")).unwrap(),
             )),
             providers,
+            sign_in_providers: Vec::new(),
             transactions: AsyncMutex::new(BTreeMap::new()),
             sessions_changed: tokio::sync::watch::channel(0).0,
             http: openidconnect::reqwest::Client::builder()

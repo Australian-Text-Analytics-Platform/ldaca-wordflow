@@ -60,7 +60,7 @@ pub(super) fn xlsx(
     mut output: tempfile::NamedTempFile,
     cancellation: &CancellationToken,
 ) -> Result<tempfile::NamedTempFile> {
-    use rust_xlsxwriter::{ExcelDateTime, Format, Workbook};
+    use rust_xlsxwriter::{ExcelDateTime, Format, Workbook, XlsxError};
     let fields = columns(conn, relation)?;
     let count: u64 = conn.query_row(
         &format!("SELECT count(*) FROM {}", relation.sql()),
@@ -73,13 +73,24 @@ pub(super) fn xlsx(
         ));
     }
     let convert = |error: rust_xlsxwriter::XlsxError| Error::new("export_error", error.to_string());
+    let text_error = |error, name: &str| match error {
+        XlsxError::MaxStringLengthExceeded => Error::new(
+            "excel_cell_text_limit",
+            format!(
+                "Column {name:?} contains a cell longer than Excel’s 32,767-character limit. Export as CSV, JSON, or Parquet to keep the full text."
+            ),
+        ),
+        other => convert(other),
+    };
     let mut workbook = Workbook::new();
     let sheet = workbook.add_worksheet_with_constant_memory();
     sheet.set_name("Data").map_err(convert)?;
     let date = Format::new().set_num_format("yyyy-mm-dd");
     let timestamp = Format::new().set_num_format("yyyy-mm-dd hh:mm:ss.000");
     for (index, (name, _)) in fields.iter().enumerate() {
-        sheet.write_string(0, index as u16, name).map_err(convert)?;
+        sheet
+            .write_string(0, index as u16, name)
+            .map_err(|error| text_error(error, name))?;
     }
     let mut statement = conn.prepare(&format!(
         "SELECT {} FROM {}",
@@ -90,7 +101,7 @@ pub(super) fn xlsx(
     let mut row_index = 1;
     while let Some(row) = rows.next()? {
         check_cancellation(cancellation)?;
-        for (index, (_, kind)) in fields.iter().enumerate() {
+        for (index, (name, kind)) in fields.iter().enumerate() {
             let Some(value) = row.get::<_, Option<String>>(index)? else {
                 continue;
             };
@@ -123,13 +134,13 @@ pub(super) fn xlsx(
                     _ => {
                         sheet
                             .write_string(row_index, column, &value)
-                            .map_err(convert)?;
+                            .map_err(|error| text_error(error, name))?;
                     }
                 }
             } else {
                 sheet
                     .write_string(row_index, column, &value)
-                    .map_err(convert)?;
+                    .map_err(|error| text_error(error, name))?;
             }
         }
         row_index += 1;
@@ -146,6 +157,26 @@ pub(super) fn xlsx(
 mod tests {
     use super::*;
     use std::io::Read;
+    #[test]
+    fn excel_cell_limit_identifies_the_source_column() {
+        let project = Project::untitled().unwrap();
+        let conn = &project.database.conn;
+        conn.execute_batch("CREATE TABLE data.docs AS SELECT repeat('x', 32768) AS transcript")
+            .unwrap();
+        let error = xlsx(
+            conn,
+            &Relation {
+                schema: "data".into(),
+                name: "docs".into(),
+            },
+            tempfile::NamedTempFile::new().unwrap(),
+            &CancellationToken::new(),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "excel_cell_text_limit");
+        assert!(error.message.contains("transcript"));
+    }
+
     #[test]
     fn csv_has_bom_and_json_nested_values_without_changing_source() {
         let project = Project::untitled().unwrap();

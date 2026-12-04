@@ -36,7 +36,7 @@ export function DesktopUpdateSettings() {
           <HelpIcon targetKey="settings.updates" label="About desktop updates" />
         </div>
         <p className="text-body text-description">
-          Check for a signed Wordflow update at most once per day.
+          Check for a signed Wordflow update when the app starts.
         </p>
       </div>
       <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2">

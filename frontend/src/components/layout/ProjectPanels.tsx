@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { PanelRightOpen } from 'lucide-react';
+import { PanelBottomOpen, PanelRightOpen } from 'lucide-react';
 import { InsetCard } from './InsetCard';
 import { useResizableSplit } from '@/hooks/useResizableSplit';
 import { ResizeHandle } from './ResizeHandle';
@@ -59,15 +59,25 @@ export function ProjectPanels({
   }, [motion.animating, layout, collapsed]);
   if (collapsed)
     return (
-      <button
-        type="button"
-        onClick={onToggleCollapse}
-        className="absolute top-4.5 right-0 z-30 inline-flex h-7 w-7 items-center justify-center rounded-l-full border border-surface-border bg-surface text-foreground"
-        aria-label="Expand right panel"
-        title="Expand right panel"
-      >
-        <PanelRightOpen className="h-4 w-4" />
-      </button>
+      <>
+        <button
+          type="button"
+          onClick={onToggleCollapse}
+          className="absolute top-4.5 right-0 z-30 inline-flex h-7 w-7 items-center justify-center rounded-l-full border border-surface-border bg-surface text-foreground max-md:hidden @max-[639px]/project-shell:hidden"
+          aria-label="Expand right panel"
+          title="Expand right panel"
+        >
+          <PanelRightOpen className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={onToggleCollapse}
+          className="hidden w-full items-center justify-center gap-2 border-t border-surface-border bg-surface px-2 py-1 text-body text-foreground max-md:flex @max-[639px]/project-shell:flex"
+          aria-label="Expand project panel"
+        >
+          <PanelBottomOpen className="h-4 w-4" /> Project
+        </button>
+      </>
     );
   return (
     <div ref={containerRef} className="flex h-full min-h-0 flex-col overflow-hidden bg-transparent">

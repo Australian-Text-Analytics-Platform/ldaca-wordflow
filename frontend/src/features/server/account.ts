@@ -115,6 +115,8 @@ export function transportHeaders(
   if (provider && key) {
     headers['x-wordflow-ai-provider'] = provider;
     headers['x-wordflow-ai-key'] = key;
+  } else if (provider && account?.browser_credentials) {
+    headers['x-wordflow-managed-provider'] = provider;
   }
   return headers;
 }

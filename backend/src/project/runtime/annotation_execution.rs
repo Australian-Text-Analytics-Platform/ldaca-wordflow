@@ -235,6 +235,7 @@ impl ProjectRuntime {
                 let config = Inference {
                     provider: input.inference.provider,
                     model: input.inference.model.clone(),
+                    task_context: None,
                     prompt: String::new(),
                     temperature: None,
                     reasoning: input.inference.reasoning,

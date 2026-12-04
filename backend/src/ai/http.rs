@@ -15,6 +15,7 @@ where
         .routes(utoipa_axum::routes!(list, create))
         .routes(utoipa_axum::routes!(update, remove))
         .routes(utoipa_axum::routes!(models))
+        .routes(utoipa_axum::routes!(model_catalogue))
         .routes(utoipa_axum::routes!(model_capabilities))
         .routes(utoipa_axum::routes!(annotation_concurrency))
 }
@@ -82,6 +83,12 @@ async fn remove(
     config.remove(id).await?;
     Ok(Json(crate::api::EmptyResponse {}))
 }
+#[derive(Clone, Serialize, utoipa::ToSchema)]
+pub struct ModelInfo {
+    pub id: String,
+    pub description: Option<String>,
+}
+
 #[utoipa::path(
     get, path = "/api/ai/providers/{id}/models", operation_id = "ai_http_models",
     tag = "ai_http",
@@ -93,10 +100,28 @@ async fn models(
     Path(id): Path<Uuid>,
     headers: axum::http::HeaderMap,
 ) -> Result<Json<Vec<String>>> {
+    let Json(catalogue) = model_catalogue(State(config), Path(id), headers).await?;
+    Ok(Json(catalogue.into_iter().map(|model| model.id).collect()))
+}
+
+#[utoipa::path(
+    get, path = "/api/ai/providers/{id}/model-catalogue", operation_id = "ai_http_model_catalogue",
+    tag = "ai_http",
+    params(("id" = String, Path)),
+    responses((status = 200, description = "Success", body = Vec<ModelInfo>), (status = 400, description = "Invalid request or operation failed", body = crate::error::ErrorEnvelope))
+)]
+async fn model_catalogue(
+    State(config): State<super::AiConfiguration>,
+    Path(id): Path<Uuid>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<Vec<ModelInfo>>> {
     let config = config.for_request(&headers)?;
     let (connection, key) = config.resolve(id).await?;
     if connection.provider == Provider::Apple {
-        return Ok(Json(vec!["system".into()]));
+        return Ok(Json(vec![ModelInfo {
+            id: "system".into(),
+            description: None,
+        }]));
     }
     if let Some((revision, models)) = config.0.models.lock().await.get(&id)
         && !config.0.browser_owned
@@ -154,8 +179,8 @@ async fn discover(
     client: &reqwest::Client,
     connection: &Connection,
     key: Option<&str>,
-) -> Result<Vec<String>> {
-    let mut result = BTreeSet::new();
+) -> Result<Vec<ModelInfo>> {
+    let mut result = BTreeMap::new();
     let mut cursor: Option<String> = None;
     let mut seen = BTreeSet::new();
     loop {
@@ -218,7 +243,20 @@ async fn discover(
                 .ok_or_else(|| {
                     Error::new("provider_invalid_response", "A model has no identifier")
                 })?;
-            result.insert(id.strip_prefix("models/").unwrap_or(id).to_owned());
+            let description = row
+                .get("description")
+                .and_then(serde_json::Value::as_str)
+                .map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "))
+                .filter(|text| !text.is_empty())
+                .map(|text| text.chars().take(240).collect::<String>());
+            result
+                .entry(id.strip_prefix("models/").unwrap_or(id).to_owned())
+                .and_modify(|value: &mut Option<String>| {
+                    if value.is_none() {
+                        *value = description.clone();
+                    }
+                })
+                .or_insert(description);
         }
         cursor = match connection.provider {
             Provider::Google => page
@@ -251,8 +289,11 @@ async fn discover(
         }
     }
     let mut values: Vec<_> = result.into_iter().collect();
-    values.sort_by_cached_key(|s| (s.to_lowercase(), s.clone()));
-    Ok(values)
+    values.sort_by_cached_key(|(id, _)| (id.to_lowercase(), id.clone()));
+    Ok(values
+        .into_iter()
+        .map(|(id, description)| ModelInfo { id, description })
+        .collect())
 }
 
 #[derive(Deserialize)]
@@ -269,7 +310,10 @@ async fn model_capabilities(
     State(config): State<super::AiConfiguration>,
     Path(id): Path<Uuid>,
     Query(selection): Query<ModelSelection>,
+    headers: axum::http::HeaderMap,
 ) -> Result<Json<inference::InferenceCapabilities>> {
+    let config = config.for_request(&headers)?;
+    config.validate_managed_model(id, &selection.model)?;
     let provider = config.provider(id).await?;
     Ok(Json(inference::capabilities(provider, &selection.model)))
 }

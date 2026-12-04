@@ -22,7 +22,9 @@ Annotation setup keeps source, annotation output and Codebook mappings visible. 
 4. Optionally choose a separate correction column to retain reviewed decisions.
 
 Codebook codes are trimmed, nonblank and unique ignoring case. There is no
-application cap on the number of codes or code/description lengths. Editing a Codebook preserves its unrelated columns.
+application cap on the number of codes or code/description lengths. **Edit Codebook**
+flags repeated codes, conflicting descriptions and descriptions shared by distinct
+codes across all pages, including unsaved changes. Shared descriptions are advisory.
 Existing invalid source labels remain visible until deliberately changed.
 
 <h2 id="help-annotation-code-designer">AI Code Designer</h2>
@@ -129,10 +131,15 @@ models use provider defaults. A historical shared reasoning setting requires an
 explicit new choice before running again. Unsupported explicit
 settings fail visibly instead of being silently ignored.
 
+Use **Task context** for optional background about the material or research task.
+The context is saved with the Annotation tab. Preview and Run send it with the
+instruction, and the saved Run retains the context used for that run.
+
 The optional **Examples** input card accepts one Data Block by adding or dropping
 it. Choose its text and reviewed-label columns inside the card; removing the card
 returns to zero-shot annotation. Choose Random,
 First N or Last N; defaults are up to ten examples per code and seed zero.
+
 Examples outside the current Codebook are excluded and counted. With no valid
 examples, inference proceeds without examples. **Use as Example** selects the
 current source and correction column. When corrections are staged, use **Save
@@ -144,7 +151,7 @@ Annotation can use smaller batches to leave room for instructions and responses.
 Custom connections default to two concurrent requests; other remote connections
 default to ten. Choose 1–32; each connection remembers its own setting. New API keys
 can stay in **This window** or be saved privately with **Save for this user**. Apple uses
-one request at a time. Only document text, your instruction, the Codebook and
+one request at a time. Only document text, your instruction, task context, the Codebook and
 selected examples are sent to the selected provider. Unrelated metadata is not
 sent. Cloud providers may charge for inference.
 

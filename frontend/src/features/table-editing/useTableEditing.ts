@@ -35,6 +35,7 @@ export function useTableEditing({
   initialPageSize = 20,
   liveDependencies,
   readPages = true,
+  inspectRows = false,
   onFinished,
 }: {
   base: string;
@@ -46,6 +47,7 @@ export function useTableEditing({
   liveDependencies?: objectsApi.ObjectRef[];
   /** Callers with captured rows can edit their typed references without fetching another page. */
   readPages?: boolean;
+  inspectRows?: boolean;
   onFinished: (saved: boolean) => void | Promise<void>;
 }) {
   const finished = useRef(false);
@@ -128,6 +130,35 @@ export function useTableEditing({
       return onFinished(false);
     },
   });
+  async function readSnapshot(signal?: AbortSignal) {
+    const snapshot: SnapshotRow[] = [];
+    for (let page = 1; ; page += 1) {
+      const batch = await editingApi.cellEditPage(base, session.session_id, page, 250, [], signal);
+      for (const [index, ref] of batch.rowRefs.entries()) {
+        snapshot.push({ ref, values: batch.editableValues[index] ?? {} });
+      }
+      if (!batch.hasNext) return snapshot;
+    }
+  }
+  const inspectedRows = useQuery({
+    queryKey: ['native', base, 'cell-edit-snapshot', session.session_id],
+    queryFn: ({ signal }) => readSnapshot(signal),
+    enabled: inspectRows,
+    staleTime: Infinity,
+    gcTime: 0,
+    meta: { reportError: false },
+  });
+  const effectiveRows = inspectedRows.data
+    ?.filter(({ ref }) => !draft.deletions.has(ref))
+    .map(({ ref, values }) => ({ ref, values: { ...values } }))
+    .concat(draft.insertions.map(({ id, values }) => ({ ref: id, values })));
+  if (effectiveRows && draft.patches.size) {
+    const rowsByRef = new Map(effectiveRows.map((row) => [row.ref, row.values]));
+    for (const { row_ref, column, value } of draft.patches.values()) {
+      const row = rowsByRef.get(row_ref);
+      if (row) row[column] = value;
+    }
+  }
   const replaceRows = useMutation({
     meta: { reportError: false },
     mutationFn: async ({
@@ -137,17 +168,11 @@ export function useTableEditing({
       identityColumn: string;
       values: Record<string, string | null>[];
     }) => {
-      const snapshot: SnapshotRow[] = [];
-      for (let page = 1; ; page += 1) {
-        const batch = await editingApi.cellEditPage(base, session.session_id, page, 250, []);
-        for (const [index, ref] of batch.rowRefs.entries()) {
-          const values = batch.editableValues[index] ?? {};
-          if (values[identityColumn]?.trim().toLowerCase() === '__scale__')
-            throw new Error('The AI Code Designer supports categorical Codebooks.');
-          snapshot.push({ ref, values });
-        }
-        if (!batch.hasNext) break;
-      }
+      const snapshot = inspectedRows.data ?? (await readSnapshot());
+      if (
+        snapshot.some(({ values }) => values[identityColumn]?.trim().toLowerCase() === '__scale__')
+      )
+        throw new Error('The AI Code Designer supports categorical Codebooks.');
       const inserted = values.map((values) => ({
         id: `new:${String(nextRow.current++)}`,
         before: null,
@@ -282,6 +307,8 @@ export function useTableEditing({
   }
   return {
     rows,
+    effectiveRows,
+    inspectedRows,
     data: displayed.map((row) =>
       'sourceIndex' in row ? (rows.data?.rows[row.sourceIndex] ?? blank) : blank,
     ),

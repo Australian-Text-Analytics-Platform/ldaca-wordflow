@@ -98,3 +98,30 @@ it('opens Settings Help above the workspace dialog and returns to the same secti
   );
   expect(await opener.execute((element) => document.activeElement === element)).toBe(true);
 });
+
+
+it('returns the stacked workspace to the analysis and reopens Project from its bottom bar', async () => {
+  await browser.url('/');
+  const size = await browser.getWindowSize();
+  try {
+    for (const width of [700, 825]) {
+      await browser.setViewport({ width, height: 640 });
+      const collapse = role('button', { name: 'Collapse project panel', exact: true });
+      await collapse.scrollIntoView();
+      await collapse.click();
+      const expand = role('button', { name: 'Expand project panel', exact: true });
+      await expect(expand).toBeDisplayed();
+      const position = await expand.execute((element) => {
+        const bounds = element.getBoundingClientRect();
+        return { height: bounds.height, bottomGap: window.innerHeight - bounds.bottom };
+      }) as { height: number; bottomGap: number };
+      expect(position.height).toBeLessThan(48);
+      expect(Math.abs(position.bottomGap)).toBeLessThan(36);
+      await expand.execute((element) => element.focus());
+      await browser.keys(Key.Enter);
+      await expect(collapse).toExist();
+    }
+  } finally {
+    await browser.setViewport(size);
+  }
+});

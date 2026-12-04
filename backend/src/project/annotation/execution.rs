@@ -687,6 +687,7 @@ mod tests {
             inference: Inference {
                 provider: Uuid::new_v4(),
                 model: "fixture".into(),
+                task_context: None,
                 prompt: "test".into(),
                 temperature: None,
                 reasoning: Default::default(),

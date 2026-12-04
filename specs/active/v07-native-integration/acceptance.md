@@ -823,3 +823,38 @@ Local verification on macOS:
 Windows compilation and Linux worker/process execution require their CI hosts.
 The existing Windows, physical-control and signed-runtime acceptance gates remain
 open. No release, updater publication or push is part of this remediation.
+
+## 0.7.14–0.7.19 native integration
+
+Desktop update availability checks run at startup when enabled and on manual
+request. The shared Save dialog carries the file type. Bundled exports stamp
+their members, and Excel text-limit failures name the column and point to
+alternatives in Help. Concordance and Quotation can publish rows without source
+text. Concordance Table details highlight the clicked match.
+
+Hosted deployments can configure OIDC sign-in buttons and read-only managed
+Annotation providers. Annotation stores optional Task context with the tab,
+uses model descriptions when available, accepts unambiguous wrapped label JSON,
+and shows Codebook conflicts across pages. Topic Modelling offers the
+Multilingual model when the input indicates it, uses “passage” in the UI and Help,
+and reflows its collapsible display controls in narrow panes.
+
+Observed checks on macOS:
+
+- The backend, desktop, server, and Rust analysis-library suites passed. The
+  backend covers ZIP timestamps, Excel limits, and publication without source
+  text. The hosted tests use fixture OIDC and managed-provider configurations.
+- The native server rejected both an unwritable path and a path under a
+  different owner before readiness. Both diagnostics included the failed path
+  and the OS cause.
+- The frontend passed 972 unit tests, 18 script tests, production build, lint,
+  and Knip. Thirteen Chromium scenarios covered the collapsed Project bar at two widths,
+  Concordance, the short-window Codebook, Annotation runs, responsive Topic
+  Modelling controls, four export formats, and the Excel failure and Help link.
+- The [native Topic Modelling measurements](../../../docs/reference/topic-modeling-performance.md)
+  record separate hierarchy and representative-word baselines. Six runs on fixed
+  embeddings produced identical assignments on the tested thread counts.
+
+Windows updater ownership and Save dialogs, the physical macOS Save dialog, and
+rootless Linux worker startup remain platform acceptance checks. Hosted
+configuration was exercised using local fixtures.

@@ -567,6 +567,7 @@ mod tests {
             .publish_quotation(
                 id,
                 QuotationPublish {
+                    include_source_text: None,
                     projection: Projection::Documents,
                     name: "Published partial".into(),
                     metadata: vec!["category".into()],

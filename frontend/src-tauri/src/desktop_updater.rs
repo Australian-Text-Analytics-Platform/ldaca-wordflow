@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -13,10 +13,8 @@ use tauri_plugin_store::StoreExt;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
-const AUTOMATIC_CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 const SETTINGS_STORE: &str = "updater-settings.json";
 const AUTOMATIC_CHECKS_KEY: &str = "automaticChecks";
-const LAST_CHECK_AT_KEY: &str = "lastCheckAt";
 const SKIPPED_VERSION_KEY: &str = "skippedVersion";
 pub(crate) const UPDATER_WINDOW_LABEL: &str = "updater";
 
@@ -130,6 +128,7 @@ fn transition_allowed(from: OperationPhase, to: OperationPhase) -> bool {
 #[derive(Default)]
 pub(crate) struct DesktopUpdaterState {
     check_gate: tokio::sync::Mutex<()>,
+    startup_checked: AtomicBool,
     operation: Mutex<UpdateOperation>,
 }
 
@@ -359,7 +358,6 @@ pub(crate) struct UpdatePreferences {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct StoredPreferences {
     automatic_checks: bool,
-    last_check_at: Option<u64>,
     skipped_version: Option<String>,
 }
 
@@ -367,7 +365,6 @@ impl Default for StoredPreferences {
     fn default() -> Self {
         Self {
             automatic_checks: true,
-            last_check_at: None,
             skipped_version: None,
         }
     }
@@ -386,9 +383,6 @@ fn load_preferences(app: &AppHandle) -> Result<StoredPreferences, String> {
             .get(AUTOMATIC_CHECKS_KEY)
             .and_then(|value| value.as_bool())
             .unwrap_or(true),
-        last_check_at: store
-            .get(LAST_CHECK_AT_KEY)
-            .and_then(|value| value.as_u64()),
         skipped_version: store
             .get(SKIPPED_VERSION_KEY)
             .and_then(|value| value.as_str().map(str::to_owned)),
@@ -404,18 +398,6 @@ fn save_automatic_checks(app: &AppHandle, enabled: bool) -> Result<(), String> {
         )
         .map_err(|error| error.to_string())?;
     store.set(AUTOMATIC_CHECKS_KEY, json!(enabled));
-    store.save().map_err(|error| error.to_string())
-}
-
-fn save_last_check_at(app: &AppHandle, checked_at: u64) -> Result<(), String> {
-    let store = app
-        .store(
-            app.state::<wordflow_storage::AppDirectories>()
-                .data
-                .join(SETTINGS_STORE),
-        )
-        .map_err(|error| error.to_string())?;
-    store.set(LAST_CHECK_AT_KEY, json!(checked_at));
     store.save().map_err(|error| error.to_string())
 }
 
@@ -450,20 +432,6 @@ fn clear_skipped_version(app: &AppHandle, version: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn now_epoch_seconds() -> Result<u64, String> {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .map_err(|error| error.to_string())
-}
-
-fn automatic_check_is_due(preferences: &StoredPreferences, now: u64) -> bool {
-    preferences.automatic_checks
-        && preferences.last_check_at.is_none_or(|last_check| {
-            now.saturating_sub(last_check) >= AUTOMATIC_CHECK_INTERVAL.as_secs()
-        })
-}
-
 fn should_present_update(manual: bool, skipped_version: Option<&str>, version: &str) -> bool {
     manual || skipped_version != Some(version)
 }
@@ -495,7 +463,7 @@ fn open_updater_window(app: &AppHandle, manual: bool) -> Result<(), String> {
     }
 
     let mode = if manual { "manual" } else { "available" };
-    WebviewWindowBuilder::new(
+    let builder = WebviewWindowBuilder::new(
         app,
         UPDATER_WINDOW_LABEL,
         WebviewUrl::App(format!("updater.html?mode={mode}").into()),
@@ -505,10 +473,23 @@ fn open_updater_window(app: &AppHandle, manual: bool) -> Result<(), String> {
     .min_inner_size(480.0, 480.0)
     .resizable(true)
     .maximizable(false)
-    .center()
-    .build()
-    .map(|_| ())
-    .map_err(|error| error.to_string())
+    .center();
+    #[cfg(windows)]
+    let builder = {
+        let owner = crate::documents::focused(app).or_else(|| {
+            app.webview_windows()
+                .into_values()
+                .find(|window| window.label().starts_with("project-"))
+        });
+        match owner {
+            Some(owner) => builder.owner(&owner).map_err(|error| error.to_string())?,
+            None => builder,
+        }
+    };
+    builder
+        .build()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 pub(crate) fn show_manual_check(app: AppHandle) {
@@ -525,38 +506,18 @@ pub(crate) fn schedule_automatic_check(app: AppHandle) {
         return;
     }
     tauri::async_runtime::spawn(async move {
-        let now = match now_epoch_seconds() {
-            Ok(now) => now,
-            Err(error) => {
-                eprintln!("Could not determine the updater check time: {error}");
-                return;
-            }
-        };
-        let preferences = match load_preferences(&app) {
-            Ok(preferences) => preferences,
-            Err(error) => {
-                eprintln!("Could not load updater preferences: {error}");
-                StoredPreferences::default()
-            }
-        };
-        if !automatic_check_is_due(&preferences, now) {
-            return;
-        }
-
         let state = app.state::<DesktopUpdaterState>();
         let _check_guard = state.check_gate.lock().await;
         let preferences = load_preferences(&app).unwrap_or_default();
-        if !automatic_check_is_due(&preferences, now) {
+        if !preferences.automatic_checks || state.startup_checked.swap(true, Ordering::AcqRel) {
             return;
         }
 
         let result = fetch_update(&app).await;
-        if let Err(error) = save_last_check_at(&app, now) {
-            eprintln!("Could not save the automatic update check time: {error}");
-        }
-
         match result {
             Ok(Some(update)) => {
+                #[cfg(windows)]
+                crate::documents::wait_for_project_window(&app).await;
                 let metadata = UpdateMetadata::from(&update);
                 let current_preferences = load_preferences(&app).unwrap_or_default();
                 if !current_preferences.automatic_checks
@@ -611,12 +572,6 @@ pub(crate) async fn check_for_updates(
     let _check_guard = state.check_gate.lock().await;
     state.clear_for_check()?;
     let result = fetch_update(&app).await;
-    if let Ok(now) = now_epoch_seconds() {
-        if let Err(error) = save_last_check_at(&app, now) {
-            eprintln!("Could not save the manual update check time: {error}");
-        }
-    }
-
     match result? {
         Some(update) => {
             let metadata = UpdateMetadata::from(&update);
@@ -759,9 +714,6 @@ pub(crate) fn set_automatic_update_checks(
     crate::documents::document(&window).map_err(|error| error.to_string())?;
     require_updates(app.config())?;
     save_automatic_checks(&app, enabled)?;
-    if enabled {
-        schedule_automatic_check(app);
-    }
     Ok(UpdatePreferences {
         automatic_checks: enabled,
     })
@@ -785,9 +737,8 @@ pub(crate) fn handle_window_event(window: &Window, event: &WindowEvent) -> bool 
 #[cfg(test)]
 mod tests {
     use super::{
-        automatic_check_is_due, should_present_update, transition_allowed, validated_update_link,
-        DesktopUpdaterState, OperationPhase, StoredPreferences, UpdaterSnapshot,
-        AUTOMATIC_CHECK_INTERVAL,
+        should_present_update, transition_allowed, validated_update_link, DesktopUpdaterState,
+        OperationPhase, StoredPreferences, UpdaterSnapshot,
     };
     #[test]
     fn up_to_date_serializes_the_installed_version_and_bundled_notes() {
@@ -826,47 +777,8 @@ mod tests {
     }
 
     #[test]
-    fn automatic_checks_default_to_enabled_and_due() {
-        let preferences = StoredPreferences::default();
-
-        assert!(automatic_check_is_due(&preferences, 1_000));
-    }
-
-    #[test]
-    fn disabled_automatic_checks_are_not_due() {
-        let preferences = StoredPreferences {
-            automatic_checks: false,
-            last_check_at: None,
-            skipped_version: None,
-        };
-
-        assert!(!automatic_check_is_due(&preferences, 1_000));
-    }
-
-    #[test]
-    fn recent_automatic_check_is_not_due() {
-        let now = AUTOMATIC_CHECK_INTERVAL.as_secs() + 100;
-        let preferences = StoredPreferences {
-            automatic_checks: true,
-            last_check_at: Some(101),
-            skipped_version: None,
-        };
-
-        assert!(!automatic_check_is_due(&preferences, now));
-    }
-
-    #[test]
-    fn automatic_check_becomes_due_after_twenty_four_hours() {
-        let preferences = StoredPreferences {
-            automatic_checks: true,
-            last_check_at: Some(100),
-            skipped_version: None,
-        };
-
-        assert!(automatic_check_is_due(
-            &preferences,
-            100 + AUTOMATIC_CHECK_INTERVAL.as_secs()
-        ));
+    fn automatic_checks_default_to_enabled() {
+        assert!(StoredPreferences::default().automatic_checks);
     }
 
     #[test]

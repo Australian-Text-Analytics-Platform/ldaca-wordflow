@@ -73,9 +73,11 @@ export function ThreeColumnLayout({
               <InsetCard
                 ref={mainRef}
                 role="main"
-                className={`relative h-full p-2 pt-0 pl-0 ${isRightCollapsed ? 'pr-2' : 'pr-0'} max-md:h-auto max-md:min-h-[calc(100dvh-3.5rem)] max-md:w-full! max-md:min-w-0! max-md:px-2 @max-[639px]/project-shell:h-auto @max-[639px]/project-shell:min-h-[calc(100dvh-3.5rem)] @max-[639px]/project-shell:w-full! @max-[639px]/project-shell:min-w-0! @max-[639px]/project-shell:px-2 ${
-                  isResizing ? 'transition-none' : 'transition-all duration-300 ease-in-out'
-                }`}
+                className={`relative h-full p-2 pt-0 pl-0 ${isRightCollapsed ? 'pr-2' : 'pr-0'} max-md:w-full! max-md:min-w-0! max-md:px-2 @max-[639px]/project-shell:w-full! @max-[639px]/project-shell:min-w-0! @max-[639px]/project-shell:px-2 ${
+                  isRightCollapsed
+                    ? 'max-md:h-auto max-md:min-h-0 max-md:flex-1 @max-[639px]/project-shell:h-auto @max-[639px]/project-shell:min-h-0 @max-[639px]/project-shell:flex-1'
+                    : 'max-md:h-auto max-md:min-h-[calc(100dvh-3.5rem)] @max-[639px]/project-shell:h-auto @max-[639px]/project-shell:min-h-[calc(100dvh-3.5rem)]'
+                } ${isResizing ? 'transition-none' : 'transition-all duration-300 ease-in-out'}`}
                 style={{
                   width: isRightCollapsed ? '100%' : `${String((1 - asidePanelRatio) * 100)}%`,
                   minWidth: 280,
@@ -107,7 +109,7 @@ export function ThreeColumnLayout({
                 ref={asideRef}
                 className={`relative flex h-full flex-col bg-transparent ${isResizing ? 'transition-none' : 'transition-all duration-300 ease-in-out'} ${
                   isRightCollapsed
-                    ? 'min-w-0 w-0 overflow-visible flex-none'
+                    ? 'min-w-0 w-0 overflow-visible flex-none max-md:h-auto max-md:w-full! @max-[639px]/project-shell:h-auto @max-[639px]/project-shell:w-full!'
                     : 'min-w-[320px] overflow-hidden max-md:h-[70dvh] max-md:w-full! max-md:min-w-0! max-md:flex-none @max-[639px]/project-shell:h-[70dvh] @max-[639px]/project-shell:w-full! @max-[639px]/project-shell:min-w-0! @max-[639px]/project-shell:flex-none'
                 }`}
                 style={

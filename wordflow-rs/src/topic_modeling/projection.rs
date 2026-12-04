@@ -905,6 +905,27 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "manual performance baseline"]
+    fn migration_v07_hierarchy_baseline() {
+        let topic_count = 1197;
+        let dimensions = 384;
+        let leaves = (0..topic_count)
+            .map(|id| Leaf {
+                id,
+                segment_count: 1,
+                embedding_sum: (0..dimensions)
+                    .map(|dimension| (((id + 1) * (dimension + 5) % 65521) as f64).sin())
+                    .collect(),
+                term_counts: Vec::new(),
+            })
+            .collect::<Vec<_>>();
+        let start = std::time::Instant::now();
+        let tree = build_average_linkage_tree(&leaves).unwrap();
+        eprintln!("Native hierarchy baseline: {topic_count} topics × {dimensions} dimensions, one thread, {:?}", start.elapsed());
+        assert_eq!(tree.len(), topic_count - 1);
+    }
+
+    #[test]
     fn cosine_average_linkage_merges_nearest_topics_first() {
         let context = fixture();
         let projected = leaf_projection_ids(&context, 2).unwrap();

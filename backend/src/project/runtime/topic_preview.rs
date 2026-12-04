@@ -211,7 +211,7 @@ impl ProjectRuntime {
                 runtime
                     .with_writable_project(move |p| {
                         p.run_topic_model(tab, id, request, cache, |stage, fraction| {
-                            context.progress(stage, fraction)
+                            context.progress(topic_progress_label(stage), fraction)
                         })
                     })
                     .await
@@ -302,7 +302,7 @@ impl ProjectRuntime {
                             db.preview_topic_model(tab, input, cache, |stage, fraction| {
                                 progress.send_replace(Update::Preparing {
                                     preview_id: id,
-                                    stage: stage.into(),
+                                    stage: topic_progress_label(stage).into(),
                                     fraction,
                                 });
                             })
@@ -462,6 +462,15 @@ impl ProjectRuntime {
             )
         })
         .await
+    }
+}
+
+fn topic_progress_label(stage: &str) -> &str {
+    match stage {
+        "Segmenting documents" => "Splitting documents into passages",
+        "Embedding segments" => "Embedding passages",
+        "Clustering segments" => "Grouping passages into topics",
+        _ => stage,
     }
 }
 

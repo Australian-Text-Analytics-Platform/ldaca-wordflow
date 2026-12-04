@@ -3353,6 +3353,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "task_context": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "temperature": {
             "format": "double",
             "type": [
@@ -3799,6 +3805,23 @@
           "median"
         ],
         "type": "string"
+      },
+      "ModelInfo": {
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
       },
       "MutationStamp": {
         "properties": {
@@ -4662,6 +4685,12 @@
           "filter": {
             "$ref": "#/components/schemas/ConcordanceFilter"
           },
+          "include_source_text": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "metadata": {
             "items": {
               "type": "string"
@@ -4776,6 +4805,12 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "include_source_text": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "metadata": {
             "items": {
@@ -6142,6 +6177,21 @@
             "type": "object"
           }
         ]
+      },
+      "SignInProvider": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "type": "object"
       },
       "SkippedImportFile": {
         "properties": {
@@ -7774,6 +7824,26 @@
         "tags": []
       }
     },
+    "/api/ai/managed-providers": {
+      "get": {
+        "operationId": "managed_ai_list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectionInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "tags": []
+      }
+    },
     "/api/ai/providers": {
       "get": {
         "operationId": "ai_http_list",
@@ -8237,6 +8307,49 @@
         ]
       }
     },
+    "/api/ai/providers/{id}/model-catalogue": {
+      "get": {
+        "operationId": "ai_http_model_catalogue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ModelInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Invalid request or operation failed"
+          }
+        },
+        "tags": [
+          "ai_http"
+        ]
+      }
+    },
     "/api/ai/providers/{id}/models": {
       "get": {
         "operationId": "ai_http_models",
@@ -8347,6 +8460,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "tags": []
+      }
+    },
+    "/api/auth/providers": {
+      "get": {
+        "operationId": "sign_in_providers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SignInProvider"
+                  },
+                  "type": "array"
                 }
               }
             }

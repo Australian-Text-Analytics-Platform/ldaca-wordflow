@@ -30,7 +30,8 @@ sanitization, the duplicates get numbered suffixes that skip names already
 requested by other Data Blocks. Export includes all committed
 rows and columns, regardless of Data View paging, filters or unsaved edits.
 CSV includes a UTF-8 BOM and represents nested cells as JSON. Excel supports up to
-16,384 columns and 1,048,575 data rows plus a header. Parquet preserves typed
+16,384 columns, 1,048,575 data rows plus a header, and 32,767 characters
+per cell. For longer text, export as CSV, JSON, or Parquet. Parquet preserves typed
 values; use `.wfpj` to retain Wordflow's extension annotations too.
 
 ### Wordflow project

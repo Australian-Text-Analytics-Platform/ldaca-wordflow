@@ -32,7 +32,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   acceptPreferences(defaultPreferences);
   vi.mocked(aiApi.aiConnections).mockResolvedValue([connection]);
-  vi.mocked(aiApi.aiModels).mockResolvedValue(['synthetic-model']);
+  vi.mocked(aiApi.aiModels).mockResolvedValue([{ id: 'synthetic-model', description: null }]);
   vi.mocked(request).mockResolvedValue({
     json: async () => ({
       location_scope: 'server',

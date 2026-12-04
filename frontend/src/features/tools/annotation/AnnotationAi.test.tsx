@@ -113,7 +113,7 @@ beforeEach(() => {
       built_in: true,
     },
   ]);
-  vi.mocked(aiApi.aiModels).mockResolvedValue(['system']);
+  vi.mocked(aiApi.aiModels).mockResolvedValue([{ id: 'system', description: null }]);
   vi.mocked(aiApi.aiCapabilities).mockResolvedValue({
     thinking: [],
     efforts: [],

@@ -64,13 +64,13 @@ impl TopicRequest {
         if !(4..=model.token_limit).contains(&self.max_segment_tokens.unwrap_or(model.token_limit))
         {
             return Err(Error::invalid(format!(
-                "Segment length must be between 4 and {} tokens",
+                "Passage length must be between 4 and {} tokens",
                 model.token_limit
             )));
         }
         if self.minimum_topic_size != 10 || self.tokenizer.trim().is_empty() {
             return Err(Error::invalid(
-                "Choose a tokenizer. Native Topic fitting uses a fixed minimum size of 10 segments.",
+                "Choose a tokenizer. Native Topic fitting uses a fixed minimum size of 10 passages.",
             ));
         }
         if self.requested_topic_count == Some(0) {

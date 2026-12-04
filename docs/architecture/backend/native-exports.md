@@ -9,6 +9,7 @@ own transaction; inspection is an explanation, not an authorization token.
 ## Snapshot and destination ownership
 
 Data files use one read-only source transaction, including all members of a ZIP.
+ZIP members share a captured export time in their standard and UTC modification timestamps.
 Project export attaches a fresh destination and starts one transaction. Its first
 write claims the destination database. DuckDB permits writes to only one attached
 database per transaction, preventing source writes even from side-effecting View
