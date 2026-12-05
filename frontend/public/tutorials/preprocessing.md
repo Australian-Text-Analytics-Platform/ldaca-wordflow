@@ -243,13 +243,20 @@ Group makes one Data Block per group of a column (not to be confused with Aggreg
 Choose the column beside **Split by**; the choices below it depend on the column's type. A text, category or true/false column is listed only if it has 50 or fewer different values, because each value becomes a Data Block, and shows that number, such as *party (4 values)*; empty values are not counted. A column with more values is left out of the list. Number, date, date and time and elapsed time columns are always listed, because they are grouped into ranges or periods. Each column starts with the symbol of its type, the one the Data Editor shows in its column headers, such as **123** for a whole number or a calendar for a date; hover it to read the type's name. The **?** beside **Split by** gives this rule in brief. If no column can be grouped, a line under **Split by** says so.
 
 - For **text** and **category** columns, each value is a group. Values are listed with their row counts: text most frequent first, a category in its own order, with **(empty)** last.
-- For **dates**, group by year, year and month, or day.
+- For **dates**, use ranges of a fixed length from a start, or split the full range into a number of equal time ranges. A line under the choices gives the first and last dates in the column.
+  - **Ranges starting at** takes a start, a length and a unit: years, months, weeks or days, and also hours or minutes for a date and time column. It begins as one Data Block per year. Use `1 month` or `1 day` for one per month or day, `5 years` from `1990` for five-year ranges, `1 year` from `July` for financial years, or `15 minutes` for social media posts.
+  - Years and months start at a year and month. Weeks and days start on a date, and hours and minutes also at a time. Until you set a start, ranges begin with the first date in the column: its year for years and months, its day for days, hours and minutes, and the Monday on or before it for weeks.
+  - Dates before the start form one group, such as `Before 1990`.
+  - Ranges are named by their first and last year, month, day or minute, such as `1990 to 1994`, `1990-07 to 1991-06`, `2024-01-01 to 2024-01-07` or `2024-01-05 09:00 to 09:14`. A range of length 1 has one name, such as `1996` or `2024-01-05 09:00`.
+  - **Split the full range into** equal time ranges divides the time between the first and last dates. Ranges of about a month or more each, and all ranges of a date column with no time of day, are cut in whole days, so they can differ in length by a day. Shorter ranges are cut to the minute.
+  - Times are in UTC, as Wordflow stores them.
 - For **numbers**, use ranges of a fixed size from a start value, or split the full range into a number of equal ranges.
+- The last range of a fixed length or size is named up to the last date or highest value in the data, such as `2025 to 2026` when the dates end in 2026, or `90 to 93`. Ranges with no rows are not listed.
 - For **elapsed time**, choose how many minutes each Data Block covers, counted from `0:00`, for example `5:00 to under 10:00`.
 
 ![Group by party, with three small groups unticked](tutorials/assets/preprocessing/group_values.png)
 
-![Group by a date column, one Data Block per year and month](tutorials/assets/preprocessing/group_dates.png)
+![Group by a date and time column, one Data Block per week](tutorials/assets/preprocessing/group_dates.png)
 
 Every group starts ticked; untick any you don't need, or use **Select all** and **Select none**. The button shows how many Data Blocks will be made. Each Data Block is a Filter of the source, named like `speeches · Labor`; change the first part of the names under **New Data Block names**. At most 50 Data Blocks are made at a time. If a column has more groups, narrow the data first, for example with Filter.
 

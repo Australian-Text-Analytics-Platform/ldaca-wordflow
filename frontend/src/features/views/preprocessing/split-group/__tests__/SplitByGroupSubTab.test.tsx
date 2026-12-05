@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DateDay, Field, Int64, Utf8 } from 'apache-arrow';
+import { DateDay, Field, Int64, TimestampMicrosecond, Utf8 } from 'apache-arrow';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDistinctValueColumns } from '@/api';
@@ -25,11 +25,21 @@ vi.mock('@/features/workspace/common/hooks/useWorkspaceActions', () => ({
 vi.mock('../../builder/BuilderToolCard', () => ({
   BuilderToolCard: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
+// Each test answers the tool's SQL (the range of dates, the group counts) by its text.
+const sqlRows = vi.hoisted(() => ({
+  answer: (_sql: string): Record<string, unknown>[] | undefined => undefined,
+}));
 vi.mock('../../builder/useBuilderSql', () => ({
-  useBuilderSql: () => ({ data: undefined, error: null }),
+  useBuilderSql: (_workspaceId: string | null, _nodeId: string | null, sql: string | null) => {
+    const rows = sql ? sqlRows.answer(sql) : undefined;
+    return { data: rows ? { rows } : undefined, error: null };
+  },
 }));
 
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
+// Radix Select asks for these when its list opens.
+window.HTMLElement.prototype.hasPointerCapture = vi.fn();
+window.HTMLElement.prototype.releasePointerCapture = vi.fn();
 
 const columns: BuilderInput['columns'] = [
   { name: 'text', kind: 'text' },
@@ -75,6 +85,7 @@ const listed = (found: Record<string, number>) => {
 describe('Group: columns offered under Split by', () => {
   beforeEach(() => {
     vi.mocked(getDistinctValueColumns).mockReset();
+    sqlRows.answer = () => undefined;
   });
 
   it('groups text, category and true/false columns by their values', () => {
@@ -211,5 +222,186 @@ describe('Group: columns offered under Split by', () => {
 
     expect(await screen.findByRole('option', { name: 'speaker' })).toBeInTheDocument();
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  });
+});
+
+describe('Group: ranges of a date column (Chao, 4 Dec 2026)', () => {
+  const micros = (moment: number) => moment * 1_000;
+  const datedColumns: BuilderInput['columns'] = [
+    ...columns,
+    {
+      name: 'posted',
+      kind: 'date',
+      typeLabel: 'date and time',
+      field: new Field('posted', new TimestampMicrosecond('UTC')),
+    },
+  ];
+
+  beforeEach(() => {
+    vi.mocked(getDistinctValueColumns).mockReset();
+    listed({});
+    sqlRows.answer = (sql) => {
+      // The dates run from Tuesday 12 March 1996 to 28 November 2025.
+      if (sql.includes('MIN(') && sql.includes('"date"')) {
+        return [{ low: micros(Date.UTC(1996, 2, 12)), high: micros(Date.UTC(2025, 10, 28)) }];
+      }
+      // The posts run from Friday 5 January 2024, 09:13, to the Sunday night.
+      if (sql.includes('MIN(') && sql.includes('"posted"')) {
+        return [
+          {
+            low: micros(Date.UTC(2024, 0, 5, 9, 13)),
+            high: micros(Date.UTC(2024, 0, 7, 22, 40)),
+          },
+        ];
+      }
+      // One year at a time from the first year in the data, 1996.
+      if (sql.includes('< 23952 THEN -1') && sql.includes('/ 12)')) {
+        return [
+          { value: 0, n: 30 },
+          { value: 29, n: 4 },
+        ];
+      }
+      // Every 5 years from 1990: two rows before the start.
+      if (sql.includes('< 23880 THEN -1') && sql.includes('/ 60)')) {
+        return [
+          { value: -1, n: 2 },
+          { value: 1, n: 16 },
+          { value: 7, n: 3 },
+        ];
+      }
+      // Every 6 hours from midnight on the posts' first day.
+      if (sql.includes('"posted"') && sql.includes('/ 360)')) {
+        return [
+          { value: 1, n: 7 },
+          { value: 11, n: 2 },
+        ];
+      }
+      // Three equal time ranges.
+      if (sql.includes('ELSE 2 END')) {
+        return [
+          { value: 0, n: 5 },
+          { value: 2, n: 9 },
+        ];
+      }
+      return undefined;
+    };
+  });
+
+  const chooseColumn = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    renderTool(datedColumns);
+    await user.click(screen.getByRole('combobox', { name: 'Split by column' }));
+    await user.click(await screen.findByRole('option', { name }));
+  };
+  // Each group as "label: rows".
+  const groupLabels = () =>
+    screen.getAllByRole('listitem').map((item) => {
+      const label = within(item).getByTitle(/./).textContent;
+      return `${label}: ${item.textContent.slice(label.length)}`;
+    });
+  const unitNames = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('combobox', { name: 'Range length unit' }));
+    const names = screen.getAllByRole('option').map((option) => option.textContent);
+    await user.keyboard('{Escape}');
+    return names;
+  };
+
+  it('makes one Data Block per year until the ranges are changed', async () => {
+    const user = userEvent.setup();
+    await chooseColumn(user, 'date');
+
+    expect(screen.getByRole('radio', { name: 'Ranges starting at' })).toBeChecked();
+    expect(
+      screen.getByRole('radio', { name: /Split the full range into .* equal time ranges/ }),
+    ).not.toBeChecked();
+    // The ranges start in the first year of the data.
+    expect(screen.getByRole('spinbutton', { name: 'Start year' })).toHaveValue(1996);
+    expect(screen.getByRole('combobox', { name: 'Start month' })).toHaveTextContent('January');
+    expect(screen.getByRole('spinbutton', { name: 'Range length' })).toHaveValue(1);
+    expect(screen.getByRole('combobox', { name: 'Range length unit' })).toHaveTextContent('year');
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'The dates run from 1996-03-12 to 2025-11-28. Dates before the start form one group.',
+    );
+    expect(groupLabels()).toEqual(['1996: 30 rows', '2025: 4 rows']);
+    // The former Year, Year and month and Day choices are lengths of 1 now.
+    expect(screen.queryByRole('radio', { name: 'Year' })).not.toBeInTheDocument();
+  });
+
+  it('puts the dates before a typed start in one group and ends the last range at the data', async () => {
+    const user = userEvent.setup();
+    await chooseColumn(user, 'date');
+    const startYear = screen.getByRole('spinbutton', { name: 'Start year' });
+    const length = screen.getByRole('spinbutton', { name: 'Range length' });
+    await user.clear(startYear);
+    // The box can be emptied to type another year; nothing is listed meanwhile.
+    expect(startYear).toHaveValue(null);
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+    await user.type(startYear, '1990');
+    await user.clear(length);
+    await user.type(length, '5');
+
+    expect(screen.getByRole('combobox', { name: 'Range length unit' })).toHaveTextContent('years');
+    // 2025 to 2029 holds dates up to November 2025 only.
+    expect(groupLabels()).toEqual(['Before 1990: 2 rows', '1995 to 1999: 16 rows', '2025: 3 rows']);
+  });
+
+  it('offers hours and minutes only for a column with a time of day', async () => {
+    const user = userEvent.setup();
+    await chooseColumn(user, 'date');
+    expect(await unitNames(user)).toEqual(['year', 'month', 'week', 'day']);
+  });
+
+  it('starts shorter ranges on a day and, for hours and minutes, at a time', async () => {
+    const user = userEvent.setup();
+    await chooseColumn(user, 'posted');
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'The dates run from 2024-01-05 09:13 to 2024-01-07 22:40.',
+    );
+    expect(await unitNames(user)).toEqual(['year', 'month', 'week', 'day', 'hour', 'minute']);
+    expect(screen.queryByLabelText('Start date')).not.toBeInTheDocument();
+
+    // Weeks start on the Monday on or before the first day, days on that day.
+    await user.click(screen.getByRole('combobox', { name: 'Range length unit' }));
+    await user.click(screen.getByRole('option', { name: 'week' }));
+    expect(screen.queryByRole('spinbutton', { name: 'Start year' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Start date')).toHaveValue('2024-01-01');
+    expect(screen.queryByLabelText('Start time')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('combobox', { name: 'Range length unit' }));
+    await user.click(screen.getByRole('option', { name: 'day' }));
+    expect(screen.getByLabelText('Start date')).toHaveValue('2024-01-05');
+
+    await user.click(screen.getByRole('combobox', { name: 'Range length unit' }));
+    await user.click(screen.getByRole('option', { name: 'hour' }));
+    expect(screen.getByLabelText('Start date')).toHaveValue('2024-01-05');
+    expect(screen.getByLabelText('Start time')).toHaveValue('00:00');
+    const length = screen.getByRole('spinbutton', { name: 'Range length' });
+    await user.clear(length);
+    await user.type(length, '6');
+    expect(screen.getByRole('combobox', { name: 'Range length unit' })).toHaveTextContent('hours');
+    // The last range is named up to the last minute in the data.
+    expect(groupLabels()).toEqual([
+      '2024-01-05 06:00 to 11:59: 7 rows',
+      '2024-01-07 18:00 to 22:40: 2 rows',
+    ]);
+  });
+
+  it('splits the full range into equal time ranges, named by their first and last days', async () => {
+    const user = userEvent.setup();
+    await chooseColumn(user, 'date');
+    const count = screen.getByRole('spinbutton', { name: 'Number of time ranges' });
+    await user.clear(count);
+    await user.type(count, '3');
+
+    // Typing a number chooses the equal ranges, as the number boxes do.
+    expect(
+      screen.getByRole('radio', { name: /Split the full range into .* equal time ranges/ }),
+    ).toBeChecked();
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'The dates run from 1996-03-12 to 2025-11-28. The ranges are cut in whole days.',
+    );
+    // 10,854 days in three ranges of 3,618 days.
+    expect(groupLabels()).toEqual([
+      '1996-03-12 to 2006-02-05: 5 rows',
+      '2016-01-03 to 2025-11-28: 9 rows',
+    ]);
   });
 });

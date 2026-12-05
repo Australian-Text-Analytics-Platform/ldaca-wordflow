@@ -6,30 +6,64 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SearchableSelect } from '@/components/ui/searchable-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { distinctValueColumnsQuery } from '@/features/views/common/distinctValueColumns';
 import { columnOption } from '@/features/workspace/common/columnTypeOptions';
 import { useWorkspaceActions } from '@/features/workspace/common/hooks/useWorkspaceActions';
+import { isArrowTimestampField } from '@/lib/arrow/arrowTable';
 import { BuilderToolCard } from '../builder/BuilderToolCard';
 import type { BuilderInput } from '../builder/builderTypes';
 import { useBuilderSql } from '../builder/useBuilderSql';
 import {
-  type DateGrouping,
+  type DateRangeUnit,
   type Grouping,
   MAX_GROUPS,
   NO_GROUP_COLUMN_REASON,
   SPLIT_BY_HELP,
-  defaultGrouping,
+  dateBinCut,
+  dateRangeSql,
+  defaultStartDay,
+  formatDay,
+  formatMinute,
   groupBlockName,
   groupColumnOptions,
   groupCountSql,
+  momentFromMicros,
+  parseMoment,
   rangeSql,
   toGroups,
+  utcMoment,
 } from './splitGroups';
 
-const DATE_OPTIONS: { value: DateGrouping; label: string }[] = [
-  { value: 'year', label: 'Year' },
-  { value: 'year_month', label: 'Year and month' },
-  { value: 'date', label: 'Day' },
+/** The lengths a date range can be counted in, as "1 year" and "5 years". */
+const DATE_UNITS: { value: DateRangeUnit; one: string; many: string }[] = [
+  { value: 'years', one: 'year', many: 'years' },
+  { value: 'months', one: 'month', many: 'months' },
+  { value: 'weeks', one: 'week', many: 'weeks' },
+  { value: 'days', one: 'day', many: 'days' },
+  { value: 'hours', one: 'hour', many: 'hours' },
+  { value: 'minutes', one: 'minute', many: 'minutes' },
+];
+
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 
 /**
@@ -50,7 +84,19 @@ export function SplitByGroupSubTab({
 }) {
   const { createDerivedNode } = useWorkspaceActions();
   const [column, setColumn] = useState('');
-  const [dateBy, setDateBy] = useState<DateGrouping>('year');
+  // A date column is split into ranges of a fixed length from a start (one
+  // per year until changed), or into equal time ranges.
+  const [dateMode, setDateMode] = useState<'interval' | 'bins'>('interval');
+  const [dateSize, setDateSize] = useState('1');
+  const [dateUnit, setDateUnit] = useState<DateRangeUnit>('years');
+  // Years and months start at a year and month; the shorter units at a day,
+  // and hours and minutes at a time on it. Null until typed: the start is
+  // then taken from the column's first date.
+  const [dateStartYear, setDateStartYear] = useState<string | null>(null);
+  const [dateStartMonth, setDateStartMonth] = useState('1');
+  const [dateStartDay, setDateStartDay] = useState<string | null>(null);
+  const [dateStartTime, setDateStartTime] = useState('00:00');
+  const [dateBinCount, setDateBinCount] = useState('5');
   const [numberMode, setNumberMode] = useState<'interval' | 'bins'>('interval');
   const [start, setStart] = useState('0');
   const [size, setSize] = useState('10');
@@ -83,27 +129,85 @@ export function SplitByGroupSubTab({
 
   const columnInfo = input?.columns.find((item) => item.name === column);
   const kind = columnInfo?.kind ?? 'text';
+  // The column's lowest and highest values: the full range that equal ranges
+  // divide, and where the name of the last fixed-size range ends.
   const range = useBuilderSql(
     workspaceId,
     input?.id ?? null,
-    input && column && kind === 'number' && numberMode === 'bins'
-      ? rangeSql(input.id, column)
-      : null,
+    input && column && kind === 'number' ? rangeSql(input.id, column) : null,
   );
   const low = Number(range.data?.rows[0]?.low);
   const high = Number(range.data?.rows[0]?.high);
 
-  let grouping: Grouping | null = column ? defaultGrouping(kind) : null;
-  if (grouping?.kind === 'dates') grouping = { kind: 'dates', by: dateBy };
-  if (grouping?.kind === 'elapsed') grouping = { kind: 'elapsed', minutes: Number(stepMinutes) };
-  if (kind === 'number') {
+  // The same for a date column, and where its ranges start until a start is typed.
+  const dateRange = useBuilderSql(
+    workspaceId,
+    input?.id ?? null,
+    input && column && kind === 'date' ? dateRangeSql(input.id, column) : null,
+  );
+  const firstMoment = momentFromMicros(dateRange.data?.rows[0]?.low);
+  const lastMoment = momentFromMicros(dateRange.data?.rows[0]?.high);
+  // Hours and minutes need a time of day; a column of unknown type may have one.
+  const hasTime = columnInfo?.field ? isArrowTimestampField(columnInfo.field) : true;
+  const dateUnits = DATE_UNITS.filter(
+    (unit) => hasTime || (unit.value !== 'hours' && unit.value !== 'minutes'),
+  );
+  const unit = dateUnits.some((option) => option.value === dateUnit) ? dateUnit : 'days';
+  const startsOnMonth = unit === 'years' || unit === 'months';
+  const startsAtTime = unit === 'hours' || unit === 'minutes';
+  const startYear =
+    dateStartYear ?? (firstMoment === null ? '' : String(new Date(firstMoment).getUTCFullYear()));
+  const startDay = dateStartDay ?? (firstMoment === null ? '' : defaultStartDay(firstMoment, unit));
+  const dateStart = startsOnMonth
+    ? startYear.trim()
+      ? utcMoment(Number(startYear), Number(dateStartMonth))
+      : null
+    : parseMoment(startDay, startsAtTime ? dateStartTime : '00:00');
+  const formatMoment = hasTime ? formatMinute : formatDay;
+
+  let grouping: Grouping | null = null;
+  if (column && kind === 'date') {
+    if (dateMode === 'interval') {
+      grouping =
+        dateStart !== null && dateSize.trim()
+          ? {
+              kind: 'dateInterval',
+              start: dateStart,
+              size: Number(dateSize),
+              unit,
+              last: lastMoment ?? undefined,
+            }
+          : null;
+    } else {
+      grouping =
+        firstMoment !== null && lastMoment !== null && dateBinCount.trim()
+          ? {
+              kind: 'dateBins',
+              count: Number(dateBinCount),
+              low: firstMoment,
+              high: lastMoment,
+              withTime: hasTime,
+            }
+          : null;
+    }
+  } else if (column && kind === 'number') {
     grouping =
       numberMode === 'interval'
-        ? { kind: 'interval', start: Number(start), size: Number(size) }
+        ? {
+            kind: 'interval',
+            start: Number(start),
+            size: Number(size),
+            max: Number.isFinite(high) ? high : undefined,
+          }
         : Number.isFinite(low) && Number.isFinite(high) && Number(binCount) >= 1
           ? { kind: 'bins', count: Math.floor(Number(binCount)), low, high }
           : null;
+  } else if (column && kind === 'elapsed') {
+    grouping = { kind: 'elapsed', minutes: Number(stepMinutes) };
+  } else if (column) {
+    grouping = { kind: 'values' };
   }
+  const binCut = grouping?.kind === 'dateBins' ? dateBinCut(grouping) : null;
   const sql =
     input && column && grouping
       ? groupCountSql(input.id, column, grouping, columnInfo?.typeLabel === 'category')
@@ -187,6 +291,10 @@ export function SplitByGroupSubTab({
             value={column}
             onChange={(next) => {
               setColumn(next);
+              // A typed start belongs to the column it was typed for; another
+              // column starts at its own first date.
+              setDateStartYear(null);
+              setDateStartDay(null);
               resetTicks();
             }}
             placeholder="Choose a column"
@@ -207,22 +315,155 @@ export function SplitByGroupSubTab({
       </div>
 
       {column && kind === 'date' ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-body">One Data Block per</span>
-          {DATE_OPTIONS.map((option) => (
-            <label key={option.value} className="flex items-center gap-1.5 text-body">
+        <div className="space-y-2">
+          {/* Not one label: a click on a list would otherwise go to the radio. */}
+          <div className="flex flex-wrap items-center gap-2 text-body">
+            <label className="flex items-center gap-2">
               <input
                 type="radio"
                 name="split-date"
-                checked={dateBy === option.value}
+                checked={dateMode === 'interval'}
                 onChange={() => {
-                  setDateBy(option.value);
+                  setDateMode('interval');
                   resetTicks();
                 }}
               />
-              {option.label}
+              Ranges starting at
             </label>
-          ))}
+            {startsOnMonth ? (
+              <>
+                <Input
+                  aria-label="Start year"
+                  type="number"
+                  min={1}
+                  max={9999}
+                  step={1}
+                  value={startYear}
+                  className="h-7 w-20"
+                  onChange={(event) => {
+                    setDateStartYear(event.target.value);
+                    setDateMode('interval');
+                    resetTicks();
+                  }}
+                />
+                <Select
+                  value={dateStartMonth}
+                  onValueChange={(next) => {
+                    setDateStartMonth(next);
+                    setDateMode('interval');
+                    resetTicks();
+                  }}
+                >
+                  <SelectTrigger className="h-7 w-32" aria-label="Start month">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MONTHS.map((month, index) => (
+                      <SelectItem key={month} value={String(index + 1)}>
+                        {month}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </>
+            ) : (
+              <Input
+                aria-label="Start date"
+                type="date"
+                placeholder="YYYY-MM-DD"
+                value={startDay}
+                className="h-7 w-36"
+                onChange={(event) => {
+                  setDateStartDay(event.target.value);
+                  setDateMode('interval');
+                  resetTicks();
+                }}
+              />
+            )}
+            {startsAtTime ? (
+              <Input
+                aria-label="Start time"
+                type="time"
+                value={dateStartTime}
+                className="h-7 w-32"
+                onChange={(event) => {
+                  setDateStartTime(event.target.value);
+                  setDateMode('interval');
+                  resetTicks();
+                }}
+              />
+            ) : null}
+            of
+            <Input
+              aria-label="Range length"
+              type="number"
+              min={1}
+              step={1}
+              value={dateSize}
+              className="h-7 w-20"
+              onChange={(event) => {
+                setDateSize(event.target.value);
+                setDateMode('interval');
+                resetTicks();
+              }}
+            />
+            <Select
+              value={unit}
+              onValueChange={(next) => {
+                setDateUnit(dateUnits.find((option) => option.value === next)?.value ?? 'years');
+                setDateMode('interval');
+                resetTicks();
+              }}
+            >
+              <SelectTrigger className="h-7 w-28" aria-label="Range length unit">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {dateUnits.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {Number(dateSize) === 1 ? option.one : option.many}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <label className="flex flex-wrap items-center gap-2 text-body">
+            <input
+              type="radio"
+              name="split-date"
+              checked={dateMode === 'bins'}
+              onChange={() => {
+                setDateMode('bins');
+                resetTicks();
+              }}
+            />
+            Split the full range into
+            <Input
+              aria-label="Number of time ranges"
+              type="number"
+              min={1}
+              max={MAX_GROUPS}
+              step={1}
+              value={dateBinCount}
+              className="h-7 w-20"
+              onChange={(event) => {
+                setDateBinCount(event.target.value);
+                setDateMode('bins');
+                resetTicks();
+              }}
+            />
+            equal time ranges
+          </label>
+          {firstMoment !== null && lastMoment !== null ? (
+            <p role="note" className="text-label-secondary text-description">
+              The dates run from {formatMoment(firstMoment)} to {formatMoment(lastMoment)}.{' '}
+              {dateMode === 'interval'
+                ? 'Dates before the start form one group.'
+                : binCut === 'minutes'
+                  ? 'The ranges are cut to the minute.'
+                  : 'The ranges are cut in whole days.'}
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -361,7 +602,12 @@ export function SplitByGroupSubTab({
       {tooMany ? (
         <p className="text-body text-error">
           This column has more than {MAX_GROUPS} groups. Narrow the data first (for example with
-          Filter), or use wider date periods or ranges.
+          Filter), or use longer or wider ranges.
+        </p>
+      ) : null}
+      {dateRange.error ? (
+        <p className="text-body text-error">
+          Could not read the range of dates: {dateRange.error.message}
         </p>
       ) : null}
       {counts.error ? (
