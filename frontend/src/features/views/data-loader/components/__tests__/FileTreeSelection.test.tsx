@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { FileTreeNode } from '../../types';
+import { FILE_ADD_DRAG_MIME_TYPE } from '@/stores/fileAddDragStore';
 import { FileTree } from '../FileTree';
 
 // The help icon needs the app's TooltipProvider; these tests do not cover it.
@@ -168,5 +169,42 @@ describe('FileTree multi-select (#138)', () => {
     await user.click(screen.getByRole('button', { name: 'Download' }));
 
     expect(callbacks.onDownloadMany).toHaveBeenCalledWith(['one.csv', 'speeches']);
+  });
+});
+
+describe('FileTree drag to the Project Graph', () => {
+  const addPayload = (transfer: ReturnType<typeof dataTransfer>) => {
+    const call = transfer.setData.mock.calls.find(([type]) => type === FILE_ADD_DRAG_MIME_TYPE);
+    return call ? (JSON.parse(call[1] as string) as unknown) : undefined;
+  };
+
+  it('carries the row itself when nothing is ticked, as its own Add', () => {
+    mountTree();
+    const fileDrag = dataTransfer();
+    fireEvent.dragStart(screen.getByTestId('file-row-one.csv'), { dataTransfer: fileDrag });
+    expect(addPayload(fileDrag)).toEqual({ kind: 'item', path: 'one.csv', isFolder: false });
+    // Move inside the tree, copy (add) onto the graph.
+    expect(fileDrag.effectAllowed).toBe('copyMove');
+
+    const folderDrag = dataTransfer();
+    fireEvent.dragStart(screen.getByTestId('folder-row-speeches'), { dataTransfer: folderDrag });
+    expect(addPayload(folderDrag)).toEqual({ kind: 'item', path: 'speeches', isFolder: true });
+  });
+
+  it('carries the whole selection from a ticked row, and only the row from an unticked one', async () => {
+    const user = userEvent.setup();
+    mountTree();
+    await user.click(screen.getByRole('checkbox', { name: 'Select one.csv' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select speeches' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select a.txt' }));
+
+    const ticked = dataTransfer();
+    fireEvent.dragStart(screen.getByTestId('file-row-one.csv'), { dataTransfer: ticked });
+    // A ticked file inside a ticked folder goes with the folder.
+    expect(addPayload(ticked)).toEqual({ kind: 'selection', paths: ['one.csv', 'speeches'] });
+
+    const unticked = dataTransfer();
+    fireEvent.dragStart(screen.getByTestId('file-row-two.csv'), { dataTransfer: unticked });
+    expect(addPayload(unticked)).toEqual({ kind: 'item', path: 'two.csv', isFolder: false });
   });
 });

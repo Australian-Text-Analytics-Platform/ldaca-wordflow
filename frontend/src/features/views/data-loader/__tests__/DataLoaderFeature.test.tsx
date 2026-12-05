@@ -7,6 +7,7 @@ import { listDataPortalCollections } from '@/api';
 import type { FileTreeNode } from '@/features/views/data-loader/types';
 import { WorkspaceDownloadsProvider } from '@/features/workspace/workspace-downloads/WorkspaceDownloadsProvider';
 import DataLoaderFeature from '../DataLoaderFeature';
+import { useFileAddDragStore } from '@/stores/fileAddDragStore';
 import { useSettingsDialogStore } from '@/stores/settingsDialogStore';
 
 const {
@@ -209,7 +210,8 @@ vi.mock('@/features/views/data-loader/hooks/useFiles', () => ({
 vi.mock('@/features/views/data-loader/components', () => ({
   // The panel internals are covered elsewhere; this suite only needs Data
   // Loader wiring and file/workspace controls.
-  AddFilePanel: () => null,
+  AddFilePanel: ({ open, filename }: { open: boolean; filename: string | null }) =>
+    open ? <div data-testid="add-file-panel">{filename}</div> : null,
   /**
    * Keeps preview rendering inert while preserving the feature prop contract.
    */
@@ -749,6 +751,71 @@ describe('DataLoaderFeature citation UI', () => {
     fireEvent.click(quickUnloadButton);
 
     expect(mockSetCurrentWorkspace).toHaveBeenCalledWith(null);
+  });
+
+  it('opens the Add window for files dropped on the Project Graph', async () => {
+    renderWithProviders(<DataLoaderFeature />);
+    expect(useFileAddDragStore.getState().ready).toBe(true);
+
+    act(() => {
+      useFileAddDragStore
+        .getState()
+        .holdPending({ kind: 'item', path: 'sample_data/ADO/docs.csv', isFolder: false });
+    });
+
+    expect(await screen.findByTestId('add-file-panel')).toHaveTextContent(
+      'sample_data/ADO/docs.csv',
+    );
+    expect(useFileAddDragStore.getState().pending).toBeNull();
+  });
+
+  it('holds an Add until a Project opens, and Cancel discards it', async () => {
+    const user = userEvent.setup();
+    mockWorkspaceState = { ...mockWorkspaceState, currentWorkspaceId: null };
+    const { rerender, unmount } = renderWithProviders(<DataLoaderFeature />);
+
+    const addDocs = () =>
+      user.click(
+        within(
+          getVisibleMatch(screen.getAllByTestId('file-row-sample_data/ADO/docs.csv')),
+        ).getByRole('button', { name: 'Add' }),
+      );
+    await addDocs();
+    const note = await screen.findByText(/Waiting to add/);
+    expect(note).toHaveTextContent('Waiting to add docs.csv: create a Project here');
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText('Project name')).toHaveFocus();
+    });
+    expect(screen.queryByTestId('add-file-panel')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText(/Waiting to add/)).not.toBeInTheDocument();
+    expect(useFileAddDragStore.getState().pending).toBeNull();
+
+    // Held again, then a Project opens: the Add window follows.
+    await addDocs();
+    await screen.findByText(/Waiting to add/);
+    mockWorkspaceState = { ...mockWorkspaceState, currentWorkspaceId: 'ws-1' };
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <WorkspaceDownloadsProvider>
+          <DataLoaderFeature />
+        </WorkspaceDownloadsProvider>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByTestId('add-file-panel')).toHaveTextContent(
+      'sample_data/ADO/docs.csv',
+    );
+    expect(useFileAddDragStore.getState().pending).toBeNull();
+
+    // Leaving the Data Loader forgets anything waiting.
+    act(() => {
+      useFileAddDragStore
+        .getState()
+        .holdPending({ kind: 'selection', paths: ['sample_data/Other'] });
+    });
+    unmount();
+    expect(useFileAddDragStore.getState()).toMatchObject({ ready: false, pending: null });
   });
 
   it('keeps each project load failure visible until that project loads successfully', async () => {

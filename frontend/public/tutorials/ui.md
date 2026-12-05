@@ -122,6 +122,7 @@ To switch Projects without going to the Data Loader, use **Switch Project** at t
 - Each Data Block shows its name. When you zoom in far enough, it also shows its size, for example **2,380 rows × 21 columns**.
 - Hover a Data Block and open its settings menu (the sliders icon below it) to **Rename**, **Make a copy**, **Export**, **Undo**, **Redo**, or **Delete** it. The **+** beside it adds the Data Block to the inputs of the tool you are using.
 - Drag a Data Block from the Project Graph, or from the **Data Blocks** list in the sidebar, onto a tool to add it there. The Data Block itself stays where it is: a small label follows the pointer and says where it will go, and the tool's inputs boxes are highlighted. Release it on a box, such as **Data Blocks (1/2)** or Annotation's **Codebook**, to add it as the next Data Block in that box; a box that is full says so and refuses it. If the tool has only one inputs box, you can release anywhere on the tool. Releasing anywhere else, or pressing Esc, cancels. This works with a mouse, a trackpad or a touch screen.
+- Drag a file or folder from the Data Loader's file list onto the Project Graph to add it to the Project; a ticked row brings the whole selection. The same Add window opens as for the file's **Add** button (see **Add file to Project** in the Data Loader guide).
 
 ![A Data Block in the Project Graph, zoomed in, with its settings menu open](tutorials/assets/ui/graph_node_menu.png)
 

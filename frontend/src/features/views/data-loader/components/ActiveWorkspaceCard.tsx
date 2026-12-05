@@ -15,6 +15,9 @@ export interface ActiveWorkspaceCardProps {
   nodeCount: number;
   busy: boolean;
   onCreate: (name: string, description: string) => Promise<boolean>;
+  /** Files waiting to be added once a Project opens (`fileAddDragStore`), named or counted. */
+  pendingAdd?: string | null;
+  onCancelPendingAdd?: () => void;
   onRename: (value: string) => Promise<void> | void;
   onUpdateDescription: (value: string) => Promise<void> | void;
 }
@@ -56,6 +59,8 @@ export function ActiveWorkspaceCard({
   nodeCount,
   busy,
   onCreate,
+  pendingAdd = null,
+  onCancelPendingAdd,
   onRename,
   onUpdateDescription,
 }: ActiveWorkspaceCardProps) {
@@ -94,7 +99,23 @@ export function ActiveWorkspaceCard({
             onUpdateDescription={onUpdateDescription}
           />
         ) : (
-          <CreateWorkspaceForm onCreate={onCreate} />
+          <>
+            {pendingAdd ? (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-surface-border bg-button/5 px-3 py-2 text-body"
+              >
+                <span className="min-w-0">
+                  Waiting to add <span className="font-medium">{pendingAdd}</span>: create a Project
+                  here, or open one from the list.
+                </span>
+                <Button size="sm" variant="outline" onClick={onCancelPendingAdd}>
+                  Cancel
+                </Button>
+              </div>
+            ) : null}
+            <CreateWorkspaceForm onCreate={onCreate} />
+          </>
         )}
       </CardContent>
     </Card>

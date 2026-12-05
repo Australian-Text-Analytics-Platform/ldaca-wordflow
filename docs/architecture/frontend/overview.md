@@ -157,6 +157,17 @@ mutating attempt. Folder drop uses feature-detected Entries API traversal;
 folder picking is the compatibility fallback used by browser and macOS Tauri
 builds alike.
 
+The Data Loader also owns every Add window. A file-tree row drag carries a
+`FileAddRequest` (the row itself, or the ticked selection when the dragged row
+is ticked) beside its move payload. The Project Graph is only a drop target:
+while the Data Loader is mounted (`stores/fileAddDragStore.ts` `ready`), it
+accepts that payload and stores it as `pending`. The tree's Add buttons store
+theirs the same way. The Data Loader opens the matching Add window for a
+pending request once a Project is open, so a request made with no Project open
+waits beside Create Project until one is created or opened. Cancel, a newer
+request, or unmounting the Data Loader discards it. Native file drags are not
+accepted on the graph.
+
 Online documentation is an optional urgent-update channel. The build-time
 `VITE_DOCS_ORIGIN` identifies the site root, and the frontend appends the
 current app's `v{major}.{minor}` tag. Markdown from that tag is tried before the

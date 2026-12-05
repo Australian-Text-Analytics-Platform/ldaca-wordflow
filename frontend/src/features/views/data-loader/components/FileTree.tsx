@@ -47,6 +47,7 @@ import {
   getVisibleDirectoryChildren,
   selectionRoots,
 } from '../utils/fileTreeHelpers';
+import { FILE_ADD_DRAG_MIME_TYPE, type FileAddRequest } from '@/stores/fileAddDragStore';
 import { useFileRevealStore } from '@/stores/fileRevealStore';
 import { useFreshItemsStore } from '@/stores/freshItemsStore';
 import { formatBytes } from '../utils/format';
@@ -172,7 +173,8 @@ export function FileTree(props: FileTreeProps) {
 
 /**
  * Renders the nested file browser for uploaded data. `DataLoaderFeature` uses
- * it for preview/add/download/delete actions plus drag-to-move file handling.
+ * it for preview/add/download/delete actions plus drag-to-move file handling;
+ * a row dropped on the Project Graph adds it (`fileAddDragStore`).
  * Rendered by `DataLoaderFeature`; file-browser hooks supply its side-effect callbacks.
  * Flow: build rows from the browser tree, attach move/drop/create-folder handlers, and expose
  * add/preview/delete/download actions for selected files.
@@ -335,12 +337,23 @@ function FileTreeContent({
    * drop targets can recover the source path without prop drilling.
    * Attached by `renderFile` to each draggable file row's `onDragStart`.
    */
-  const handleTreeFileDragStart = (event: React.DragEvent<HTMLElement>, path: string) => {
+  const handleTreeFileDragStart = (
+    event: React.DragEvent<HTMLElement>,
+    path: string,
+    isFolder: boolean,
+  ) => {
     event.stopPropagation();
     // Dragging a selected row moves the whole selection; otherwise just the row.
     const paths = selectedPaths.has(path) ? selectionRoots(selectedPaths) : [path];
-    event.dataTransfer.effectAllowed = 'move';
+    // Dropped on the Project Graph, the same rule picks the Add: a ticked row
+    // adds the selection (the toolbar's Add), any other row itself.
+    const addRequest: FileAddRequest = liveSelected.has(path)
+      ? { kind: 'selection', paths: selectionRoots(liveSelected) }
+      : { kind: 'item', path, isFolder };
+    // Move inside the tree, copy (add) onto the Project Graph.
+    event.dataTransfer.effectAllowed = 'copyMove';
     event.dataTransfer.setData(FILE_DRAG_MIME_TYPE, path);
+    event.dataTransfer.setData(FILE_ADD_DRAG_MIME_TYPE, JSON.stringify(addRequest));
     event.dataTransfer.setData('text/plain', path);
     setDraggingPaths(paths);
     setFileMoveTarget(null);
@@ -619,7 +632,7 @@ function FileTreeContent({
         clearFreshPath(file.path);
       }}
       onDragStart={(event) => {
-        handleTreeFileDragStart(event, file.path);
+        handleTreeFileDragStart(event, file.path, false);
       }}
       onDragEnd={handleTreeFileDragEnd}
       onDragEnter={(event) => {
@@ -671,11 +684,10 @@ function FileTreeContent({
             className="h-7 px-2"
             aria-label="Add"
             data-guidance="add-data-block"
-            disabled={!hasWorkspaceSelected}
             title={
               hasWorkspaceSelected
                 ? 'Add this file as a Data Block'
-                : 'Open a Project to add this file as a Data Block'
+                : 'Add this file as a Data Block once you create or open a Project'
             }
             onClick={() => {
               onAddFile(file.path);
@@ -705,7 +717,11 @@ function FileTreeContent({
             aria-label={`Delete ${file.name}`}
             title={`Delete ${file.name}`}
             onClick={() => {
-              setDeleteTarget({ path: file.path, name: file.name, type: 'file' });
+              setDeleteTarget({
+                path: file.path,
+                name: file.name,
+                type: 'file',
+              });
             }}
             disabled={loadingFiles}
           >
@@ -756,7 +772,7 @@ function FileTreeContent({
           draggable
           aria-selected={liveSelected.has(node.path) || undefined}
           onDragStart={(event) => {
-            handleTreeFileDragStart(event, node.path);
+            handleTreeFileDragStart(event, node.path, true);
           }}
           onDragEnd={handleTreeFileDragEnd}
           onClick={(event) => {
@@ -806,11 +822,10 @@ function FileTreeContent({
             variant="ghost"
             className="h-7 w-7 shrink-0 text-description hover:text-foreground"
             aria-label={`Add folder ${node.name} as a Data Block`}
-            disabled={!hasWorkspaceSelected}
             title={
               hasWorkspaceSelected
                 ? 'Add the text files in this folder as one Data Block'
-                : 'Open a Project to add this folder as a Data Block'
+                : 'Add this folder as a Data Block once you create or open a Project'
             }
             onClick={() => {
               onAddFile(node.path, true);
@@ -837,7 +852,11 @@ function FileTreeContent({
             aria-label={`Delete folder ${node.name}`}
             title={`Delete folder ${node.name}`}
             onClick={() => {
-              setDeleteTarget({ path: node.path, name: node.name, type: 'directory' });
+              setDeleteTarget({
+                path: node.path,
+                name: node.name,
+                type: 'directory',
+              });
             }}
             disabled={loadingFiles}
           >
@@ -932,11 +951,11 @@ function FileTreeContent({
                 size="sm"
                 variant="ghost"
                 className="h-7 px-2"
-                disabled={!onAddMany || !hasWorkspaceSelected}
+                disabled={!onAddMany}
                 title={
                   hasWorkspaceSelected
                     ? 'Add the selected files to the Project'
-                    : 'Open a Project to add the selection as Data Blocks'
+                    : 'Add the selection once you create or open a Project'
                 }
                 onClick={() => {
                   onAddMany?.(summary.roots);
@@ -1037,7 +1056,8 @@ function FileTreeContent({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Delete {deleteTarget?.type === 'directory' ? 'folder ' : ''}&ldquo;
+              Delete {deleteTarget?.type === 'directory' ? 'folder ' : ''}
+              &ldquo;
               {deleteTarget?.name}&rdquo;?
             </AlertDialogTitle>
             <AlertDialogDescription>
