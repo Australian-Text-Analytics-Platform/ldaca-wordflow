@@ -25,12 +25,18 @@ export const useWorkspaceInternal = () => {
     userId,
     activeNodeId,
     selectedNodeIds,
+    pinnedNodeIds,
+    tabNodeIds,
     activateNode,
     reorderSelectedNodes,
     removeNode,
     replaceSelectedNodes,
     toggleNode,
     clearSelection,
+    togglePinnedNode,
+    openPinnedNode,
+    pruneNodes,
+    resetSelection,
   } = core;
 
   const {
@@ -41,6 +47,7 @@ export const useWorkspaceInternal = () => {
     nodes,
     selectedNode,
     selectedNodes,
+    tabNodes,
     queryLoadingState,
     currentWorkspaceId,
     workspacesHydrated,
@@ -49,14 +56,16 @@ export const useWorkspaceInternal = () => {
     isAuthenticated,
     activeNodeId,
     selectedNodeIds,
+    tabNodeIds,
   });
 
   const previousWorkspaceIdRef = useRef<string | null>(currentWorkspaceId);
   useEffect(() => {
     if (previousWorkspaceIdRef.current === currentWorkspaceId) return;
-    clearSelection();
+    // Another Project: its selection, pinned tabs and tabs all start empty.
+    resetSelection();
     previousWorkspaceIdRef.current = currentWorkspaceId;
-  }, [clearSelection, currentWorkspaceId]);
+  }, [resetSelection, currentWorkspaceId]);
 
   useEffect(() => {
     if (!workspacesHydrated) return;
@@ -68,24 +77,12 @@ export const useWorkspaceInternal = () => {
   useEffect(() => {
     if (!currentWorkspaceId || !nodesHydrated) return;
     const nodeIds = nodes.map((node) => node.id);
-    const valid = new Set(nodeIds);
-    const validSelectedIds = selectedNodeIds.filter((nodeId) => valid.has(nodeId));
-    const validActiveNodeId = activeNodeId && valid.has(activeNodeId) ? activeNodeId : null;
-    if (validSelectedIds.length !== selectedNodeIds.length || validActiveNodeId !== activeNodeId) {
-      replaceSelectedNodes(validSelectedIds, validActiveNodeId);
-    }
+    // A deleted Data Block leaves the selection, the pinned tabs and the tabs.
+    pruneNodes(nodeIds);
     usePreprocessingInputsStore.getState().pruneNodes(userId, currentWorkspaceId, nodeIds);
     usePinnedNodesStore.getState().prune(nodeIds);
     useNodeInputRequestsStore.getState().prune(currentWorkspaceId, nodeIds);
-  }, [
-    activeNodeId,
-    currentWorkspaceId,
-    nodes,
-    nodesHydrated,
-    replaceSelectedNodes,
-    selectedNodeIds,
-    userId,
-  ]);
+  }, [currentWorkspaceId, nodes, nodesHydrated, pruneNodes, userId]);
 
   const { actions: nodeActions } = useWorkspaceNodeMutations({
     currentWorkspaceId,
@@ -103,6 +100,8 @@ export const useWorkspaceInternal = () => {
       replaceSelectedNodes,
       toggleNode,
       clearSelection,
+      togglePinnedNode,
+      openPinnedNode,
     }),
     [
       activateNode,
@@ -111,6 +110,8 @@ export const useWorkspaceInternal = () => {
       replaceSelectedNodes,
       toggleNode,
       clearSelection,
+      togglePinnedNode,
+      openPinnedNode,
     ],
   );
 
@@ -139,8 +140,11 @@ export const useWorkspaceInternal = () => {
     nodes,
     selectedNode,
     selectedNodes,
+    tabNodes,
     activeNodeId,
     selectedNodeIds,
+    pinnedNodeIds,
+    tabNodeIds,
     workspaceGraph,
     isLoading,
     actions,

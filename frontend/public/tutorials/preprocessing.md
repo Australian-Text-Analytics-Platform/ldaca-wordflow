@@ -50,7 +50,7 @@ The preview pane shows the result of the current configuration in a paginated fo
 
 Every Data Builder tool creates new Data Blocks and never changes its sources: one for Filter, Join, Segment, Aggregate, Sample (including Random sample, Shuffle, and Row range), and Stack; one per ticked group for Group; and two for Deduplicate. The source is preserved and the new Data Block records its creation lineage.
 
-To add or change columns on the selected Data Block instead, use the Data Editor. Its edits keep the Data Block's identity, graph edges, and rows unchanged, and each one can be undone from the Data Editor header.
+To add or change columns on a Data Block itself instead, use the Data Editor. Its edits keep the Data Block's identity, graph edges, and rows unchanged, and each one can be undone from the Data Editor header.
 
 <h2 id="help-preprocessing-filter-section">Filter</h2>
 

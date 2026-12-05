@@ -225,6 +225,23 @@ does not restore a last Workspace from browser storage or automatically open a
 closed resource. Open, close, and runtime-state events immediately reconcile
 the collection before dependent queries run.
 
+`stores/selectionStore.ts` holds the Data Block selection and the Data Editor's
+tabs as separate lists. `selectedNodeIds` is the selection: what the Project
+Graph and the Data Blocks list outline, and what the graph's Delete removes.
+`tabNodeIds` is the tab strip in order: every selected Data Block plus every
+pinned one. `pinnedNodeIds` are the tabs that stay when their Data Block is not
+selected, pinned from the tab or by dropping a Data Block from the graph on the
+Data Editor. `activeNodeId` is the tab shown; it is always a tab and need not
+be selected, so Data Editor code reads the shown Data Block from it and never
+assumes that Data Block is selected. Clear selection and the created-node flows
+of Join and Stack keep pinned tabs. A Project switch resets all four, and a
+Data Block that leaves the graph leaves all of them. Nothing here is persisted.
+
+A Data Block drag (`stores/dataBlockDragStore.ts`) records where it started.
+The tools' inputs boxes take drags from the graph and from the Data Blocks
+list. The Data Editor registers as a `standalone` target for graph drags only:
+it is never the box a release elsewhere on the tool resolves to.
+
 Dagre derives canonical graph positions from Workspace identity, ordered Data
 Block IDs, and lineage endpoints. React Flow owns only temporary drag positions
 and its internal node cache while that topology is unchanged; a Workspace or

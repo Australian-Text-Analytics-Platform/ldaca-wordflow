@@ -26,12 +26,18 @@ const coreDefaults = {
   userId: 'user-1',
   activeNodeId: null,
   selectedNodeIds: [],
+  pinnedNodeIds: [],
+  tabNodeIds: [],
   activateNode: vi.fn(),
   reorderSelectedNodes: vi.fn(),
   removeNode: vi.fn(),
   replaceSelectedNodes: vi.fn(),
   toggleNode: vi.fn(),
   clearSelection: vi.fn(),
+  togglePinnedNode: vi.fn(),
+  openPinnedNode: vi.fn(),
+  pruneNodes: vi.fn(),
+  resetSelection: vi.fn(),
 };
 
 const queryDefaults = {
@@ -75,9 +81,10 @@ describe('useWorkspaceInternal', () => {
     expect(result.current.currentWorkspace).toBeNull();
   });
 
-  it('clears local Data Block selection when the backend open Project changes', () => {
+  it('clears the selection and the pinned tabs when the backend open Project changes', () => {
     const clearSelection = vi.fn();
-    useWorkspaceCoreMock.mockReturnValue({ ...coreDefaults, clearSelection });
+    const resetSelection = vi.fn();
+    useWorkspaceCoreMock.mockReturnValue({ ...coreDefaults, clearSelection, resetSelection });
     useWorkspaceQueriesMock.mockReturnValue({
       ...queryDefaults,
       currentWorkspaceId: 'workspace-1',
@@ -88,7 +95,31 @@ describe('useWorkspaceInternal', () => {
       currentWorkspaceId: 'workspace-2',
     });
     rerender();
-    expect(clearSelection).toHaveBeenCalledOnce();
+    // Clearing the selection alone would leave the last Project's pinned tabs.
+    expect(resetSelection).toHaveBeenCalledOnce();
+    expect(clearSelection).not.toHaveBeenCalled();
+  });
+
+  it('drops deleted Data Blocks from the selection and the tabs once the graph is known', () => {
+    const pruneNodes = vi.fn();
+    useWorkspaceCoreMock.mockReturnValue({ ...coreDefaults, pruneNodes });
+    useWorkspaceQueriesMock.mockReturnValue({
+      ...queryDefaults,
+      currentWorkspaceId: 'workspace-1',
+      nodes: [{ id: 'node-1' }, { id: 'node-2' }],
+      nodesHydrated: false,
+    });
+    const { rerender } = renderInternal();
+    expect(pruneNodes).not.toHaveBeenCalled();
+
+    useWorkspaceQueriesMock.mockReturnValue({
+      ...queryDefaults,
+      currentWorkspaceId: 'workspace-1',
+      nodes: [{ id: 'node-1' }, { id: 'node-2' }],
+      nodesHydrated: true,
+    });
+    rerender();
+    expect(pruneNodes).toHaveBeenLastCalledWith(['node-1', 'node-2']);
   });
 
   it('combines operation loading with query loading', () => {

@@ -40,6 +40,7 @@ import { useWorkspaceDataTable } from '../useWorkspaceDataTable';
 const activateNode = vi.fn();
 const reorderSelectedNodes = vi.fn();
 const removeNode = vi.fn();
+const togglePinnedNode = vi.fn();
 
 const makeArrowPage = (
   columns: { name: string; field: Field }[] = [
@@ -74,6 +75,7 @@ describe('useWorkspaceDataTable', () => {
     activateNode.mockReset();
     reorderSelectedNodes.mockReset();
     removeNode.mockReset();
+    togglePinnedNode.mockReset();
     queryWorkspaceSqlTableMock.mockReset();
     queryWorkspaceSqlTableMock.mockResolvedValue(makeArrowPage());
     useWorkspaceDataMock.mockReturnValue({
@@ -89,12 +91,16 @@ describe('useWorkspaceDataTable', () => {
       selectedNode: selectedNodes[1],
       selectedNodes,
       selectedNodeIds: selectedNodes.map((node) => node.id),
+      tabNodes: selectedNodes,
+      tabNodeIds: selectedNodes.map((node) => node.id),
+      pinnedNodeIds: [],
     });
     useWorkspaceStatusMock.mockReturnValue({ isLoading: { nodeData: false } });
     useWorkspaceActionsMock.mockReturnValue({
       activateNode,
       reorderSelectedNodes,
       removeNode,
+      togglePinnedNode,
       castColumn: vi.fn(),
       renameColumn: vi.fn(),
       deleteColumn: vi.fn(),
@@ -125,6 +131,42 @@ describe('useWorkspaceDataTable', () => {
     expect(activateNode).toHaveBeenCalledWith('node-c');
     expect(removeNode).toHaveBeenCalledWith('node-a');
     expect(reorderSelectedNodes).toHaveBeenCalledWith(['node-c', 'node-b', 'node-a']);
+  });
+
+  it('shows a pinned tab for a Data Block that is not selected, and can show it', () => {
+    const nodes = [
+      { id: 'node-a', name: 'A', shape: [100, 1] },
+      { id: 'node-b', name: 'B', shape: [1_000, 1] },
+    ];
+    useWorkspaceSelectionMock.mockReturnValue({
+      activeNodeId: 'node-a',
+      selectedNode: nodes[0],
+      selectedNodes: [nodes[0]],
+      selectedNodeIds: ['node-a'],
+      tabNodes: nodes,
+      tabNodeIds: ['node-a', 'node-b'],
+      pinnedNodeIds: ['node-b'],
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const { result } = renderHook(() => useWorkspaceDataTable(), {
+      wrapper: createWrapper(queryClient),
+    });
+
+    expect(result.current.tabs.shouldShowTabs).toBe(true);
+    expect(result.current.tabs.totalTabs).toBe(2);
+    expect(result.current.tabs.tabs).toEqual([
+      { id: 'node-a', label: 'A', isActive: true, isPinned: false, isSelected: true },
+      { id: 'node-b', label: 'B', isActive: false, isPinned: true, isSelected: false },
+    ]);
+
+    act(() => {
+      result.current.tabs.onTabChange('node-b');
+      result.current.tabs.onTabTogglePin('node-a');
+    });
+    expect(activateNode).toHaveBeenCalledWith('node-b');
+    expect(togglePinnedNode).toHaveBeenCalledWith('node-a');
   });
 
   it('uses one complete request object for the query key and SDK request', async () => {
@@ -361,6 +403,9 @@ describe('useWorkspaceDataTable', () => {
       selectedNode,
       selectedNodes: [selectedNode],
       selectedNodeIds: [selectedNode.id],
+      tabNodes: [selectedNode],
+      tabNodeIds: [selectedNode.id],
+      pinnedNodeIds: [],
     });
     queryWorkspaceSqlTableMock.mockResolvedValue(makeArrowPage(undefined, undefined, true));
 
@@ -435,6 +480,9 @@ describe('useWorkspaceDataTable', () => {
       selectedNode: nextNode,
       selectedNodes: [nextNode],
       selectedNodeIds: [nextNode.id],
+      tabNodes: [nextNode],
+      tabNodeIds: [nextNode.id],
+      pinnedNodeIds: [],
     });
     rerender();
 

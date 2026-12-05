@@ -15,7 +15,14 @@ import { create } from 'zustand';
  * Kept apart from the "carried" stack (nodeInputRequestsStore): carrying is
  * click, move, click; this is one press-drag-release and leaves nothing
  * pending.
+ *
+ * The Data Editor is a drop target too, for drags that start in the graph
+ * (Chao, 4 Dec 2026): the block opens there as a pinned tab. It is not one of
+ * the tool's boxes, so it registers as `standalone`.
  */
+
+/** Where a drag started: a block in the Project Graph, or a row of the Data Blocks list. */
+export type DataBlockDragSource = 'graph' | 'list';
 
 /** Marks an inputs box; the value is its registered id. */
 export const DROP_TARGET_ATTRIBUTE = 'data-data-block-drop-target';
@@ -29,6 +36,12 @@ interface DataBlockDropTarget {
   title: string;
   /** Why the box can't take a block now (full, or locked while running). */
   blockedReason?: string;
+  /** What the chip says over this target, in place of "Add to" and the title. */
+  hint?: string;
+  /** Takes only drags that started here. */
+  source?: DataBlockDragSource;
+  /** Not one of the tool's boxes: never chosen for a release elsewhere on the tool. */
+  standalone?: boolean;
   add: (nodeId: string) => void;
 }
 
@@ -44,7 +57,7 @@ export function registerDataBlockDropTarget(id: string, target: DataBlockDropTar
 
 /** Where a release at the pointer would put the block. */
 type DropResolution =
-  | { kind: 'target'; id: string; title: string; blockedReason?: string }
+  | { kind: 'target'; id: string; title: string; hint?: string; blockedReason?: string }
   /** On the tool, but it has several boxes: the person must pick one. */
   | { kind: 'choose-box' }
   | { kind: 'none' };
@@ -52,6 +65,7 @@ type DropResolution =
 interface DataBlockDrag {
   nodeId: string;
   name: string;
+  source: DataBlockDragSource;
   x: number;
   y: number;
   resolution: DropResolution;
@@ -80,17 +94,23 @@ export const useDataBlockDragStore = create<DataBlockDragState>((set) => ({
 const isOnScreen = (element: Element): boolean => element.getClientRects().length > 0;
 
 /**
- * Resolves the drop for a pointer position: the box under the pointer; or,
- * anywhere else on the tool, the tool's only box on screen.
+ * Resolves the drop for a pointer position: the target under the pointer, if
+ * it takes drags from this source; or, anywhere else on the tool, the tool's
+ * only box on screen.
  */
-function resolveDataBlockDrop(x: number, y: number): DropResolution {
+function resolveDataBlockDrop(x: number, y: number, source: DataBlockDragSource): DropResolution {
   const element = document.elementFromPoint(x, y);
   if (!element) return { kind: 'none' };
   const describe = (id: string): DropResolution => {
     const target = targets.get(id);
-    return target
-      ? { kind: 'target', id, title: target.title, blockedReason: target.blockedReason }
-      : { kind: 'none' };
+    if (!target || (target.source && target.source !== source)) return { kind: 'none' };
+    return {
+      kind: 'target',
+      id,
+      title: target.title,
+      hint: target.hint,
+      blockedReason: target.blockedReason,
+    };
   };
   const direct = element.closest(`[${DROP_TARGET_ATTRIBUTE}]`)?.getAttribute(DROP_TARGET_ATTRIBUTE);
   if (direct && targets.has(direct)) return describe(direct);
@@ -98,7 +118,7 @@ function resolveDataBlockDrop(x: number, y: number): DropResolution {
   const onScreen = [...document.querySelectorAll(`[${DROP_TARGET_ATTRIBUTE}]`)]
     .filter(isOnScreen)
     .map((box) => box.getAttribute(DROP_TARGET_ATTRIBUTE) ?? '')
-    .filter((id) => targets.has(id));
+    .filter((id) => targets.has(id) && !targets.get(id)?.standalone);
   if (onScreen.length === 1 && onScreen[0]) return describe(onScreen[0]);
   return onScreen.length > 1 ? { kind: 'choose-box' } : { kind: 'none' };
 }
@@ -107,9 +127,10 @@ function resolveDataBlockDrop(x: number, y: number): DropResolution {
 const CONTROL_SELECTOR = 'button, a, input, textarea, select, [role="menu"], [role="dialog"]';
 
 /**
- * Starts watching a press on a graph Data Block; past the threshold it
- * becomes a drag, and the release drops the block.
- * Called by: CustomNode's pointer-down.
+ * Starts watching a press on a Data Block; past the threshold it becomes a
+ * drag, and the release drops the block.
+ * Called by: CustomNode's pointer-down (`graph`) and the Data Blocks list's
+ * rows (`list`).
  * Flow: listen on the window for this pointer's moves; once it has travelled
  * the threshold, publish the drag (the chip and the boxes react to the
  * store); on release, add the block to the resolved box, or say why not. The
@@ -118,7 +139,7 @@ const CONTROL_SELECTOR = 'button, a, input, textarea, select, [role="menu"], [ro
  */
 export function startDataBlockDragGesture(
   event: ReactPointerEvent,
-  block: { nodeId: string; name: string },
+  block: { nodeId: string; name: string; source: DataBlockDragSource },
 ): void {
   if (event.button !== 0 || !event.isPrimary) return;
   if (event.target instanceof Element && event.target.closest(CONTROL_SELECTOR)) return;
@@ -151,17 +172,23 @@ export function startDataBlockDragGesture(
         ...block,
         x: move.clientX,
         y: move.clientY,
-        resolution: resolveDataBlockDrop(move.clientX, move.clientY),
+        resolution: resolveDataBlockDrop(move.clientX, move.clientY, block.source),
       });
       return;
     }
     move.preventDefault();
-    store.move(move.clientX, move.clientY, resolveDataBlockDrop(move.clientX, move.clientY));
+    store.move(
+      move.clientX,
+      move.clientY,
+      resolveDataBlockDrop(move.clientX, move.clientY, block.source),
+    );
   };
   const handleUp = (up: PointerEvent) => {
     if (up.pointerId !== pointerId) return;
     const wasDragging = dragging;
-    const resolution = wasDragging ? resolveDataBlockDrop(up.clientX, up.clientY) : null;
+    const resolution = wasDragging
+      ? resolveDataBlockDrop(up.clientX, up.clientY, block.source)
+      : null;
     cleanup();
     if (!wasDragging || !resolution) return;
     // The click that ends a drag on the block itself must not select it.

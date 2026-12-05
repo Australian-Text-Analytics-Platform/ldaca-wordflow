@@ -117,6 +117,7 @@ function WorkspaceNodeList({
                           startDataBlockDragGesture(event, {
                             nodeId: node.id,
                             name: displayName,
+                            source: 'list',
                           });
                         }}
                         onClick={() => {

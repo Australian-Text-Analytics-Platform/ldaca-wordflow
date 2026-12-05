@@ -17,7 +17,7 @@ Wordflow offers an interface that prioritises ease of use and efficient navigati
 2.	Data Blocks: Select the Data Block to analyse.
 3.	Tasks: Show the progress of longer tasks.
 4.	Project Graph: Manage all processible and produced Data Blocks.
-5.	Data Editor: View and edit the selected Data Block(s) as a table.
+5.	Data Editor: View and edit Data Blocks as a table: the ones you select, and any you pin there.
 6.	Tool Interface: The main interface of the selected analytic tool.
 7.	Data folder: where Wordflow keeps your Projects and files.
 8.	Appearance: Switch between the light and dark themes.

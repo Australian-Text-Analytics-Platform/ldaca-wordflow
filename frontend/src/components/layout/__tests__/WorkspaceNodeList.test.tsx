@@ -137,6 +137,8 @@ describe('WorkspaceNodeList', () => {
     expect(useDataBlockDragStore.getState().drag).toMatchObject({
       nodeId: 'node-1',
       name: 'Corpus',
+      // The Data Editor takes drags from the graph only.
+      source: 'list',
     });
     release();
     expect(useDataBlockDragStore.getState().drag).toBeNull();

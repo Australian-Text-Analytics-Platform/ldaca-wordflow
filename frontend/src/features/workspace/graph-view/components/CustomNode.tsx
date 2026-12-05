@@ -348,7 +348,7 @@ function CustomNode({ id, data, selected }: NodeProps<ReactFlowNode<CustomNodeDa
    * background.
    */
   const handleCardPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    startDataBlockDragGesture(event, { nodeId: node.id, name: node.name });
+    startDataBlockDragGesture(event, { nodeId: node.id, name: node.name, source: 'graph' });
   };
 
   /**

@@ -8,7 +8,7 @@
  */
 
 import { StripScrollBar, type StripScrollMetrics } from './StripScrollBar';
-import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pin, Plus, X } from 'lucide-react';
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -44,6 +44,10 @@ export interface EditorTabItem {
    */
   tooltip?: string;
   icon?: ReactNode;
+  /** With `onTogglePin`: whether the tab is pinned (its pin is filled). */
+  pinned?: boolean;
+  /** With `onTogglePin`: the pin's label, when "Pin tab" or "Unpin tab" does not say enough. */
+  pinLabel?: string;
   tabDomId?: string;
   panelDomId?: string;
   'data-guidance'?: string;
@@ -55,6 +59,11 @@ export interface EditorTabsProps {
   onActivate: (id: string) => void;
   onReorder?: (orderedIds: string[]) => void;
   onClose?: (id: string) => void;
+  /**
+   * Gives every tab a pin before its title: hollow, or filled when the tab is
+   * `pinned`. What a pin keeps is the parent's to decide.
+   */
+  onTogglePin?: (id: string) => void;
   onCreate?: () => void;
   /**
    * Applies a new tab name. Reject (or resolve false) to keep the rename box
@@ -94,6 +103,8 @@ const DRAG_THRESHOLD = 4;
 const TITLE_LEADING_WIDTH = 8;
 const TITLE_TRAILING_WIDTH = 8;
 const CLOSE_ACTION_WIDTH = 24;
+/** The pin's share of a tab: its 24px button starts 2px in, the title 26px in. */
+const PIN_ACTION_WIDTH = 18;
 const ICON_AND_GAP_WIDTH = 22;
 const TITLE_WIDTH_SLACK = 4;
 
@@ -150,6 +161,7 @@ export function EditorTabs({
   onActivate,
   onReorder,
   onClose,
+  onTogglePin,
   onCreate,
   onRename,
   className,
@@ -267,6 +279,7 @@ export function EditorTabs({
           TITLE_TRAILING_WIDTH +
           (tabsById.get(id)?.icon ? ICON_AND_GAP_WIDTH : 0) +
           (onClose ? CLOSE_ACTION_WIDTH : 0) +
+          (onTogglePin ? PIN_ACTION_WIDTH : 0) +
           TITLE_WIDTH_SLACK;
         if (next.get(id) !== natural) {
           next.set(id, natural);
@@ -295,6 +308,10 @@ export function EditorTabs({
 
   const handlePointerDown = (tab: EditorTabItem, event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || renamingId) return;
+    // A press on the pin is the pin's. It still reaches the tab, so the tab's
+    // tooltip knows a click is under way and does not open when the pin takes
+    // focus.
+    if (event.target instanceof Element && event.target.closest('[data-pinned]')) return;
     const index = orderIds.indexOf(tab.id);
     dragRef.current = {
       tabId: tab.id,
@@ -487,7 +504,8 @@ export function EditorTabs({
                       ) : (
                         <span
                           className={cn(
-                            'pointer-events-none relative z-10 flex min-w-0 flex-1 items-center gap-[6px] pl-[8px] text-left whitespace-nowrap',
+                            'pointer-events-none relative z-10 flex min-w-0 flex-1 items-center gap-[6px] text-left whitespace-nowrap',
+                            onTogglePin ? 'pl-[26px]' : 'pl-[8px]',
                             onClose ? 'pr-[28px]' : 'pr-[8px]',
                           )}
                           data-testid="editor-tab-title"
@@ -522,6 +540,40 @@ export function EditorTabs({
                       >
                         {displayTitle}
                       </span>
+
+                      {onTogglePin && !isRenaming ? (
+                        <button
+                          type="button"
+                          aria-label={tab.pinLabel ?? (tab.pinned ? 'Unpin tab' : 'Pin tab')}
+                          title={tab.pinLabel ?? (tab.pinned ? 'Unpin tab' : 'Pin tab')}
+                          aria-pressed={Boolean(tab.pinned)}
+                          data-testid="pin-tab"
+                          data-pinned={tab.pinned ? 'true' : 'false'}
+                          onDoubleClick={(event) => {
+                            event.stopPropagation();
+                          }}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            onTogglePin(id);
+                          }}
+                          className={cn(
+                            'group/pin absolute top-[4px] left-[2px] z-20 flex size-[24px] items-center justify-center transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-none',
+                            tab.pinned ? 'text-link' : 'text-description/70',
+                          )}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-[2px] rounded-[3px] bg-transparent transition-colors group-hover/pin:bg-foreground/10 group-focus-visible/pin:bg-foreground/10"
+                          />
+                          <Pin
+                            className={cn(
+                              'relative z-10 size-[14px] transition-transform',
+                              tab.pinned && '-rotate-45 fill-current',
+                            )}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      ) : null}
 
                       {onClose && !isRenaming ? (
                         <button

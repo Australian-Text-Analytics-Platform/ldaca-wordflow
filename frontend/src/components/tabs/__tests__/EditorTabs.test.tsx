@@ -239,6 +239,38 @@ describe('EditorTabs', () => {
     });
   });
 
+  it('gives every tab a pin when pinning is on: hollow, or filled when pinned', () => {
+    const { onTogglePin, onActivate } = renderTabs({
+      tabs: [
+        { id: 'tab-1', title: 'Analysis 1' },
+        { id: 'tab-2', title: 'Analysis 2', pinned: true },
+        { id: 'tab-3', title: 'Analysis 3', pinned: true, pinLabel: 'Unpin and close tab' },
+      ],
+      onTogglePin: vi.fn(),
+    });
+
+    const [hollow, filled, labelled] = screen.getAllByTestId('pin-tab');
+    expect(hollow).toHaveAccessibleName('Pin tab');
+    expect(hollow).toHaveAttribute('aria-pressed', 'false');
+    expect(hollow).toHaveAttribute('data-pinned', 'false');
+    expect(filled).toHaveAccessibleName('Unpin tab');
+    expect(filled).toHaveAttribute('aria-pressed', 'true');
+    expect(filled).toHaveAttribute('data-pinned', 'true');
+    expect(labelled).toHaveAccessibleName('Unpin and close tab');
+    // The pin has its own place, so a tab is the same width pinned or not.
+    screen.getAllByTestId('editor-tab-title').forEach((title) => {
+      expect(title).toHaveClass('pl-[26px]');
+    });
+
+    // A click pins; it does not show the tab, start a drag or a rename.
+    fireEvent.pointerDown(filled!, { button: 0, pointerId: 1, clientX: 0 });
+    fireEvent.click(filled!);
+    fireEvent.doubleClick(hollow!);
+    expect(onTogglePin).toHaveBeenCalledExactlyOnceWith('tab-2');
+    expect(onActivate).not.toHaveBeenCalled();
+    expect(screen.queryByRole('textbox', { name: /rename tab/i })).not.toBeInTheDocument();
+  });
+
   it('omits create, close, and reorder affordances when their callbacks are absent', () => {
     render(<EditorTabs tabs={tabs} activeTabId="tab-1" onActivate={vi.fn()} />);
 
