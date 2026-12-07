@@ -5,16 +5,24 @@ import {
   type DateBinsGrouping,
   type DateIntervalGrouping,
   dateBinCut,
+  dateIntervalCount,
   dateRangeSql,
-  defaultStartDay,
+  elapsedRangeSql,
   formatDay,
   formatMinute,
   groupBlockName,
   groupCountSql,
   MAX_GROUPS,
   momentFromMicros,
+  numberIntervalCount,
   parseMoment,
+  roundDateStart,
+  roundNumberStart,
+  suggestDateLength,
+  suggestElapsedMinutes,
+  suggestNumberSize,
   toGroups,
+  tooManyGroupsMessage,
   utcMoment,
 } from '../../split-group/splitGroups';
 import { buildGroupSummaryBody, defaultSummary } from '../../summarise/groupSummaryModel';
@@ -243,14 +251,330 @@ describe('Data Builder request models (issues 148 to 151)', () => {
     expect(momentFromMicros(null)).toBeNull();
     expect(momentFromMicros(undefined)).toBeNull();
     expect(formatMinute(Date.UTC(2024, 0, 5, 9, 15, 59))).toBe('2024-01-05 09:15');
+  });
 
-    // Ranges start on the first day of the data; weeks on the Monday before it.
-    const friday = Date.UTC(2024, 0, 5, 9, 15);
-    expect(defaultStartDay(friday, 'days')).toBe('2024-01-05');
-    expect(defaultStartDay(friday, 'minutes')).toBe('2024-01-05');
-    expect(defaultStartDay(friday, 'weeks')).toBe('2024-01-01');
-    expect(defaultStartDay(Date.UTC(2024, 0, 1), 'weeks')).toBe('2024-01-01');
-    expect(defaultStartDay(Date.UTC(2024, 0, 7, 23, 59), 'weeks')).toBe('2024-01-01');
+  it('starts ranges on a round boundary until a start is typed (issue 543)', () => {
+    const start = (first: number, size: number, unit: DateIntervalGrouping['unit']) =>
+      formatMinute(roundDateStart(first, size, unit));
+    // Years: a year divisible by the length, so 10 years are decades.
+    const march1901 = Date.UTC(1901, 2, 14);
+    expect(start(march1901, 10, 'years')).toBe('1900-01-01 00:00');
+    expect(start(march1901, 1, 'years')).toBe('1901-01-01 00:00');
+    expect(start(Date.UTC(1996, 2, 12), 5, 'years')).toBe('1995-01-01 00:00');
+    expect(start(Date.UTC(1996, 2, 12), 100, 'years')).toBe('1900-01-01 00:00');
+    // Year 0 is not a year: the column's own first year instead.
+    expect(formatDay(roundDateStart(utcMoment(45, 3, 15) ?? 0, 100, 'years'))).toBe('0045-01-01');
+    // Months: calendar quarters and half years; a length that does not divide
+    // the year starts in the column's first month.
+    const february2023 = Date.UTC(2023, 1, 20);
+    expect(start(february2023, 3, 'months')).toBe('2023-01-01 00:00');
+    expect(start(Date.UTC(2023, 7, 20), 3, 'months')).toBe('2023-07-01 00:00');
+    expect(start(Date.UTC(2023, 7, 20), 6, 'months')).toBe('2023-07-01 00:00');
+    expect(start(february2023, 1, 'months')).toBe('2023-02-01 00:00');
+    expect(start(february2023, 5, 'months')).toBe('2023-02-01 00:00');
+    // Weeks start on the Monday on or before the first day; days on that day.
+    const friday = Date.UTC(2024, 0, 5, 9, 13);
+    expect(start(friday, 1, 'weeks')).toBe('2024-01-01 00:00');
+    expect(start(Date.UTC(2024, 0, 1), 1, 'weeks')).toBe('2024-01-01 00:00');
+    expect(start(Date.UTC(2024, 0, 7, 23, 59), 2, 'weeks')).toBe('2024-01-01 00:00');
+    expect(start(friday, 1, 'days')).toBe('2024-01-05 00:00');
+    expect(start(friday, 10, 'days')).toBe('2024-01-05 00:00');
+    // Hours are counted from midnight, minutes from the hour.
+    expect(start(friday, 6, 'hours')).toBe('2024-01-05 06:00');
+    expect(start(friday, 1, 'hours')).toBe('2024-01-05 09:00');
+    expect(start(friday, 15, 'minutes')).toBe('2024-01-05 09:00');
+    expect(start(Date.UTC(2024, 0, 5, 9, 47), 15, 'minutes')).toBe('2024-01-05 09:45');
+    expect(start(friday, 1, 'minutes')).toBe('2024-01-05 09:13');
+    // A length that is not usable yet rounds as a length of 1.
+    expect(start(march1901, Number.NaN, 'years')).toBe('1901-01-01 00:00');
+
+    // Numbers: the multiple of the size at or below the lowest value.
+    expect(roundNumberStart(18, 10)).toBe(10);
+    expect(roundNumberStart(1901, 10)).toBe(1900);
+    expect(roundNumberStart(3, 500)).toBe(0);
+    expect(roundNumberStart(0.02, 0.1)).toBe(0);
+    expect(roundNumberStart(0.3, 0.1)).toBe(0.3);
+    expect(roundNumberStart(-7, 5)).toBe(-10);
+    expect(roundNumberStart(20, 10)).toBe(20);
+    expect(roundNumberStart(Number.NaN, 10)).toBe(0);
+  });
+
+  it('suggests the finest length that gives at most 12 groups (issue 543)', () => {
+    const length = (first: number, last: number, hasTime = false, limit?: number) => {
+      const { size, unit } = suggestDateLength(first, last, hasTime, limit);
+      return `${String(size)} ${unit}`;
+    };
+    // The examples agreed with Chao on 7 Dec 2026.
+    // A hundred years of Hansard: decades.
+    expect(length(Date.UTC(1901, 4, 9), Date.UTC(2000, 11, 7))).toBe('10 years');
+    expect(length(Date.UTC(1996, 2, 12), Date.UTC(2025, 10, 28))).toBe('5 years');
+    expect(length(Date.UTC(2010, 0, 4), Date.UTC(2019, 11, 20))).toBe('1 years');
+    expect(length(Date.UTC(2021, 0, 4), Date.UTC(2023, 11, 20))).toBe('3 months');
+    expect(length(Date.UTC(2023, 0, 9), Date.UTC(2024, 5, 28))).toBe('3 months');
+    // 24 days of election posts, Thursday to Saturday: Monday weeks.
+    expect(length(Date.UTC(2024, 9, 3), Date.UTC(2024, 9, 26))).toBe('1 weeks');
+    expect(length(Date.UTC(2024, 9, 3, 8), Date.UTC(2024, 9, 26, 21), true)).toBe('1 weeks');
+    expect(length(Date.UTC(2024, 9, 3), Date.UTC(2024, 9, 7))).toBe('1 days');
+    expect(length(Date.UTC(2024, 9, 3, 8), Date.UTC(2024, 9, 7, 21), true)).toBe('1 days');
+    expect(length(Date.UTC(2024, 0, 5, 9, 13), Date.UTC(2024, 0, 6, 22, 40), true)).toBe('6 hours');
+    // Shorter still, down to the minute; never for a column with no time of day.
+    expect(length(Date.UTC(2024, 0, 5, 9, 13), Date.UTC(2024, 0, 5, 11, 40), true)).toBe(
+      '15 minutes',
+    );
+    expect(length(Date.UTC(2024, 0, 5, 9, 13), Date.UTC(2024, 0, 5, 9, 20), true)).toBe(
+      '1 minutes',
+    );
+    expect(length(Date.UTC(2024, 0, 5), Date.UTC(2024, 0, 5))).toBe('1 days');
+    // The groups are counted from the round start: three years that begin in
+    // February touch 13 calendar quarters, one too many.
+    expect(length(Date.UTC(2021, 1, 15), Date.UTC(2024, 1, 14))).toBe('1 years');
+    // Longer than the ladder: its longest step.
+    expect(length(Date.UTC(200, 0, 1), Date.UTC(2024, 0, 1))).toBe('100 years');
+    // A smaller limit (a second column is in the split, issue 544) gives longer ranges.
+    expect(length(Date.UTC(1901, 4, 9), Date.UTC(2000, 11, 7), false, 8)).toBe('20 years');
+    expect(length(Date.UTC(1901, 4, 9), Date.UTC(2000, 11, 7), false, 0)).toBe('100 years');
+
+    // How many ranges an interval spans, with the dates before a later start as one more.
+    const decades: DateIntervalGrouping = {
+      kind: 'dateInterval',
+      start: Date.UTC(1900, 0, 1),
+      size: 10,
+      unit: 'years',
+      first: Date.UTC(1901, 4, 9),
+      last: Date.UTC(2000, 11, 7),
+    };
+    expect(dateIntervalCount(decades)).toBe(11);
+    expect(dateIntervalCount({ ...decades, start: Date.UTC(1950, 0, 1) })).toBe(7);
+    expect(dateIntervalCount({ ...decades, last: undefined })).toBeNull();
+    expect(dateIntervalCount({ ...decades, size: 0 })).toBeNull();
+    expect(
+      dateIntervalCount({
+        kind: 'dateInterval',
+        start: Date.UTC(2024, 8, 30),
+        size: 1,
+        unit: 'weeks',
+        last: Date.UTC(2024, 9, 26),
+      }),
+    ).toBe(4);
+  });
+
+  it('suggests a round size for number ranges and a step for elapsed time (issue 543)', () => {
+    // The examples agreed with Chao on 7 Dec 2026, each with its round start.
+    const suggestion = (low: number, high: number, whole: boolean, limit?: number) => {
+      const size = suggestNumberSize(low, high, whole, limit);
+      return `${String(size)} from ${String(roundNumberStart(low, size))}`;
+    };
+    expect(suggestion(18, 94, true)).toBe('10 from 10');
+    expect(suggestion(1901, 2001, true)).toBe('10 from 1900');
+    expect(suggestion(3, 4812, true)).toBe('500 from 0');
+    expect(suggestion(0.02, 0.97, false)).toBe('0.1 from 0');
+    // A whole number column never gets a size below 1.
+    expect(suggestion(1, 5, true)).toBe('1 from 1');
+    expect(suggestion(1, 5, false)).toBe('0.5 from 1');
+    expect(suggestion(0, 23, true)).toBe('2 from 0');
+    expect(suggestion(-40, 35, false)).toBe('10 from -40');
+    expect(suggestion(0.001, 0.0041, false)).toBe('0.0005 from 0.001');
+    // One value, or nothing to measure: 1.
+    expect(suggestNumberSize(7, 7, true)).toBe(1);
+    expect(suggestNumberSize(Number.NaN, 7, true)).toBe(1);
+    // A smaller limit gives wider ranges.
+    expect(suggestion(18, 94, true, 4)).toBe('50 from 0');
+    expect(numberIntervalCount(10, 10, 94)).toBe(9);
+    expect(numberIntervalCount(0, 0.1, 0.97)).toBe(10);
+    expect(numberIntervalCount(0, 0, 5)).toBeNull();
+
+    // Elapsed time, in minutes from 0:00: 1, 5, 10, 15, 30 or 60.
+    expect(suggestElapsedMinutes(9)).toBe(1);
+    expect(suggestElapsedMinutes(45)).toBe(5);
+    expect(suggestElapsedMinutes(95)).toBe(10);
+    expect(suggestElapsedMinutes(170)).toBe(15);
+    expect(suggestElapsedMinutes(300)).toBe(30);
+    expect(suggestElapsedMinutes(600)).toBe(60);
+    expect(suggestElapsedMinutes(6000)).toBe(60);
+    expect(suggestElapsedMinutes(Number.NaN)).toBe(5);
+    expect(elapsedRangeSql('n1', 'start')).toBe(
+      'SELECT MIN(CAST("start" AS BIGINT)) AS low, MAX(CAST("start" AS BIGINT)) AS high FROM "n1"',
+    );
+  });
+
+  it('names the first and last ranges by the data and marks a short one (issue 543)', () => {
+    // Decades of a column that runs from May 1901 to December 2000.
+    const decades: DateIntervalGrouping = {
+      kind: 'dateInterval',
+      start: Date.UTC(1900, 0, 1),
+      size: 10,
+      unit: 'years',
+      first: Date.UTC(1901, 4, 9),
+      last: Date.UTC(2000, 11, 7),
+    };
+    const groups = toGroups('date', decades, [
+      { value: 0, n: 3 },
+      { value: 1, n: 5 },
+      { value: 10, n: 2 },
+    ]);
+    expect(groups.map((group) => group.label)).toEqual([
+      '1901 to 1909 (9 years)',
+      '1910 to 1919',
+      '2000 (1 year)',
+    ]);
+    // The Filter still selects the whole range.
+    expect(groups[0]?.conditions).toEqual([
+      { column: 'date', operator: 'gte', value: '1900-01-01T00:00:00Z' },
+      { column: 'date', operator: 'lt', value: '1910-01-01T00:00:00Z' },
+    ]);
+    // A range of length 1 has one name and no mark, whatever part of it the data holds.
+    expect(
+      toGroups('date', { ...decades, start: Date.UTC(1901, 0, 1), size: 1 }, [
+        { value: 0, n: 3 },
+        { value: 99, n: 1 },
+      ]).map((group) => group.label),
+    ).toEqual(['1901', '2000']);
+    // Calendar quarters of a column from 20 February to 9 August 2023.
+    const quarters: DateIntervalGrouping = {
+      kind: 'dateInterval',
+      start: Date.UTC(2023, 0, 1),
+      size: 3,
+      unit: 'months',
+      first: Date.UTC(2023, 1, 20),
+      last: Date.UTC(2023, 7, 9),
+    };
+    expect(
+      toGroups('date', quarters, [
+        { value: 0, n: 1 },
+        { value: 1, n: 1 },
+        { value: 2, n: 1 },
+      ]).map((group) => group.label),
+    ).toEqual([
+      '2023-02 to 2023-03 (2 months)',
+      '2023-04 to 2023-06',
+      '2023-07 to 2023-08 (2 months)',
+    ]);
+    // Monday weeks of 21 days from a Thursday: four groups, the ends short (Chao, 7 Dec 2026).
+    const weeks: DateIntervalGrouping = {
+      kind: 'dateInterval',
+      start: Date.UTC(2026, 10, 2),
+      size: 1,
+      unit: 'weeks',
+      first: Date.UTC(2026, 10, 5, 8, 30),
+      last: Date.UTC(2026, 10, 25, 19, 5),
+    };
+    expect(
+      toGroups('when', weeks, [
+        { value: 0, n: 1 },
+        { value: 1, n: 1 },
+        { value: 2, n: 1 },
+        { value: 3, n: 1 },
+      ]).map((group) => group.label),
+    ).toEqual([
+      '2026-11-05 to 2026-11-08 (4 days)',
+      '2026-11-09 to 2026-11-15',
+      '2026-11-16 to 2026-11-22',
+      '2026-11-23 to 2026-11-25 (3 days)',
+    ]);
+    // Everything in one range: named from the first date to the last.
+    expect(
+      toGroups('when', { ...weeks, size: 4 }, [{ value: 0, n: 4 }]).map((group) => group.label),
+    ).toEqual(['2026-11-05 to 2026-11-25 (21 days)']);
+    // Six hours at a time: the ends say how long they are.
+    const sixHours: DateIntervalGrouping = {
+      kind: 'dateInterval',
+      start: Date.UTC(2024, 0, 5, 6),
+      size: 6,
+      unit: 'hours',
+      first: Date.UTC(2024, 0, 5, 9, 13),
+      last: Date.UTC(2024, 0, 6, 20, 59),
+    };
+    expect(
+      toGroups('when', sixHours, [
+        { value: 0, n: 1 },
+        { value: 1, n: 1 },
+        { value: 6, n: 1 },
+      ]).map((group) => group.label),
+    ).toEqual([
+      '2024-01-05 09:13 to 11:59 (2 h 47 min)',
+      '2024-01-05 12:00 to 17:59',
+      '2024-01-06 18:00 to 20:59 (3 hours)',
+    ]);
+    // A start typed after the first date: the earlier dates are one group, and
+    // the first range has its full name.
+    expect(
+      toGroups('date', { ...decades, start: Date.UTC(1950, 0, 1) }, [
+        { value: -1, n: 9 },
+        { value: 0, n: 1 },
+      ]).map((group) => group.label),
+    ).toEqual(['Before 1950', '1950 to 1959']);
+
+    // Numbers: the first range is named from the lowest value.
+    const ages = toGroups('id', { kind: 'interval', start: 10, size: 10, min: 18, max: 94 }, [
+      { value: 0, n: 2 },
+      { value: 1, n: 5 },
+      { value: 8, n: 1 },
+    ]);
+    expect(ages.map((group) => group.label)).toEqual([
+      '18 to under 20',
+      '20 to under 30',
+      '90 to 94',
+    ]);
+    expect(ages[0]?.conditions).toEqual([
+      { column: 'id', operator: 'gte', value: 10 },
+      { column: 'id', operator: 'lt', value: 20 },
+    ]);
+    // Lowest and highest in one range.
+    expect(
+      toGroups('id', { kind: 'interval', start: 0, size: 100, min: 18, max: 94 }, [
+        { value: 0, n: 8 },
+      ])[0]?.label,
+    ).toBe('18 to 94');
+    // A lowest value on the start of its range changes nothing.
+    expect(
+      toGroups('id', { kind: 'interval', start: 10, size: 10, min: 10, max: 94 }, [
+        { value: 0, n: 2 },
+      ])[0]?.label,
+    ).toBe('10 to under 20');
+  });
+
+  it('cuts ranges of a decimal size at tidy numbers (issue 543)', () => {
+    const tenths = { kind: 'interval', start: 0, size: 0.1, min: 0.02, max: 0.97 } as const;
+    // 0.3 / 0.1 is just under 3: the slack puts 0.3 in the range that starts at 0.3.
+    expect(groupCountSql('n1', 'score', tenths)).toContain(
+      'FLOOR(("score" - 0) / 0.1 + 0.000000001) AS value',
+    );
+    const groups = toGroups('score', tenths, [
+      { value: 0, n: 1 },
+      { value: 3, n: 4 },
+      { value: 9, n: 2 },
+    ]);
+    expect(groups.map((group) => group.label)).toEqual([
+      '0.02 to under 0.1',
+      '0.3 to under 0.4',
+      '0.9 to 0.97',
+    ]);
+    expect(groups[1]?.conditions).toEqual([
+      { column: 'score', operator: 'gte', value: 0.3 },
+      { column: 'score', operator: 'lt', value: 0.4 },
+    ]);
+    // Whole numbers are divided exactly, as before.
+    expect(groupCountSql('n1', 'id', { kind: 'interval', start: 10, size: 10 })).toContain(
+      'FLOOR(("id" - 10) / 10) AS value',
+    );
+    // Groups are counted up to 500, so that more than 50 can be reported by number.
+    expect(groupCountSql('n1', 'id', { kind: 'interval', start: 10, size: 10 })).toContain(
+      'LIMIT 500',
+    );
+    expect(groupCountSql('n1', 'party', { kind: 'values' })).toContain('LIMIT 500');
+  });
+
+  it('says how many groups there are when there are too many (issue 543)', () => {
+    expect(tooManyGroupsMessage(80, true, false)).toBe(
+      '80 groups. Group adds at most 50 Data Blocks at a time. Use longer ranges, split the full range into equal ranges, or use Filter first to keep only the part you need. Advanced also sets where the ranges start.',
+    );
+    expect(tooManyGroupsMessage(80, true, true)).toBe(
+      '80 groups. Group adds at most 50 Data Blocks at a time. Use longer ranges, split the full range into equal ranges, or use Filter first to keep only the part you need.',
+    );
+    expect(tooManyGroupsMessage(64, false, false)).toBe(
+      '64 groups. Group adds at most 50 Data Blocks at a time. Use Filter first to keep only the values you need.',
+    );
+    expect(tooManyGroupsMessage(500, true, true)).toContain('500 or more groups.');
   });
 
   it('splits dates into ranges of years from a start, with earlier dates as one group', () => {
@@ -291,7 +615,10 @@ describe('Data Builder request models (issues 148 to 151)', () => {
       { value: 6, n: 4 },
       { value: 7, n: 9 },
     ]);
-    expect(toTheData.map((group) => group.label)).toEqual(['2020 to 2024', '2025 to 2026']);
+    expect(toTheData.map((group) => group.label)).toEqual([
+      '2020 to 2024',
+      '2025 to 2026 (2 years)',
+    ]);
     expect(toTheData[1]?.conditions).toEqual([
       { column: 'date', operator: 'gte', value: '2025-01-01T00:00:00Z' },
       { column: 'date', operator: 'lt', value: '2030-01-01T00:00:00Z' },
@@ -299,7 +626,7 @@ describe('Data Builder request models (issues 148 to 151)', () => {
     expect(
       toGroups('date', { ...everyFiveYears, last: Date.UTC(2025, 5, 1) }, [{ value: 7, n: 9 }])[0]
         ?.label,
-    ).toBe('2025');
+    ).toBe('2025 (1 year)');
 
     // One year at a time is named by the year alone.
     expect(toGroups('date', { ...everyFiveYears, size: 1 }, [{ value: 3, n: 1 }])[0]?.label).toBe(
@@ -318,7 +645,8 @@ describe('Data Builder request models (issues 148 to 151)', () => {
     expect(financialYears.map((group) => group.label)).toEqual([
       'Before 1990-07',
       '1990-07 to 1991-06',
-      '1991-07 to 1992-02',
+      // Eight months of that financial year.
+      '1991-07 to 1992-02 (8 months)',
     ]);
     expect(financialYears[1]?.conditions).toEqual([
       { column: 'date', operator: 'gte', value: '1990-07-01T00:00:00Z' },
@@ -375,8 +703,8 @@ describe('Data Builder request models (issues 148 to 151)', () => {
     expect(weeks.map((group) => group.label)).toEqual([
       'Before 2024-01-01',
       '2024-01-01 to 2024-01-07',
-      // Up to the last day in the data.
-      '2024-01-15 to 2024-01-17',
+      // Up to the last day in the data, and marked as a short week.
+      '2024-01-15 to 2024-01-17 (3 days)',
     ]);
     expect(weeks[0]?.conditions).toEqual([
       { column: 'when', operator: 'lt', value: '2024-01-01T00:00:00Z' },
@@ -417,8 +745,8 @@ describe('Data Builder request models (issues 148 to 151)', () => {
     expect(groups.map((group) => group.label)).toEqual([
       'Before 2024-01-05 09:00',
       '2024-01-05 09:00 to 09:14',
-      // Up to the last minute in the data.
-      '2024-01-05 09:30 to 09:36',
+      // Up to the last minute in the data, and marked as short.
+      '2024-01-05 09:30 to 09:36 (7 minutes)',
     ]);
     expect(groups[1]?.conditions).toEqual([
       { column: 'when', operator: 'gte', value: '2024-01-05T09:00:00Z' },

@@ -9,10 +9,23 @@ import type { ColumnKind } from '../builder/builderTypes';
 
 const MICROS_PER_MINUTE = 60_000_000;
 const MS_PER_MINUTE = 60_000;
+const MS_PER_HOUR = 3_600_000;
 const MINUTES_PER_DAY = 1_440;
 
 /** At most this many Data Blocks per run. */
 export const MAX_GROUPS = 50;
+
+/**
+ * A range's length or size sets itself to give at most this many groups,
+ * until it is typed (Chao, 7 Dec 2026): a suggestion shown in the boxes.
+ */
+export const SUGGESTED_GROUPS = 12;
+
+/**
+ * Groups are counted up to this many, so the message for more than
+ * MAX_GROUPS can say how many there are. It is one page of the SQL endpoint.
+ */
+const MAX_COUNTED_GROUPS = 500;
 
 /** Shown when no column qualifies, so the empty list is never a mystery. */
 export const NO_GROUP_COLUMN_REASON = `No column in this Data Block has ${String(MAX_GROUPS)} or fewer different values, so there is nothing to group by.`;
@@ -81,15 +94,17 @@ const UNIT_MINUTES: Partial<Record<DateRangeUnit, number>> = {
  * 15 minutes. Dates before the start form one group.
  *
  * `start` is a UTC moment in milliseconds. Years and months start on the
- * first of its month; the other units start at its minute. `last` is the
- * column's latest moment: the last range is named up to it, not to dates the
- * data does not have.
+ * first of its month; the other units start at its minute. `first` and `last`
+ * are the column's earliest and latest moments: the first range is named from
+ * `first` and the last range up to `last`, not by dates the data does not
+ * have, and a range they cut short says so (issue 543).
  */
 export interface DateIntervalGrouping {
   kind: 'dateInterval';
   start: number;
   size: number;
   unit: DateRangeUnit;
+  first?: number;
   last?: number;
 }
 
@@ -111,8 +126,9 @@ export type Grouping =
   | { kind: 'values' }
   | DateIntervalGrouping
   | DateBinsGrouping
-  // `max` is the column's highest value: the last range is named up to it.
-  | { kind: 'interval'; start: number; size: number; max?: number }
+  // `min` and `max` are the column's lowest and highest values: the first
+  // range is named from `min` and the last up to `max`.
+  | { kind: 'interval'; start: number; size: number; min?: number; max?: number }
   // Elapsed time in steps of some minutes from 0:00 (issue 324).
   | { kind: 'elapsed'; minutes: number }
   | { kind: 'bins'; count: number; low: number; high: number };
@@ -201,14 +217,41 @@ export const formatMinute = (moment: number): string => {
 };
 
 /**
- * The day ranges start on when no start is typed: the column's first day, or
- * for weeks the Monday on or before it, so that weeks run Monday to Sunday.
+ * Where ranges start when no start is typed (issue 543): the round boundary
+ * at or before the column's first moment, so that ranges read as decades,
+ * calendar quarters and Monday-to-Sunday weeks.
+ *
+ * - N years: 1 January of a year divisible by N.
+ * - N months: the first of a month that divides the year into N-month parts
+ *   when N divides 12, else of the column's first month.
+ * - Weeks: the Monday on or before the first day. Days: the first day.
+ * - N hours: counted from midnight of the first day. N minutes: from the
+ *   start of the first hour.
  */
-export function defaultStartDay(first: number, unit: DateRangeUnit): string {
+export function roundDateStart(first: number, size: number, unit: DateRangeUnit): number {
+  const length = Number.isInteger(size) && size >= 1 ? size : 1;
+  const date = new Date(first);
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth();
+  if (unit === 'years') {
+    const rounded = year - (year % length);
+    // Year 0 is not a year: such a column starts in its own first year.
+    return utcMoment(rounded >= 1 ? rounded : year, 1) ?? first;
+  }
+  if (unit === 'months') {
+    const rounded = 12 % length === 0 ? month - (month % length) : month;
+    return utcMoment(year, rounded + 1) ?? first;
+  }
   const day = new Date(first);
   day.setUTCHours(0, 0, 0, 0);
-  if (unit === 'weeks') day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
-  return isoDay(day);
+  if (unit === 'weeks') {
+    day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
+    return day.getTime();
+  }
+  if (unit === 'days') return day.getTime();
+  const from = unit === 'hours' ? day.getTime() : Math.floor(first / MS_PER_HOUR) * MS_PER_HOUR;
+  const step = (unit === 'hours' ? length * 60 : length) * MS_PER_MINUTE;
+  return from + Math.floor((first - from) / step) * step;
 }
 
 /**
@@ -232,6 +275,162 @@ function dateIntervalSpan(
   const minutes = UNIT_MINUTES[unit];
   if (minutes === undefined || start % MS_PER_MINUTE !== 0) return null;
   return { byMonth: false, start: start / MS_PER_MINUTE, length: size * minutes };
+}
+
+/** A UTC moment in months since year 0. */
+const monthOf = (moment: number): number => {
+  const date = new Date(moment);
+  return date.getUTCFullYear() * 12 + date.getUTCMonth();
+};
+
+/**
+ * How many ranges a date interval spans from its start to the column's last
+ * moment, plus one for the dates before the start when there are any. Ranges
+ * with no rows are counted too, so this is the most groups it can give. Null
+ * until the grouping is usable and the last moment is known.
+ */
+export function dateIntervalCount(grouping: DateIntervalGrouping): number | null {
+  const span = dateIntervalSpan(grouping);
+  if (!span || grouping.last === undefined || !Number.isFinite(grouping.last)) return null;
+  const position = (moment: number) =>
+    span.byMonth ? monthOf(moment) : Math.floor(moment / MS_PER_MINUTE);
+  const last = position(grouping.last);
+  const ranges = last < span.start ? 0 : Math.floor((last - span.start) / span.length) + 1;
+  const before =
+    grouping.first !== undefined &&
+    Number.isFinite(grouping.first) &&
+    position(grouping.first) < span.start
+      ? 1
+      : 0;
+  return ranges + before;
+}
+
+/** The lengths a date range is suggested in, finest first. */
+const DATE_LADDER: readonly { size: number; unit: DateRangeUnit }[] = [
+  { size: 1, unit: 'minutes' },
+  { size: 5, unit: 'minutes' },
+  { size: 15, unit: 'minutes' },
+  { size: 30, unit: 'minutes' },
+  { size: 1, unit: 'hours' },
+  { size: 6, unit: 'hours' },
+  { size: 1, unit: 'days' },
+  { size: 1, unit: 'weeks' },
+  { size: 1, unit: 'months' },
+  { size: 3, unit: 'months' },
+  { size: 1, unit: 'years' },
+  { size: 2, unit: 'years' },
+  { size: 5, unit: 'years' },
+  { size: 10, unit: 'years' },
+  { size: 20, unit: 'years' },
+  { size: 50, unit: 'years' },
+  { size: 100, unit: 'years' },
+];
+
+/**
+ * The length a date column's ranges start at (issue 543): the finest step of
+ * the ladder that gives at most `limit` ranges, counted from the round start.
+ * A hundred years of Hansard starts at 10 years, 24 days of posts at 1 week.
+ * Hours and minutes are for a column with a time of day. A span too long for
+ * the ladder gets its longest step.
+ */
+export function suggestDateLength(
+  first: number,
+  last: number,
+  hasTime: boolean,
+  limit = SUGGESTED_GROUPS,
+): { size: number; unit: DateRangeUnit } {
+  const most = Math.max(1, Math.floor(limit));
+  const ladder = DATE_LADDER.filter(
+    (step) => hasTime || (step.unit !== 'hours' && step.unit !== 'minutes'),
+  );
+  for (const step of ladder) {
+    const count = dateIntervalCount({
+      kind: 'dateInterval',
+      start: roundDateStart(first, step.size, step.unit),
+      size: step.size,
+      unit: step.unit,
+      last,
+    });
+    if (count !== null && count <= most) return step;
+  }
+  return ladder[ladder.length - 1] ?? { size: 100, unit: 'years' };
+}
+
+/** A number without the noise of binary fractions: 0.30000000000000004 as 0.3. */
+const tidy = (value: number): number => Number(value.toPrecision(12));
+
+/**
+ * Lets a quotient that should be whole, such as 0.3 / 0.1, reach its whole
+ * number in spite of binary fractions.
+ */
+const QUOTIENT_SLACK = 1e-9;
+
+/**
+ * Where number ranges start when no start is typed (issue 543): the multiple
+ * of the size at or below the column's lowest value.
+ */
+export function roundNumberStart(low: number, size: number): number {
+  if (!Number.isFinite(low) || !Number.isFinite(size) || size <= 0) return 0;
+  return tidy(Math.floor(low / size + QUOTIENT_SLACK) * size);
+}
+
+/** How many ranges of `size` from `start` reach `high`. */
+const numberRangeCount = (start: number, size: number, high: number): number =>
+  high < start ? 0 : Math.floor((high - start) / size + QUOTIENT_SLACK) + 1;
+
+/**
+ * The size a number column's ranges start at (issue 543): the smallest of 1,
+ * 2, 5, 10, 20, 50 and so on that gives at most `limit` ranges from the round
+ * start. A column of decimals goes on downwards (0.5, 0.2, 0.1); a whole
+ * number column never goes below 1.
+ */
+export function suggestNumberSize(
+  low: number,
+  high: number,
+  whole: boolean,
+  limit = SUGGESTED_GROUPS,
+): number {
+  if (!Number.isFinite(low) || !Number.isFinite(high) || high <= low) return 1;
+  const most = Math.max(1, Math.floor(limit));
+  // One power of ten below the size that would fit exactly, to be sure of
+  // starting under it.
+  const from = whole ? 0 : Math.floor(Math.log10((high - low) / most)) - 1;
+  for (let power = from; power < from + 40; power += 1) {
+    for (const digit of [1, 2, 5]) {
+      const size = tidy(digit * 10 ** power);
+      if (whole && size < 1) continue;
+      if (numberRangeCount(roundNumberStart(low, size), size, high) <= most) return size;
+    }
+  }
+  return 1;
+}
+
+/** How many ranges a number interval spans up to the column's highest value. */
+export function numberIntervalCount(start: number, size: number, high: number): number | null {
+  if (![start, size, high].every(Number.isFinite) || size <= 0) return null;
+  return numberRangeCount(start, size, high);
+}
+
+/** The steps an elapsed time column is suggested in, in minutes. */
+const ELAPSED_LADDER = [1, 5, 10, 15, 30, 60] as const;
+
+/**
+ * The minutes per Data Block an elapsed time column starts at (issue 543):
+ * the shortest step that gives at most `limit` groups from 0:00 up to the
+ * column's longest time, `highMinutes`.
+ */
+export function suggestElapsedMinutes(highMinutes: number, limit = SUGGESTED_GROUPS): number {
+  const most = Math.max(1, Math.floor(limit));
+  // An empty column keeps the 5 minutes the tool always started with.
+  if (!Number.isFinite(highMinutes) || highMinutes < 0) return 5;
+  // Times too long for the ladder get its longest step, an hour.
+  return ELAPSED_LADDER.find((step) => Math.floor(highMinutes / step) + 1 <= most) ?? 60;
+}
+
+/** The shortest and longest times of an elapsed time column, in microseconds. */
+export function elapsedRangeSql(nodeId: string, column: string): string {
+  const micros = `CAST(${sqlIdentifier(column)} AS BIGINT)`;
+  return `SELECT MIN(${micros}) AS low, MAX(${micros}) AS high FROM ${sqlTable(nodeId)}`;
 }
 
 /** An equal range is cut in whole days when it covers at least this many. */
@@ -276,8 +475,10 @@ export function dateBinCut(grouping: DateBinsGrouping): 'days' | 'minutes' | nul
 }
 
 /**
- * Counts rows per group, most frequent first for values; one extra row signals "too many".
- * A category column lists its values in its own order instead (issue 318).
+ * Counts rows per group, most frequent first for values. Up to
+ * MAX_COUNTED_GROUPS groups are counted, so that more than MAX_GROUPS can be
+ * reported by their number. A category column lists its values in its own
+ * order instead (issue 318).
  */
 export function groupCountSql(
   nodeId: string,
@@ -287,7 +488,7 @@ export function groupCountSql(
 ): string | null {
   const col = sqlIdentifier(column);
   const table = sqlTable(nodeId);
-  const limit = MAX_GROUPS + 1;
+  const limit = MAX_COUNTED_GROUPS;
   if (grouping.kind === 'values' && isCategory) {
     return `SELECT ${col} AS value, COUNT(*) AS n FROM ${table} GROUP BY value ORDER BY value ASC NULLS LAST LIMIT ${String(limit)}`;
   }
@@ -307,7 +508,7 @@ export function groupCountSql(
     if (!span) return null;
     // Everything before the start is range -1.
     const position = span.byMonth ? monthSql(col) : minuteSql(col);
-    return `SELECT CASE WHEN ${position} < ${String(span.start)} THEN -1 ELSE FLOOR((${position} - ${String(span.start)}) / ${String(span.length)}) END AS value, COUNT(*) AS n FROM ${table} GROUP BY value ORDER BY value ASC NULLS LAST LIMIT ${String(limit + 1)}`;
+    return `SELECT CASE WHEN ${position} < ${String(span.start)} THEN -1 ELSE FLOOR((${position} - ${String(span.start)}) / ${String(span.length)}) END AS value, COUNT(*) AS n FROM ${table} GROUP BY value ORDER BY value ASC NULLS LAST LIMIT ${String(limit)}`;
   }
   if (grouping.kind === 'dateBins') {
     const bins = dateBinEdges(grouping);
@@ -319,12 +520,18 @@ export function groupCountSql(
       .slice(1, -1)
       .map((edge, index) => `WHEN ${minute} < ${String(edge)} THEN ${String(index)} `)
       .join('');
-    return `SELECT CASE WHEN ${col} IS NULL THEN NULL ${inner}ELSE ${String(bins.edges.length - 2)} END AS value, COUNT(*) AS n FROM ${table} GROUP BY value ORDER BY value ASC NULLS LAST LIMIT ${String(limit + 1)}`;
+    return `SELECT CASE WHEN ${col} IS NULL THEN NULL ${inner}ELSE ${String(bins.edges.length - 2)} END AS value, COUNT(*) AS n FROM ${table} GROUP BY value ORDER BY value ASC NULLS LAST LIMIT ${String(limit)}`;
   }
   const start = grouping.kind === 'interval' ? grouping.start : grouping.low;
   const size = grouping.kind === 'interval' ? grouping.size : binWidth(grouping);
   if (!Number.isFinite(start) || !Number.isFinite(size) || size <= 0) return null;
-  return `SELECT FLOOR((${col} - ${String(start)}) / ${String(size)}) AS value, COUNT(*) AS n FROM ${table} GROUP BY value ORDER BY value ASC NULLS LAST LIMIT ${String(limit + 1)}`;
+  // Ranges of a decimal size, such as 0.1: a value on a boundary (0.3) must
+  // land in the range that starts there, though 0.3 / 0.1 is just under 3.
+  const slack =
+    grouping.kind === 'interval' && !(Number.isInteger(start) && Number.isInteger(size))
+      ? ' + 0.000000001'
+      : '';
+  return `SELECT FLOOR((${col} - ${String(start)}) / ${String(size)}${slack}) AS value, COUNT(*) AS n FROM ${table} GROUP BY value ORDER BY value ASC NULLS LAST LIMIT ${String(limit)}`;
 }
 
 /** The low and high values of a number column, for equal-width bins. */
@@ -338,7 +545,8 @@ function binWidth(grouping: { count: number; low: number; high: number }): numbe
   return span > 0 ? span / grouping.count : 1;
 }
 
-const formatNumber = (value: number): string =>
+/** A number as the group names write it. */
+export const formatNumber = (value: number): string =>
   Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(6)));
 
 const pad = (value: number): string => String(value).padStart(2, '0');
@@ -383,6 +591,18 @@ function minuteRangeLabel(first: number, last: number): string {
   return `${from} to ${from.slice(0, 10) === to.slice(0, 10) ? to.slice(11) : to}`;
 }
 
+/** " (4 days)" for a range the data cuts short of its `full` length, else nothing. */
+const shortMark = (named: number, full: number, unit: string): string =>
+  named < full ? ` (${String(named)} ${unit}${named === 1 ? '' : 's'})` : '';
+
+/** Minutes as "45 minutes", "3 hours" or "2 h 47 min". */
+function durationLabel(minutes: number): string {
+  if (minutes < 60) return `${String(minutes)} minute${minutes === 1 ? '' : 's'}`;
+  const hours = Math.floor(minutes / 60);
+  if (minutes % 60 === 0) return `${String(hours)} hour${hours === 1 ? '' : 's'}`;
+  return `${String(hours)} h ${String(minutes % 60)} min`;
+}
+
 /** One range of a date interval, or the group before its start (index below 0). */
 function dateIntervalGroup(
   column: string,
@@ -392,9 +612,12 @@ function dateIntervalGroup(
 ): Group | null {
   const span = dateIntervalSpan(grouping);
   if (!span) return null;
-  // The data's last month or minute: the last range is named up to it.
+  // The data's first and last moments: the first range is named from the
+  // one and the last range up to the other.
+  const dataStart =
+    grouping.first !== undefined && Number.isFinite(grouping.first) ? grouping.first : null;
   const dataEnd =
-    grouping.last !== undefined && Number.isFinite(grouping.last) ? new Date(grouping.last) : null;
+    grouping.last !== undefined && Number.isFinite(grouping.last) ? grouping.last : null;
   if (span.byMonth) {
     // Ranges that start in January and cover whole years are named by
     // year, "1990 to 1994"; any other by month, "1990-07 to 1991-06".
@@ -409,11 +632,19 @@ function dateIntervalGroup(
     }
     const low = span.start + index * span.length;
     const high = low + span.length;
-    const lastMonth = dataEnd ? dataEnd.getUTCFullYear() * 12 + dataEnd.getUTCMonth() : high;
-    const last = Math.max(low, Math.min(high - 1, lastMonth));
+    const last = Math.max(low, Math.min(high - 1, dataEnd === null ? high : monthOf(dataEnd)));
+    const first = Math.min(last, Math.max(low, dataStart === null ? low : monthOf(dataStart)));
+    // A range the data cuts short says how much of it there is, in the
+    // years or months its name is written in.
+    const named = wholeYears
+      ? Math.floor(last / 12) - Math.floor(first / 12) + 1
+      : last - first + 1;
+    const full = wholeYears ? span.length / 12 : span.length;
     return {
       key: `r:${String(index)}`,
-      label: spanLabel(monthLabel(low, wholeYears), monthLabel(last, wholeYears)),
+      label:
+        spanLabel(monthLabel(first, wholeYears), monthLabel(last, wholeYears)) +
+        shortMark(named, full, wholeYears ? 'year' : 'month'),
       rows,
       conditions: [
         { column, operator: 'gte', value: isoMonthStart(low) },
@@ -433,17 +664,31 @@ function dateIntervalGroup(
   }
   const low = span.start + index * span.length;
   const high = low + span.length;
-  const lastMinute = dataEnd ? Math.floor(dataEnd.getTime() / MS_PER_MINUTE) : high;
-  const last = Math.max(low, Math.min(high - 1, lastMinute));
+  const last = Math.max(
+    low,
+    Math.min(high - 1, dataEnd === null ? high : Math.floor(dataEnd / MS_PER_MINUTE)),
+  );
+  const first = Math.min(
+    last,
+    Math.max(low, dataStart === null ? low : Math.floor(dataStart / MS_PER_MINUTE)),
+  );
+  let label: string;
+  if (byDay && low % MINUTES_PER_DAY === 0) {
+    // Weeks and days are named by days: a week the data cuts short says how
+    // many days of it there are, "2026-11-05 to 2026-11-08 (4 days)".
+    const days = Math.floor(last / MINUTES_PER_DAY) - Math.floor(first / MINUTES_PER_DAY) + 1;
+    label = dayRangeLabel(first, last) + shortMark(days, span.length / MINUTES_PER_DAY, 'day');
+  } else if (grouping.size === 1) {
+    // One hour or one minute is named by its start alone: "2024-01-05 09:00".
+    label = formatMinute(low * MS_PER_MINUTE);
+  } else {
+    const minutes = last - first + 1;
+    label =
+      minuteRangeLabel(first, last) + (minutes < span.length ? ` (${durationLabel(minutes)})` : '');
+  }
   return {
     key: `r:${String(index)}`,
-    label:
-      byDay && low % MINUTES_PER_DAY === 0
-        ? dayRangeLabel(low, last)
-        : // One hour or one minute is named by its start alone: "2024-01-05 09:00".
-          grouping.size === 1
-          ? formatMinute(low * MS_PER_MINUTE)
-          : minuteRangeLabel(low, last),
+    label,
     rows,
     conditions: [
       { column, operator: 'gte', value: isoMinute(low) },
@@ -538,18 +783,27 @@ export function toGroups(
       existing.rows += count;
       continue;
     }
-    const low = start + index * size;
+    // Ranges of a typed size are cut at tidy numbers: 0.3, not 0.30000000000000004.
+    const edge = (position: number): number =>
+      grouping.kind === 'interval' ? tidy(start + position * size) : start + position * size;
+    const low = edge(index);
     const closesRange = bins !== null && index === bins.count - 1;
-    const high = closesRange ? bins.high : low + size;
-    // The column's highest value ends the name of the range it is in, so the
-    // name does not promise values the data does not have: "90 to 93".
+    const high = closesRange ? bins.high : edge(index + 1);
+    // The column's lowest and highest values begin and end the names of the
+    // ranges they are in, so a name does not promise values the data does
+    // not have: "18 to under 20", "90 to 93".
+    const min = grouping.kind === 'interval' ? grouping.min : undefined;
     const max = grouping.kind === 'interval' ? grouping.max : undefined;
     const endsAtMax = max !== undefined && Number.isFinite(max) && max >= low && max < high;
+    const from =
+      min !== undefined && Number.isFinite(min) && min > low && min < high
+        ? formatNumber(min)
+        : formatNumber(low);
     groups.push({
       key,
       label: endsAtMax
-        ? spanLabel(formatNumber(low), formatNumber(max))
-        : `${formatNumber(low)} to ${closesRange ? '' : 'under '}${formatNumber(high)}`,
+        ? spanLabel(from, formatNumber(max))
+        : `${from} to ${closesRange ? '' : 'under '}${formatNumber(high)}`,
       rows: count,
       conditions: [
         { column, operator: 'gte', value: low },
@@ -558,6 +812,21 @@ export function toGroups(
     });
   }
   return groups;
+}
+
+/**
+ * What to say in place of the list when a split gives more than MAX_GROUPS
+ * groups (issue 543): how many there are, and the ways to get fewer. `ranges`
+ * is false for a column grouped by its values, which has no length to change.
+ */
+export function tooManyGroupsMessage(count: number, ranges: boolean, advanced: boolean): string {
+  const total =
+    count >= MAX_COUNTED_GROUPS ? `${String(MAX_COUNTED_GROUPS)} or more` : String(count);
+  const limit = `${total} groups. Group adds at most ${String(MAX_GROUPS)} Data Blocks at a time.`;
+  if (!ranges) return `${limit} Use Filter first to keep only the values you need.`;
+  return `${limit} Use longer ranges, split the full range into equal ranges, or use Filter first to keep only the part you need.${
+    advanced ? '' : ' Advanced also sets where the ranges start.'
+  }`;
 }
 
 /** "speeches · Labor", made safe for Data Block names. */
