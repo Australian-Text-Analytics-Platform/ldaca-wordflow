@@ -1,8 +1,9 @@
 import { type ReactNode, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Split } from 'lucide-react';
+import { Plus, Split, X } from 'lucide-react';
 import HelpIcon from '@/components/help/HelpIcon';
 import { Checkbox } from '@/components/ui/checkbox';
+import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SearchableSelect } from '@/components/ui/searchable-select';
@@ -28,12 +29,15 @@ import type { BuilderInput } from '../builder/builderTypes';
 import { useBuilderSql } from '../builder/useBuilderSql';
 import {
   type DateRangeUnit,
+  type Group,
+  type GroupColumnSpec,
   type Grouping,
   MAX_GROUPS,
   NO_GROUP_COLUMN_REASON,
   SPLIT_BY_HELP,
   SUGGESTED_GROUPS,
   dateBinCut,
+  dateIntervalCount,
   dateRangeSql,
   elapsedRangeSql,
   formatDay,
@@ -42,7 +46,10 @@ import {
   groupBlockName,
   groupColumnOptions,
   groupCountSql,
+  groupPairCountSql,
+  groupsByValues,
   momentFromMicros,
+  numberIntervalCount,
   parseMoment,
   rangeSql,
   roundDateStart,
@@ -51,6 +58,7 @@ import {
   suggestElapsedMinutes,
   suggestNumberSize,
   toGroups,
+  toPairGroups,
   tooManyGroupsMessage,
   utcMoment,
 } from './splitGroups';
@@ -141,28 +149,11 @@ const counted = (value: unknown): number =>
   value === null || value === undefined ? Number.NaN : Number(value);
 
 /**
- * One column of the split: its type, the range of its values, what the boxes
- * show (typed, or suggested from the data), and the grouping they give.
- * Used by: SplitByGroupSubTab.
- *
- * In Basic (`advanced` false) a typed start is not used: ranges begin at the
- * round start, and the typed one comes back with Advanced. `limit` is the
- * most groups a suggested length may give.
+ * What one column of the split holds: its type and the range of its values,
+ * read from the Data Block. It does not depend on how the column is split.
+ * Used by: SplitByGroupSubTab, once for each of its two columns.
  */
-function useGroupColumn({
-  workspaceId,
-  input,
-  draft,
-  advanced,
-  limit,
-}: {
-  workspaceId: string | null;
-  input: BuilderInput | null;
-  draft: ColumnDraft;
-  advanced: boolean;
-  limit: number;
-}) {
-  const { column } = draft;
+function useColumnRange(workspaceId: string | null, input: BuilderInput | null, column: string) {
   const nodeId = input?.id ?? null;
   const columnInfo = input?.columns.find((item) => item.name === column);
   const kind = columnInfo?.kind ?? 'text';
@@ -177,18 +168,6 @@ function useGroupColumn({
   );
   const low = counted(range.data?.rows[0]?.low);
   const high = counted(range.data?.rows[0]?.high);
-  const rangeKnown = Number.isFinite(low) && Number.isFinite(high);
-  const whole = columnInfo?.field
-    ? isArrowIntegerField(columnInfo.field)
-    : Number.isInteger(low) && Number.isInteger(high);
-  // An empty column, or a range that could not be read, falls back to 10 from 0.
-  const rangeRead = range.data !== undefined || Boolean(range.error);
-  const size =
-    draft.size ??
-    (rangeKnown ? String(suggestNumberSize(low, high, whole, limit)) : rangeRead ? '10' : '');
-  const typedStart = advanced ? draft.start : null;
-  const start =
-    typedStart ?? (rangeKnown ? String(roundNumberStart(low, Number(size))) : rangeRead ? '0' : '');
 
   // The same for a date column.
   const dateRange = useBuilderSql(
@@ -196,10 +175,57 @@ function useGroupColumn({
     nodeId,
     input && column && kind === 'date' ? dateRangeSql(input.id, column) : null,
   );
-  const firstMoment = momentFromMicros(dateRange.data?.rows[0]?.low);
-  const lastMoment = momentFromMicros(dateRange.data?.rows[0]?.high);
-  // Hours and minutes need a time of day; a column of unknown type may have one.
-  const hasTime = columnInfo?.field ? isArrowTimestampField(columnInfo.field) : true;
+
+  // And the longest time of an elapsed time column.
+  const elapsedRange = useBuilderSql(
+    workspaceId,
+    nodeId,
+    input && column && kind === 'elapsed' ? elapsedRangeSql(input.id, column) : null,
+  );
+
+  return {
+    column,
+    kind,
+    isCategory: columnInfo?.typeLabel === 'category',
+    low,
+    high,
+    rangeKnown: Number.isFinite(low) && Number.isFinite(high),
+    // An empty column, or a range that could not be read, falls back to 10 from 0.
+    rangeRead: range.data !== undefined || Boolean(range.error),
+    whole: columnInfo?.field
+      ? isArrowIntegerField(columnInfo.field)
+      : Number.isInteger(low) && Number.isInteger(high),
+    firstMoment: momentFromMicros(dateRange.data?.rows[0]?.low),
+    lastMoment: momentFromMicros(dateRange.data?.rows[0]?.high),
+    // Hours and minutes need a time of day; a column of unknown type may have one.
+    hasTime: columnInfo?.field ? isArrowTimestampField(columnInfo.field) : true,
+    dateRangeError: dateRange.error,
+    elapsedHighMinutes: counted(elapsedRange.data?.rows[0]?.high) / MICROS_PER_MINUTE,
+    elapsedRead: elapsedRange.data !== undefined || Boolean(elapsedRange.error),
+  };
+}
+
+type ColumnRange = ReturnType<typeof useColumnRange>;
+
+/**
+ * How one column is split: what its boxes show (typed, or suggested from the
+ * column's range) and the grouping they give.
+ *
+ * In Basic (`advanced` false) a typed start is not used: ranges begin at the
+ * round start, and the typed one comes back with Advanced. `limit` is the
+ * most groups a suggested length may give.
+ */
+function columnModel(range: ColumnRange, draft: ColumnDraft, advanced: boolean, limit: number) {
+  const { column, kind, low, high, rangeKnown, rangeRead, firstMoment, lastMoment, hasTime } =
+    range;
+
+  const size =
+    draft.size ??
+    (rangeKnown ? String(suggestNumberSize(low, high, range.whole, limit)) : rangeRead ? '10' : '');
+  const typedStart = advanced ? draft.start : null;
+  const start =
+    typedStart ?? (rangeKnown ? String(roundNumberStart(low, Number(size))) : rangeRead ? '0' : '');
+
   const dateUnits = DATE_UNITS.filter(
     (option) => hasTime || (option.value !== 'hours' && option.value !== 'minutes'),
   );
@@ -229,65 +255,63 @@ function useGroupColumn({
       : null
     : parseMoment(startDay, startsAtTime ? startTime : '00:00');
 
-  // And the longest time of an elapsed time column.
-  const elapsedRange = useBuilderSql(
-    workspaceId,
-    nodeId,
-    input && column && kind === 'elapsed' ? elapsedRangeSql(input.id, column) : null,
-  );
-  const elapsedRead = elapsedRange.data !== undefined || Boolean(elapsedRange.error);
   const stepMinutes =
     draft.stepMinutes ??
-    (elapsedRead
-      ? String(
-          suggestElapsedMinutes(
-            counted(elapsedRange.data?.rows[0]?.high) / MICROS_PER_MINUTE,
-            limit,
-          ),
-        )
-      : '');
+    (range.elapsedRead ? String(suggestElapsedMinutes(range.elapsedHighMinutes, limit)) : '');
 
   let grouping: Grouping | null = null;
+  // The most groups the column can give by itself, counting ranges with no
+  // rows; null while it is not known, and for a column grouped by its values.
+  let most: number | null = null;
+  // Whether the length shown is the tool's suggestion, which follows `limit`.
+  let suggesting = false;
   if (column && kind === 'date') {
     if (draft.dateMode === 'interval') {
-      grouping =
-        dateStart !== null && dateSize.trim()
-          ? {
-              kind: 'dateInterval',
-              start: dateStart,
-              size: Number(dateSize),
-              unit,
-              first: firstMoment ?? undefined,
-              last: lastMoment ?? undefined,
-            }
-          : null;
-    } else {
-      grouping =
-        firstMoment !== null && lastMoment !== null && draft.dateBinCount.trim()
-          ? {
-              kind: 'dateBins',
-              count: Number(draft.dateBinCount),
-              low: firstMoment,
-              high: lastMoment,
-              withTime: hasTime,
-            }
-          : null;
+      suggesting = draft.dateLength === null;
+      if (dateStart !== null && dateSize.trim()) {
+        grouping = {
+          kind: 'dateInterval',
+          start: dateStart,
+          size: Number(dateSize),
+          unit,
+          first: firstMoment ?? undefined,
+          last: lastMoment ?? undefined,
+        };
+        most = dateIntervalCount(grouping);
+      }
+    } else if (firstMoment !== null && lastMoment !== null && draft.dateBinCount.trim()) {
+      grouping = {
+        kind: 'dateBins',
+        count: Number(draft.dateBinCount),
+        low: firstMoment,
+        high: lastMoment,
+        withTime: hasTime,
+      };
+      most = grouping.count;
     }
   } else if (column && kind === 'number') {
-    grouping =
-      draft.numberMode === 'interval'
-        ? {
-            kind: 'interval',
-            start: Number(start),
-            size: Number(size),
-            min: rangeKnown ? low : undefined,
-            max: rangeKnown ? high : undefined,
-          }
-        : rangeKnown && Number(draft.binCount) >= 1
-          ? { kind: 'bins', count: Math.floor(Number(draft.binCount)), low, high }
-          : null;
+    if (draft.numberMode === 'interval') {
+      suggesting = draft.size === null;
+      grouping = {
+        kind: 'interval',
+        start: Number(start),
+        size: Number(size),
+        min: rangeKnown ? low : undefined,
+        max: rangeKnown ? high : undefined,
+      };
+      most = rangeKnown ? numberIntervalCount(grouping.start, grouping.size, high) : null;
+    } else if (rangeKnown && Number(draft.binCount) >= 1) {
+      grouping = { kind: 'bins', count: Math.floor(Number(draft.binCount)), low, high };
+      most = grouping.count;
+    }
   } else if (column && kind === 'elapsed') {
-    grouping = stepMinutes.trim() ? { kind: 'elapsed', minutes: Number(stepMinutes) } : null;
+    suggesting = draft.stepMinutes === null;
+    const minutes = Number(stepMinutes);
+    if (stepMinutes.trim()) grouping = { kind: 'elapsed', minutes };
+    most =
+      Number.isFinite(range.elapsedHighMinutes) && minutes > 0
+        ? Math.floor(range.elapsedHighMinutes / minutes) + 1
+        : null;
   } else if (column) {
     grouping = { kind: 'values' };
   }
@@ -295,8 +319,10 @@ function useGroupColumn({
   return {
     column,
     kind,
-    isCategory: columnInfo?.typeLabel === 'category',
+    isCategory: range.isCategory,
     grouping,
+    most,
+    suggesting,
     // Numbers.
     low,
     high,
@@ -317,13 +343,34 @@ function useGroupColumn({
     startDay,
     startTime,
     dateStart,
-    dateRangeError: dateRange.error,
+    dateRangeError: range.dateRangeError,
     // Elapsed time.
     stepMinutes,
   };
 }
 
-type GroupColumn = ReturnType<typeof useGroupColumn>;
+type GroupColumn = ReturnType<typeof columnModel>;
+
+/**
+ * The most groups a suggested length may give in a column that is combined
+ * with another (issue 544): SUGGESTED_GROUPS, or fewer so that the two
+ * together stay within MAX_GROUPS. `other` is the other column's number of
+ * groups, null while it is not known.
+ */
+const suggestionLimit = (other: number | null): number =>
+  other === null || other < 1
+    ? SUGGESTED_GROUPS
+    : Math.max(1, Math.min(SUGGESTED_GROUPS, Math.floor(MAX_GROUPS / other)));
+
+/** A column's grouping as the count SQL and the groups take it; null until usable. */
+const columnSpec = (model: GroupColumn): GroupColumnSpec | null =>
+  model.column && model.grouping
+    ? { column: model.column, grouping: model.grouping, isCategory: model.isCategory }
+    : null;
+
+/** A column's own groups from its counted rows. */
+const columnGroups = (spec: GroupColumnSpec, rows: readonly Record<string, unknown>[]): Group[] =>
+  toGroups(spec.column, spec.grouping, rows);
 
 /** Where a date column's ranges start, in the words its groups are named in. */
 function dateStartLabel(model: GroupColumn): string {
@@ -634,8 +681,10 @@ function GroupColumnControls({
  *
  * Basic and Advanced (issue 543): Basic asks for the column and a length or
  * size, which the tool suggests from the data; Advanced adds where the ranges
- * start. The mode is kept on this device. Basic never uses a setting it
- * hides: what was typed under Advanced comes back when it is turned on again.
+ * start and a second column (issue 544), whose groups are combined with the
+ * first's: one Data Block per combination that has rows. The mode is kept on
+ * this device. Basic never uses a setting it hides: what was set under
+ * Advanced comes back when it is turned on again.
  */
 export function SplitByGroupSubTab({
   input,
@@ -652,6 +701,9 @@ export function SplitByGroupSubTab({
   const { createDerivedNode } = useWorkspaceActions();
   const [advanced, setAdvanced] = useState(() => readToolModeDeviceDefault(GROUP_TOOL_MODE));
   const [draft, setDraft] = useState<ColumnDraft>(newDraft);
+  // The second column, Advanced only: null until "Add a second column", and
+  // with no column yet until one is chosen.
+  const [secondDraft, setSecondDraft] = useState<ColumnDraft | null>(null);
   // Unticked groups; everything else is ticked.
   const [unticked, setUnticked] = useState<Set<string>>(new Set());
   const [name, setName] = useState('');
@@ -665,7 +717,8 @@ export function SplitByGroupSubTab({
     setAdvanced: (next) => {
       setAdvanced(next);
       writeToolModeDeviceDefault(GROUP_TOOL_MODE, next);
-      // The groups can change with the mode: a typed start applies only in Advanced.
+      // The groups can change with the mode: a typed start and a second
+      // column apply only in Advanced.
       resetTicks();
     },
   };
@@ -691,15 +744,91 @@ export function SplitByGroupSubTab({
   );
   const noGroupColumn = input !== null && valueCounts.isSuccess && columnOptions.length === 0;
 
-  const first = useGroupColumn({ workspaceId, input, draft, advanced, limit: SUGGESTED_GROUPS });
-  const { column, grouping } = first;
-  const sql =
-    input && column && grouping
-      ? groupCountSql(input.id, column, grouping, first.isCategory)
-      : null;
-  const counts = useBuilderSql(workspaceId, input?.id ?? null, sql);
-  const groups = grouping && counts.data ? toGroups(column, grouping, counts.data.rows) : [];
+  // Basic splits by the first column alone, whatever a hidden second row holds.
+  const shownSecond = advanced ? secondDraft : null;
+  const firstRange = useColumnRange(workspaceId, input, draft.column);
+  const secondRange = useColumnRange(workspaceId, input, shownSecond?.column ?? '');
+  // How many groups a column gives before they are counted: its number of
+  // values, or the ranges it spans.
+  const groupsOf = (model: GroupColumn): number | null =>
+    groupsByValues(model.kind) ? (valueCounts.data?.[model.column] ?? null) : model.most;
+  const nodeId = input?.id ?? null;
+  const countSql = (spec: GroupColumnSpec | null): string | null =>
+    input && spec ? groupCountSql(input.id, spec.column, spec.grouping, spec.isCategory) : null;
+
+  // With two columns, a suggested length aims for at most 50 groups together:
+  // it follows the other column's number of groups. A column whose split is
+  // settled (its values, a typed length, equal ranges) leads; of two
+  // suggestions, the first column's stands and the second's follows it.
+  const firstAlone = columnModel(firstRange, draft, advanced, SUGGESTED_GROUPS);
+  const secondAlone = shownSecond
+    ? columnModel(secondRange, shownSecond, advanced, SUGGESTED_GROUPS)
+    : null;
+  const follower = !secondAlone?.column
+    ? null
+    : secondAlone.suggesting
+      ? 'second'
+      : firstAlone.suggesting
+        ? 'first'
+        : null;
+  // Each column's own groups are counted: the list when there is one column;
+  // with two, the order of the combinations and what the message for too many
+  // counts. The leading column's come first, since the other column's
+  // suggestion follows how many there are: the group of empty cells counts.
+  const lead = follower === 'first' && secondAlone ? secondAlone : firstAlone;
+  const leadSpec = columnSpec(lead);
+  const leadCounts = useBuilderSql(workspaceId, nodeId, countSql(leadSpec));
+  const leadGroups =
+    leadSpec && leadCounts.data ? columnGroups(leadSpec, leadCounts.data.rows) : [];
+  const limit = suggestionLimit(leadCounts.data ? leadGroups.length : groupsOf(lead));
+  const other =
+    follower === 'first'
+      ? columnModel(firstRange, draft, advanced, limit)
+      : follower === 'second' && shownSecond
+        ? columnModel(secondRange, shownSecond, advanced, limit)
+        : secondAlone;
+  const otherSpec = other ? columnSpec(other) : null;
+  const otherCounts = useBuilderSql(workspaceId, nodeId, countSql(otherSpec));
+  const otherGroups =
+    otherSpec && otherCounts.data ? columnGroups(otherSpec, otherCounts.data.rows) : [];
+
+  const firstLeads = follower !== 'first';
+  const first = firstLeads ? firstAlone : (other ?? firstAlone);
+  const second = firstLeads ? other : secondAlone;
+  const { column } = first;
+  const firstSpec = firstLeads ? leadSpec : otherSpec;
+  const secondSpec = firstLeads ? otherSpec : leadSpec;
+  const firstCounts = firstLeads ? leadCounts : otherCounts;
+  const secondCounts = firstLeads ? otherCounts : leadCounts;
+  const firstGroups = firstLeads ? leadGroups : otherGroups;
+  const secondGroups = firstLeads ? otherGroups : leadGroups;
+  const combined = Boolean(second?.column);
+
+  // The combinations that have rows, counted in one query.
+  const pairCounts = useBuilderSql(
+    workspaceId,
+    nodeId,
+    input && combined && firstSpec && secondSpec
+      ? groupPairCountSql(input.id, firstSpec, secondSpec)
+      : null,
+  );
+  const groups = !combined
+    ? firstGroups
+    : firstSpec && secondSpec && pairCounts.data && firstCounts.data && secondCounts.data
+      ? toPairGroups(firstSpec, secondSpec, pairCounts.data.rows, firstGroups, secondGroups)
+      : [];
+  const countError = firstCounts.error ?? secondCounts.error ?? pairCounts.error;
   const tooMany = groups.length > MAX_GROUPS;
+  const countedParts = [
+    { model: first, groups: firstGroups },
+    ...(combined && second ? [{ model: second, groups: secondGroups }] : []),
+  ].map((part) => ({
+    column: part.model.column,
+    count: part.groups.length,
+    byValues: part.model.grouping?.kind === 'values',
+  }));
+  // The second picker offers every column but the first's.
+  const secondColumnOptions = columnOptions.filter((option) => option.value !== column);
   const ticked = tooMany ? [] : groups.filter((group) => !unticked.has(group.key));
   const prefix = name.trim() || (input?.name ?? 'data');
   const firstBody =
@@ -774,6 +903,10 @@ export function SplitByGroupSubTab({
               value={column}
               onChange={(next) => {
                 setDraft(draftForColumn(draft, next));
+                // A column is split by once: the second row gives it up.
+                if (secondDraft?.column === next) {
+                  setSecondDraft(draftForColumn(secondDraft, ''));
+                }
                 resetTicks();
               }}
               placeholder="Choose a column"
@@ -802,6 +935,64 @@ export function SplitByGroupSubTab({
             resetTicks();
           }}
         />
+
+        {advanced && column && second && shownSecond ? (
+          <div role="group" aria-label="and by" className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-body font-medium">and by</span>
+              <SearchableSelect
+                options={secondColumnOptions}
+                value={second.column}
+                onChange={(next) => {
+                  setSecondDraft(draftForColumn(shownSecond, next));
+                  resetTicks();
+                }}
+                placeholder="Choose a second column"
+                ariaLabel="and by column"
+                triggerClassName="min-w-64 max-w-xl flex-1"
+              />
+              <HintTooltip text="Remove the second column">
+                <button
+                  type="button"
+                  aria-label="Remove the second column"
+                  className="rounded-sm p-1 text-description hover:bg-list-hover hover:text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-focus"
+                  onClick={() => {
+                    setSecondDraft(null);
+                    resetTicks();
+                  }}
+                >
+                  <X aria-hidden="true" className="size-4" />
+                </button>
+              </HintTooltip>
+            </div>
+            <GroupColumnControls
+              model={second}
+              draft={shownSecond}
+              advanced={advanced}
+              onChange={(patch) => {
+                setSecondDraft({ ...shownSecond, ...patch });
+                resetTicks();
+              }}
+            />
+            {second.column ? (
+              <p role="note" className="text-label-secondary text-description">
+                One Data Block per combination of the two that has rows.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        {advanced && column && !shownSecond ? (
+          <button
+            type="button"
+            className="flex items-center gap-1 text-body text-link underline-offset-2 hover:underline"
+            onClick={() => {
+              setSecondDraft(newDraft());
+            }}
+          >
+            <Plus aria-hidden="true" className="size-3.5" />
+            Add a second column
+          </button>
+        ) : null}
 
         {column && groups.length > 0 && !tooMany ? (
           <div className="space-y-1">
@@ -851,16 +1042,17 @@ export function SplitByGroupSubTab({
         ) : null}
         {tooMany ? (
           <p className="text-body text-error">
-            {tooManyGroupsMessage(groups.length, grouping?.kind !== 'values', advanced)}
+            {tooManyGroupsMessage(groups.length, countedParts, advanced)}
           </p>
         ) : null}
-        {first.dateRangeError ? (
+        {(first.dateRangeError ?? second?.dateRangeError) ? (
           <p className="text-body text-error">
-            Could not read the range of dates: {first.dateRangeError.message}
+            Could not read the range of dates:{' '}
+            {(first.dateRangeError ?? second?.dateRangeError)?.message}
           </p>
         ) : null}
-        {counts.error ? (
-          <p className="text-body text-error">Could not count the groups: {counts.error.message}</p>
+        {countError ? (
+          <p className="text-body text-error">Could not count the groups: {countError.message}</p>
         ) : null}
       </BuilderToolCard>
     </ToolModeContext>

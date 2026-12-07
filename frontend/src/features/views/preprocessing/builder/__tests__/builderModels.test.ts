@@ -12,6 +12,7 @@ import {
   formatMinute,
   groupBlockName,
   groupCountSql,
+  groupPairCountSql,
   MAX_GROUPS,
   momentFromMicros,
   numberIntervalCount,
@@ -22,6 +23,7 @@ import {
   suggestElapsedMinutes,
   suggestNumberSize,
   toGroups,
+  toPairGroups,
   tooManyGroupsMessage,
   utcMoment,
 } from '../../split-group/splitGroups';
@@ -564,17 +566,156 @@ describe('Data Builder request models (issues 148 to 151)', () => {
     expect(groupCountSql('n1', 'party', { kind: 'values' })).toContain('LIMIT 500');
   });
 
-  it('says how many groups there are when there are too many (issue 543)', () => {
-    expect(tooManyGroupsMessage(80, true, false)).toBe(
+  it('says how many groups there are when there are too many (issues 543 and 544)', () => {
+    const date = { column: 'date', count: 80, byValues: false };
+    expect(tooManyGroupsMessage(80, [date], false)).toBe(
       '80 groups. Group adds at most 50 Data Blocks at a time. Use longer ranges, split the full range into equal ranges, or use Filter first to keep only the part you need. Advanced also sets where the ranges start.',
     );
-    expect(tooManyGroupsMessage(80, true, true)).toBe(
+    expect(tooManyGroupsMessage(80, [date], true)).toBe(
       '80 groups. Group adds at most 50 Data Blocks at a time. Use longer ranges, split the full range into equal ranges, or use Filter first to keep only the part you need.',
     );
-    expect(tooManyGroupsMessage(64, false, false)).toBe(
+    expect(
+      tooManyGroupsMessage(64, [{ column: 'speaker', count: 64, byValues: true }], false),
+    ).toBe(
       '64 groups. Group adds at most 50 Data Blocks at a time. Use Filter first to keep only the values you need.',
     );
-    expect(tooManyGroupsMessage(500, true, true)).toContain('500 or more groups.');
+    expect(tooManyGroupsMessage(500, [date], true)).toContain('500 or more groups.');
+    // Two columns: what was counted, and no equal ranges or start to suggest.
+    expect(
+      tooManyGroupsMessage(
+        61,
+        [
+          { column: 'party', count: 6, byValues: true },
+          { column: 'date', count: 11, byValues: false },
+        ],
+        true,
+      ),
+    ).toBe(
+      '61 groups (6 values of party × 11 ranges of date). Group adds at most 50 Data Blocks at a time. Use longer ranges, or use Filter first to keep only the values or dates you need.',
+    );
+    expect(
+      tooManyGroupsMessage(
+        72,
+        [
+          { column: 'party', count: 8, byValues: true },
+          { column: 'state', count: 9, byValues: true },
+        ],
+        true,
+      ),
+    ).toBe(
+      '72 groups (8 values of party × 9 values of state). Group adds at most 50 Data Blocks at a time. Use Filter first to keep only the values you need.',
+    );
+    expect(
+      tooManyGroupsMessage(
+        51,
+        [
+          { column: 'sitting', count: 1, byValues: true },
+          { column: 'year', count: 1, byValues: false },
+        ],
+        true,
+      ),
+    ).toContain('(1 value of sitting × 1 range of year)');
+  });
+
+  it('counts the combinations of two columns in one query (issue 544)', () => {
+    const party = { column: 'party', grouping: { kind: 'values' } } as const;
+    const decades = {
+      column: 'date',
+      grouping: {
+        kind: 'dateInterval',
+        start: Date.UTC(1900, 0, 1),
+        size: 10,
+        unit: 'years',
+        first: Date.UTC(1901, 4, 9),
+        last: Date.UTC(2000, 11, 7),
+      },
+    } as const;
+    // Each column's own group expression, grouped together; January 1900 is
+    // month 22,800 and a decade is 120 months.
+    expect(groupPairCountSql('n1', party, decades)).toBe(
+      `SELECT CASE WHEN TRIM(CAST("party" AS VARCHAR)) = '' THEN NULL ELSE CAST("party" AS VARCHAR) END AS wf_group_1, CASE WHEN (EXTRACT(YEAR FROM "date") * 12 + EXTRACT(MONTH FROM "date") - 1) < 22800 THEN -1 ELSE FLOOR(((EXTRACT(YEAR FROM "date") * 12 + EXTRACT(MONTH FROM "date") - 1) - 22800) / 120) END AS wf_group_2, COUNT(*) AS n FROM "n1" GROUP BY wf_group_1, wf_group_2 ORDER BY wf_group_1 ASC NULLS LAST, wf_group_2 ASC NULLS LAST LIMIT 500`,
+    );
+    expect(
+      groupPairCountSql(
+        'n1',
+        { ...party, isCategory: true },
+        { column: 'id', grouping: { kind: 'interval', start: 0, size: 10 } },
+      ),
+    ).toContain(
+      'SELECT "party" AS wf_group_1, FLOOR(("id" - 0) / 10) AS wf_group_2, COUNT(*) AS n',
+    );
+    // Nothing is counted until both groupings are usable.
+    expect(
+      groupPairCountSql('n1', party, {
+        column: 'id',
+        grouping: { kind: 'interval', start: 0, size: 0 },
+      }),
+    ).toBeNull();
+    // One column's count is unchanged by the shared expressions.
+    expect(groupCountSql('n1', 'party', { kind: 'values' })).toBe(
+      `SELECT CASE WHEN TRIM(CAST("party" AS VARCHAR)) = '' THEN NULL ELSE CAST("party" AS VARCHAR) END AS value, COUNT(*) AS n FROM "n1" GROUP BY value ORDER BY n DESC, value ASC NULLS LAST LIMIT 500`,
+    );
+
+    const rows = [
+      { wf_group_1: 'Labor', wf_group_2: 0, n: 2 },
+      { wf_group_1: 'Labor', wf_group_2: 1, n: 4 },
+      { wf_group_1: 'Labor', wf_group_2: 10, n: 3 },
+      { wf_group_1: 'Liberal', wf_group_2: 1, n: 4 },
+      { wf_group_1: 'Liberal', wf_group_2: 10, n: 3 },
+      { wf_group_1: null, wf_group_2: 0, n: 1 },
+    ];
+    const groups = toPairGroups(party, decades, rows);
+    // Named "first, second"; only the combinations that have rows.
+    expect(groups.map((group) => [group.label, group.rows])).toEqual([
+      ['Labor, 1901 to 1909 (9 years)', 2],
+      ['Labor, 1910 to 1919', 4],
+      ['Labor, 2000 (1 year)', 3],
+      ['Liberal, 1910 to 1919', 4],
+      ['Liberal, 2000 (1 year)', 3],
+      ['(empty), 1901 to 1909 (9 years)', 1],
+    ]);
+    // Both columns' Filter conditions, to be joined by "and".
+    expect(groups[0]?.conditions).toEqual([
+      { column: 'party', operator: 'eq', value: 'Labor' },
+      { column: 'date', operator: 'gte', value: '1900-01-01T00:00:00Z' },
+      { column: 'date', operator: 'lt', value: '1910-01-01T00:00:00Z' },
+    ]);
+    expect(groups[5]?.conditions[0]).toEqual({ column: 'party', operator: 'is_null' });
+    expect(new Set(groups.map((group) => group.key)).size).toBe(6);
+
+    // The combinations follow each column's own order: Liberal has more rows
+    // than Labor in the party column's own count, so it comes first.
+    const partyGroups = toGroups('party', party.grouping, [
+      { value: 'Liberal', n: 9 },
+      { value: 'Labor', n: 7 },
+      { value: null, n: 1 },
+    ]);
+    const decadeGroups = toGroups('date', decades.grouping, [
+      { value: 0, n: 3 },
+      { value: 1, n: 8 },
+      { value: 10, n: 6 },
+    ]);
+    expect(
+      toPairGroups(party, decades, rows, partyGroups, decadeGroups).map((group) => group.label),
+    ).toEqual([
+      'Liberal, 1910 to 1919',
+      'Liberal, 2000 (1 year)',
+      'Labor, 1901 to 1909 (9 years)',
+      'Labor, 1910 to 1919',
+      'Labor, 2000 (1 year)',
+      '(empty), 1901 to 1909 (9 years)',
+    ]);
+
+    // The highest value closes the last equal range, so two counted rows are one group.
+    const halves = {
+      column: 'id',
+      grouping: { kind: 'bins', count: 2, low: 0, high: 10 },
+    } as const;
+    const merged = toPairGroups(halves, party, [
+      { wf_group_1: 1, wf_group_2: 'Labor', n: 3 },
+      { wf_group_1: 2, wf_group_2: 'Labor', n: 1 },
+    ]);
+    expect(merged.map((group) => [group.label, group.rows])).toEqual([['5 to 10, Labor', 4]]);
   });
 
   it('splits dates into ranges of years from a start, with earlier dates as one group', () => {

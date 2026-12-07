@@ -21,21 +21,32 @@ vi.mock('@/components/help/HelpIcon', () => ({
     <button type="button" aria-label={label} title={tooltip} />
   ),
 }));
+const createDerivedNode = vi.hoisted(() => vi.fn());
 vi.mock('@/features/workspace/common/hooks/useWorkspaceActions', () => ({
-  useWorkspaceActions: () => ({ createDerivedNode: vi.fn() }),
+  useWorkspaceActions: () => ({ createDerivedNode }),
 }));
-// The card is reduced to its header action (the Advanced switch) and its form.
+// The card is reduced to its header action (the Advanced switch), its form
+// and its create button.
 vi.mock('../../builder/BuilderToolCard', () => ({
   BuilderToolCard: ({
     children,
     headerAction,
+    createLabel,
+    canCreate,
+    onCreate,
   }: {
     children: ReactNode;
     headerAction?: ReactNode;
+    createLabel: string;
+    canCreate: boolean;
+    onCreate: () => Promise<string>;
   }) => (
     <div>
       {headerAction}
       {children}
+      <button type="button" disabled={!canCreate} onClick={() => void onCreate()}>
+        {createLabel}
+      </button>
     </div>
   ),
 }));
@@ -573,5 +584,238 @@ describe('Group: ranges of dates and numbers, Basic and Advanced (issue 543)', (
         '60 groups. Group adds at most 50 Data Blocks at a time. Use longer ranges, split the full range into equal ranges, or use Filter first to keep only the part you need. Advanced also sets where the ranges start.',
       ),
     ).toBeInTheDocument();
+  });
+});
+
+describe('Group: a second column in Advanced (issue 544)', () => {
+  const micros = (moment: number) => moment * 1_000;
+  const parties = [
+    'Labor',
+    'Liberal',
+    'Nationals',
+    'Greens',
+    'Democrats',
+    'One Nation',
+    'Independent',
+    'Country',
+  ];
+  // What the pair count answers; each test can change it.
+  let pairRows: Record<string, unknown>[] = [];
+
+  beforeEach(() => {
+    createDerivedNode.mockReset();
+    vi.mocked(getDistinctValueColumns).mockReset();
+    listed({ party: 8, sitting: 2 });
+    pairRows = [];
+    sqlRows.answer = (sql) => {
+      // The dates run from 12 March 1996 to 28 November 2025.
+      if (sql.includes('MIN(') && sql.includes('"date"')) {
+        return [{ low: micros(Date.UTC(1996, 2, 12)), high: micros(Date.UTC(2025, 10, 28)) }];
+      }
+      // The combinations that have rows.
+      if (sql.includes('wf_group_1')) return pairRows;
+      // Eight parties, most rows first.
+      if (sql.includes('"party"')) {
+        return parties.map((party, index) => ({ value: party, n: 80 - index * 10 }));
+      }
+      // Five years at a time from 1995: what the date column suggests alone.
+      if (sql.includes('< 23940 THEN -1') && sql.includes('/ 60)')) {
+        return [
+          { value: 0, n: 30 },
+          { value: 6, n: 4 },
+        ];
+      }
+      // Decades from 1990: what it suggests beside eight parties.
+      if (sql.includes('< 23880 THEN -1') && sql.includes('/ 120)')) {
+        return [
+          { value: 0, n: 20 },
+          { value: 1, n: 30 },
+          { value: 2, n: 25 },
+          { value: 3, n: 10 },
+        ];
+      }
+      return undefined;
+    };
+  });
+
+  const advancedSwitch = () => screen.getByRole('switch', { name: 'Advanced settings' });
+  const chooseColumn = async (
+    user: ReturnType<typeof userEvent.setup>,
+    picker: string,
+    name: string,
+  ) => {
+    await user.click(screen.getByRole('combobox', { name: picker }));
+    await user.click(await screen.findByRole('option', { name }));
+  };
+  const groupLabels = () =>
+    screen.getAllByRole('listitem').map((item) => {
+      const label = within(item).getByTitle(/./).textContent;
+      return `${label}: ${item.textContent.slice(label.length)}`;
+    });
+  const andBy = () => within(screen.getByRole('group', { name: 'and by' }));
+
+  it('combines the groups of two columns, each with its own controls', async () => {
+    const user = userEvent.setup();
+    renderTool(columns);
+    await chooseColumn(user, 'Split by column', 'party (8 values)');
+    // Basic has one column.
+    expect(screen.queryByRole('button', { name: 'Add a second column' })).not.toBeInTheDocument();
+    expect(groupLabels()).toHaveLength(8);
+
+    await user.click(advancedSwitch());
+    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    // Nothing changes until the second column is chosen.
+    expect(groupLabels()).toHaveLength(8);
+    expect(screen.queryByRole('button', { name: 'Add a second column' })).not.toBeInTheDocument();
+    // The second picker offers every column but the first's.
+    await user.click(andBy().getByRole('combobox', { name: 'and by column' }));
+    expect(screen.queryByRole('option', { name: /^party/ })).not.toBeInTheDocument();
+    pairRows = [
+      { wf_group_1: 'Greens', wf_group_2: 3, n: 2 },
+      { wf_group_1: 'Labor', wf_group_2: 0, n: 5 },
+      { wf_group_1: 'Labor', wf_group_2: 1, n: 7 },
+      { wf_group_1: 'Liberal', wf_group_2: 1, n: 6 },
+    ];
+    await user.click(screen.getByRole('option', { name: 'date' }));
+
+    // The date column has its own controls. Beside eight parties its
+    // suggestion aims for six ranges at most (50 groups together): decades,
+    // not the five years it suggests alone.
+    expect(andBy().getByRole('radio', { name: 'Ranges starting at' })).toBeChecked();
+    expect(andBy().getByRole('spinbutton', { name: 'Range length' })).toHaveValue(10);
+    expect(andBy().getByRole('combobox', { name: 'Range length unit' })).toHaveTextContent('years');
+    expect(andBy().getByRole('spinbutton', { name: 'Start year' })).toHaveValue(1990);
+    expect(
+      andBy().getByText('One Data Block per combination of the two that has rows.'),
+    ).toBeInTheDocument();
+    // Only combinations with rows, in the first column's order, then the second's.
+    expect(groupLabels()).toEqual([
+      'Labor, 1996 to 1999 (4 years): 5 rows',
+      'Labor, 2000 to 2009: 7 rows',
+      'Liberal, 2000 to 2009: 6 rows',
+      'Greens, 2020 to 2025 (6 years): 2 rows',
+    ]);
+    expect(screen.getByText('Groups (4 of 4 ticked)')).toBeInTheDocument();
+
+    // Each Data Block is a Filter on both columns.
+    await user.click(screen.getByRole('button', { name: 'Add 4 to Project' }));
+    await vi.waitFor(() => {
+      expect(createDerivedNode).toHaveBeenCalledTimes(4);
+    });
+    expect(createDerivedNode).toHaveBeenNthCalledWith(1, {
+      kind: 'filter',
+      source_node_id: 'node-1',
+      conditions: [
+        { column: 'party', operator: 'eq', value: 'Labor' },
+        { column: 'date', operator: 'gte', value: '1990-01-01T00:00:00Z' },
+        { column: 'date', operator: 'lt', value: '2000-01-01T00:00:00Z' },
+      ],
+      logic: 'and',
+      name: 'speeches · Labor, 1996 to 1999 (4 years)',
+    });
+  });
+
+  it('hides the second column in Basic without using it, and brings it back', async () => {
+    const user = userEvent.setup();
+    renderTool(columns);
+    await chooseColumn(user, 'Split by column', 'party (8 values)');
+    await user.click(advancedSwitch());
+    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    pairRows = [{ wf_group_1: 'Labor', wf_group_2: 1, n: 7 }];
+    await chooseColumn(user, 'and by column', 'date');
+    expect(groupLabels()).toEqual(['Labor, 2000 to 2009: 7 rows']);
+
+    await user.click(advancedSwitch());
+    expect(screen.queryByRole('group', { name: 'and by' })).not.toBeInTheDocument();
+    expect(groupLabels()).toHaveLength(8);
+    expect(groupLabels()[0]).toBe('Labor: 80 rows');
+
+    await user.click(advancedSwitch());
+    expect(andBy().getByRole('combobox', { name: 'and by column' })).toHaveTextContent('date');
+    expect(groupLabels()).toEqual(['Labor, 2000 to 2009: 7 rows']);
+
+    // Removing it goes back to one column, with the link to add one again.
+    await user.click(andBy().getByRole('button', { name: 'Remove the second column' }));
+    expect(screen.queryByRole('group', { name: 'and by' })).not.toBeInTheDocument();
+    expect(groupLabels()).toHaveLength(8);
+    expect(screen.getByRole('button', { name: 'Add a second column' })).toBeInTheDocument();
+  });
+
+  it("shortens the first column's suggestion when the second is settled", async () => {
+    const user = userEvent.setup();
+    renderTool(columns);
+    await chooseColumn(user, 'Split by column', 'date');
+    // Alone: five years at a time.
+    expect(screen.getByRole('spinbutton', { name: 'Range length' })).toHaveValue(5);
+    await user.click(advancedSwitch());
+    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    pairRows = [
+      { wf_group_1: 0, wf_group_2: 'Liberal', n: 3 },
+      { wf_group_1: 0, wf_group_2: 'Labor', n: 4 },
+      { wf_group_1: 3, wf_group_2: 'Labor', n: 1 },
+    ];
+    await chooseColumn(user, 'and by column', 'party (8 values)');
+
+    // Beside eight parties: decades.
+    const length = screen.getByRole('spinbutton', { name: 'Range length' });
+    expect(length).toHaveValue(10);
+    expect(screen.getByRole('spinbutton', { name: 'Start year' })).toHaveValue(1990);
+    // Within a decade, the parties in their own order: Labor has the most rows.
+    expect(groupLabels()).toEqual([
+      '1996 to 1999 (4 years), Labor: 4 rows',
+      '1996 to 1999 (4 years), Liberal: 3 rows',
+      '2020 to 2025 (6 years), Labor: 1 row',
+    ]);
+    // A typed length is kept as typed.
+    await user.clear(length);
+    await user.type(length, '5');
+    expect(length).toHaveValue(5);
+    expect(screen.getByRole('spinbutton', { name: 'Start year' })).toHaveValue(1995);
+  });
+
+  it('says what was counted when the combinations are more than 50', async () => {
+    const user = userEvent.setup();
+    renderTool(columns);
+    await chooseColumn(user, 'Split by column', 'party (8 values)');
+    await user.click(advancedSwitch());
+    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    pairRows = Array.from({ length: 61 }, (_, index) => ({
+      wf_group_1: `party ${String(index)}`,
+      wf_group_2: 1,
+      n: 1,
+    }));
+    await chooseColumn(user, 'and by column', 'date');
+
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        '61 groups (8 values of party × 4 ranges of date). Group adds at most 50 Data Blocks at a time. Use longer ranges, or use Filter first to keep only the values or dates you need.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add to Project' })).toBeDisabled();
+  });
+
+  it("counts the group of empty cells for the other column's suggestion", async () => {
+    const answer = sqlRows.answer;
+    sqlRows.answer = (sql) => {
+      if (sql.includes('MIN("year")')) return [{ low: 1, high: 6 }];
+      const rows = answer(sql);
+      // Some rows have no party: a ninth group, which the picker's number
+      // of values leaves out.
+      return rows && sql.includes('"party"') && !sql.includes('wf_group_1')
+        ? [...rows, { value: null, n: 3 }]
+        : rows;
+    };
+    const user = userEvent.setup();
+    renderTool(columns);
+    await chooseColumn(user, 'Split by column', 'party (8 values)');
+    await user.click(advancedSwitch());
+    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    await chooseColumn(user, 'and by column', 'year');
+
+    // Nine groups of party leave room for five ranges, not the six that
+    // eight would: the years 1 to 6 go in twos.
+    expect(andBy().getByRole('spinbutton', { name: 'Range size' })).toHaveValue(2);
+    expect(andBy().getByRole('spinbutton', { name: 'Start value' })).toHaveValue(0);
   });
 });

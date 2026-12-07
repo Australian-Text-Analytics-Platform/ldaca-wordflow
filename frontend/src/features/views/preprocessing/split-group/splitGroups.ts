@@ -475,40 +475,38 @@ export function dateBinCut(grouping: DateBinsGrouping): 'days' | 'minutes' | nul
 }
 
 /**
- * Counts rows per group, most frequent first for values. Up to
- * MAX_COUNTED_GROUPS groups are counted, so that more than MAX_GROUPS can be
- * reported by their number. A category column lists its values in its own
- * order instead (issue 318).
+ * The SQL expression that gives each row its group in one column, and whether
+ * the groups are listed most frequent first (plain text values) or in the
+ * order of the expression. Null until the grouping is usable.
  */
-export function groupCountSql(
-  nodeId: string,
+function groupValueSql(
   column: string,
   grouping: Grouping,
-  isCategory = false,
-): string | null {
+  isCategory: boolean,
+): { value: string; byCount: boolean } | null {
   const col = sqlIdentifier(column);
-  const table = sqlTable(nodeId);
-  const limit = MAX_COUNTED_GROUPS;
-  if (grouping.kind === 'values' && isCategory) {
-    return `SELECT ${col} AS value, COUNT(*) AS n FROM ${table} GROUP BY value ORDER BY value ASC NULLS LAST LIMIT ${String(limit)}`;
-  }
+  // A category column lists its values in its own order (issue 318).
+  if (grouping.kind === 'values' && isCategory) return { value: col, byCount: false };
   if (grouping.kind === 'values') {
     // Blank text joins the empty group, matching Filter's is empty (issue 166).
     const text = `CAST(${col} AS VARCHAR)`;
-    return `SELECT CASE WHEN TRIM(${text}) = '' THEN NULL ELSE ${text} END AS value, COUNT(*) AS n FROM ${table} GROUP BY value ORDER BY n DESC, value ASC NULLS LAST LIMIT ${String(limit)}`;
+    return { value: `CASE WHEN TRIM(${text}) = '' THEN NULL ELSE ${text} END`, byCount: true };
   }
   if (grouping.kind === 'elapsed') {
     // Elapsed time casts to microseconds.
     const step = grouping.minutes * MICROS_PER_MINUTE;
     if (!Number.isFinite(step) || step <= 0) return null;
-    return `SELECT FLOOR(CAST(${col} AS BIGINT) / ${String(step)}) AS value, COUNT(*) AS n FROM ${table} GROUP BY value ORDER BY value ASC NULLS LAST LIMIT ${String(limit)}`;
+    return { value: `FLOOR(CAST(${col} AS BIGINT) / ${String(step)})`, byCount: false };
   }
   if (grouping.kind === 'dateInterval') {
     const span = dateIntervalSpan(grouping);
     if (!span) return null;
     // Everything before the start is range -1.
     const position = span.byMonth ? monthSql(col) : minuteSql(col);
-    return `SELECT CASE WHEN ${position} < ${String(span.start)} THEN -1 ELSE FLOOR((${position} - ${String(span.start)}) / ${String(span.length)}) END AS value, COUNT(*) AS n FROM ${table} GROUP BY value ORDER BY value ASC NULLS LAST LIMIT ${String(limit)}`;
+    return {
+      value: `CASE WHEN ${position} < ${String(span.start)} THEN -1 ELSE FLOOR((${position} - ${String(span.start)}) / ${String(span.length)}) END`,
+      byCount: false,
+    };
   }
   if (grouping.kind === 'dateBins') {
     const bins = dateBinEdges(grouping);
@@ -520,7 +518,10 @@ export function groupCountSql(
       .slice(1, -1)
       .map((edge, index) => `WHEN ${minute} < ${String(edge)} THEN ${String(index)} `)
       .join('');
-    return `SELECT CASE WHEN ${col} IS NULL THEN NULL ${inner}ELSE ${String(bins.edges.length - 2)} END AS value, COUNT(*) AS n FROM ${table} GROUP BY value ORDER BY value ASC NULLS LAST LIMIT ${String(limit)}`;
+    return {
+      value: `CASE WHEN ${col} IS NULL THEN NULL ${inner}ELSE ${String(bins.edges.length - 2)} END`,
+      byCount: false,
+    };
   }
   const start = grouping.kind === 'interval' ? grouping.start : grouping.low;
   const size = grouping.kind === 'interval' ? grouping.size : binWidth(grouping);
@@ -531,7 +532,55 @@ export function groupCountSql(
     grouping.kind === 'interval' && !(Number.isInteger(start) && Number.isInteger(size))
       ? ' + 0.000000001'
       : '';
-  return `SELECT FLOOR((${col} - ${String(start)}) / ${String(size)}${slack}) AS value, COUNT(*) AS n FROM ${table} GROUP BY value ORDER BY value ASC NULLS LAST LIMIT ${String(limit)}`;
+  return {
+    value: `FLOOR((${col} - ${String(start)}) / ${String(size)}${slack})`,
+    byCount: false,
+  };
+}
+
+/**
+ * Counts rows per group, most frequent first for values. Up to
+ * MAX_COUNTED_GROUPS groups are counted, so that more than MAX_GROUPS can be
+ * reported by their number. A category column lists its values in its own
+ * order instead (issue 318).
+ */
+export function groupCountSql(
+  nodeId: string,
+  column: string,
+  grouping: Grouping,
+  isCategory = false,
+): string | null {
+  const group = groupValueSql(column, grouping, isCategory);
+  if (!group) return null;
+  const order = group.byCount ? 'n DESC, value ASC NULLS LAST' : 'value ASC NULLS LAST';
+  return `SELECT ${group.value} AS value, COUNT(*) AS n FROM ${sqlTable(nodeId)} GROUP BY value ORDER BY ${order} LIMIT ${String(MAX_COUNTED_GROUPS)}`;
+}
+
+/** One column of a split: its name and how it is grouped. */
+export interface GroupColumnSpec {
+  column: string;
+  grouping: Grouping;
+  isCategory?: boolean;
+}
+
+/** The names the two group expressions of a pair have in its count; no Data Block column has them. */
+const PAIR_FIRST = 'wf_group_1';
+const PAIR_SECOND = 'wf_group_2';
+
+/**
+ * Counts rows per combination of two columns' groups (issue 544), in one
+ * GROUP BY over both group expressions, so only combinations that have rows
+ * come back. Null until both groupings are usable.
+ */
+export function groupPairCountSql(
+  nodeId: string,
+  first: GroupColumnSpec,
+  second: GroupColumnSpec,
+): string | null {
+  const a = groupValueSql(first.column, first.grouping, first.isCategory ?? false);
+  const b = groupValueSql(second.column, second.grouping, second.isCategory ?? false);
+  if (!a || !b) return null;
+  return `SELECT ${a.value} AS ${PAIR_FIRST}, ${b.value} AS ${PAIR_SECOND}, COUNT(*) AS n FROM ${sqlTable(nodeId)} GROUP BY ${PAIR_FIRST}, ${PAIR_SECOND} ORDER BY ${PAIR_FIRST} ASC NULLS LAST, ${PAIR_SECOND} ASC NULLS LAST LIMIT ${String(MAX_COUNTED_GROUPS)}`;
 }
 
 /** The low and high values of a number column, for equal-width bins. */
@@ -814,16 +863,103 @@ export function toGroups(
   return groups;
 }
 
+/** Joins the parts of a combination's key; no group key holds it. */
+const PAIR_KEY_SEPARATOR = '\u001f';
+
+/**
+ * Turns the rows of `groupPairCountSql` into groups, one per combination of a
+ * group of each column (issue 544): named "first, second", and selected by
+ * both groups' Filter conditions together.
+ *
+ * `firstGroups` and `secondGroups` are the columns' own groups, as counted one
+ * column at a time: the combinations are listed in the first column's order
+ * and, within one of its groups, in the second's.
+ */
+export function toPairGroups(
+  first: GroupColumnSpec,
+  second: GroupColumnSpec,
+  rows: readonly Record<string, unknown>[],
+  firstGroups: readonly Group[] = [],
+  secondGroups: readonly Group[] = [],
+): Group[] {
+  const pairs: { group: Group; a: string; b: string }[] = [];
+  for (const row of rows) {
+    const n = row.n;
+    const a = toGroups(first.column, first.grouping, [{ value: row[PAIR_FIRST], n }])[0];
+    const b = toGroups(second.column, second.grouping, [{ value: row[PAIR_SECOND], n }])[0];
+    if (!a || !b) continue;
+    // Two counted rows can be one group: the highest value closes the last equal range.
+    const existing = pairs.find((pair) => pair.a === a.key && pair.b === b.key);
+    if (existing) {
+      existing.group.rows += a.rows;
+      continue;
+    }
+    pairs.push({
+      a: a.key,
+      b: b.key,
+      group: {
+        key: `${a.key}${PAIR_KEY_SEPARATOR}${b.key}`,
+        label: `${a.label}, ${b.label}`,
+        rows: a.rows,
+        conditions: [...a.conditions, ...b.conditions],
+      },
+    });
+  }
+  // A group the column's own count does not list keeps the order it came in.
+  const place = (groups: readonly Group[], key: string): number => {
+    const index = groups.findIndex((group) => group.key === key);
+    return index < 0 ? groups.length : index;
+  };
+  return pairs
+    .map((pair, index) => ({
+      ...pair,
+      index,
+      first: place(firstGroups, pair.a),
+      second: place(secondGroups, pair.b),
+    }))
+    .sort(
+      (left, right) =>
+        left.first - right.first || left.second - right.second || left.index - right.index,
+    )
+    .map((pair) => pair.group);
+}
+
+/** One column's share of a count of groups: "6 values of party", "11 ranges of date". */
+export interface GroupCountPart {
+  column: string;
+  count: number;
+  /** False for a column grouped into ranges, which has a length to change. */
+  byValues: boolean;
+}
+
 /**
  * What to say in place of the list when a split gives more than MAX_GROUPS
- * groups (issue 543): how many there are, and the ways to get fewer. `ranges`
- * is false for a column grouped by its values, which has no length to change.
+ * groups (issues 543 and 544): how many there are, what was counted when two
+ * columns are combined, and the ways to get fewer.
  */
-export function tooManyGroupsMessage(count: number, ranges: boolean, advanced: boolean): string {
+export function tooManyGroupsMessage(
+  count: number,
+  parts: readonly GroupCountPart[],
+  advanced: boolean,
+): string {
   const total =
     count >= MAX_COUNTED_GROUPS ? `${String(MAX_COUNTED_GROUPS)} or more` : String(count);
-  const limit = `${total} groups. Group adds at most ${String(MAX_GROUPS)} Data Blocks at a time.`;
-  if (!ranges) return `${limit} Use Filter first to keep only the values you need.`;
+  const counted =
+    parts.length > 1
+      ? ` (${parts
+          .map((part) => {
+            const noun = part.byValues ? 'value' : 'range';
+            return `${String(part.count)} ${noun}${part.count === 1 ? '' : 's'} of ${part.column}`;
+          })
+          .join(' × ')})`
+      : '';
+  const limit = `${total} groups${counted}. Group adds at most ${String(MAX_GROUPS)} Data Blocks at a time.`;
+  if (parts.every((part) => part.byValues)) {
+    return `${limit} Use Filter first to keep only the values you need.`;
+  }
+  if (parts.length > 1) {
+    return `${limit} Use longer ranges, or use Filter first to keep only the values or dates you need.`;
+  }
   return `${limit} Use longer ranges, split the full range into equal ranges, or use Filter first to keep only the part you need.${
     advanced ? '' : ' Advanced also sets where the ranges start.'
   }`;
