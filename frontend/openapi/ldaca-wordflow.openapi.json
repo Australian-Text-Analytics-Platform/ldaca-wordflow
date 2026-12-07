@@ -7592,6 +7592,7 @@
       },
       "JoinDerivation": {
         "additionalProperties": false,
+        "description": "A join on one pair of columns, or on several (issue 541).\n\nOne pair is a column name on each side, the shape every earlier version\nwrote and reads. Several pairs are two lists of the same length, paired\nby position: ``left_on[i]`` matches ``right_on[i]``. A list of one is\nstored as its name, so a join on one pair is always saved the old way and\nonly a Project that holds a join on several pairs needs this version.",
         "properties": {
           "how": {
             "default": "inner",
@@ -7616,28 +7617,39 @@
           "left_on": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/JoinKey"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Left On"
+            ]
           },
           "right_on": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/JoinKey"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Right On"
+            ]
           }
         },
         "title": "JoinDerivation",
         "type": "object"
+      },
+      "JoinKey": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        ]
       },
       "JoinNodeCreateRequest": {
         "additionalProperties": false,
@@ -7671,13 +7683,12 @@
           "left_on": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/JoinKey"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Left On"
+            ]
           },
           "name": {
             "anyOf": [
@@ -7700,13 +7711,12 @@
           "right_on": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/JoinKey"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Right On"
+            ]
           }
         },
         "required": [

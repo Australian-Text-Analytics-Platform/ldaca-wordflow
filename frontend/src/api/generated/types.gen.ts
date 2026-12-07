@@ -3940,6 +3940,14 @@ export type InvalidAnalysisIntegrity = {
 
 /**
  * JoinDerivation
+ *
+ * A join on one pair of columns, or on several (issue 541).
+ *
+ * One pair is a column name on each side, the shape every earlier version
+ * wrote and reads. Several pairs are two lists of the same length, paired
+ * by position: ``left_on[i]`` matches ``right_on[i]``. A list of one is
+ * stored as its name, so a join on one pair is always saved the old way and
+ * only a Project that holds a join on several pairs needs this version.
  */
 export type JoinDerivation = {
     /**
@@ -3950,15 +3958,11 @@ export type JoinDerivation = {
      * Kind
      */
     kind?: 'join';
-    /**
-     * Left On
-     */
-    left_on?: string | null;
-    /**
-     * Right On
-     */
-    right_on?: string | null;
+    left_on?: JoinKey | null;
+    right_on?: JoinKey | null;
 };
+
+export type JoinKey = string | Array<string>;
 
 /**
  * JoinNodeCreateRequest
@@ -3978,10 +3982,7 @@ export type JoinNodeCreateRequest = {
      * Left Node Id
      */
     left_node_id: string;
-    /**
-     * Left On
-     */
-    left_on?: string | null;
+    left_on?: JoinKey | null;
     /**
      * Name
      */
@@ -3990,10 +3991,7 @@ export type JoinNodeCreateRequest = {
      * Right Node Id
      */
     right_node_id: string;
-    /**
-     * Right On
-     */
-    right_on?: string | null;
+    right_on?: JoinKey | null;
 };
 
 export type JsonDataInput = string | number | number | boolean | Array<JsonDataInput> | {

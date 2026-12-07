@@ -204,8 +204,10 @@ export const useWorkspaceGraphMutations = ({
           kind: 'join',
           left_node_id: leftNodeId,
           right_node_id: rightNodeId,
-          left_on: leftColumns[0] ?? '',
-          right_on: rightColumns[0] ?? '',
+          // One pair of columns is sent as two names, several as two
+          // lists paired by position (issue 541).
+          left_on: leftColumns.length === 1 ? (leftColumns[0] ?? '') : leftColumns,
+          right_on: rightColumns.length === 1 ? (rightColumns[0] ?? '') : rightColumns,
           how: joinType,
           name: newNodeName,
         },

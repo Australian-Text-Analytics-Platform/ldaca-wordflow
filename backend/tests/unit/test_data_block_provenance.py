@@ -169,3 +169,47 @@ def test_derivation_roles_are_closed_and_operation_specific() -> None:
                 DerivationInput(role="member", value=node_reference(uuid.uuid4()))
             ],
         )
+
+
+def test_a_join_on_one_pair_is_saved_as_two_column_names() -> None:
+    """Earlier versions read this shape, so one pair never becomes a list (issue 541)."""
+
+    as_names = JoinDerivation(left_on="file", right_on="source")
+    as_lists = JoinDerivation(left_on=["file"], right_on=["source"])
+
+    assert as_lists == as_names
+    assert as_lists.model_dump() == {
+        "kind": "join",
+        "left_on": "file",
+        "right_on": "source",
+        "how": "inner",
+    }
+
+
+def test_a_join_on_several_pairs_is_saved_as_two_lists() -> None:
+    operation = JoinDerivation(
+        left_on=["source_file", "speaker_code"], right_on=["file", "code"]
+    )
+
+    assert operation.model_dump()["left_on"] == ["source_file", "speaker_code"]
+    assert operation.model_dump()["right_on"] == ["file", "code"]
+    assert JoinDerivation.model_validate(operation.model_dump()) == operation
+
+
+@pytest.mark.parametrize(
+    ("left_on", "right_on", "message"),
+    [
+        (["a", "b"], ["c"], "same number of columns"),
+        (["a", "b"], "c", "same number of columns"),
+        (["a", "a"], ["c", "d"], "one pair only"),
+        (["a", "b"], ["c", "c"], "one pair only"),
+        (["a", ""], ["c", "d"], "cannot be empty"),
+        ([], [], "required for non-cross joins"),
+        (None, "c", "required for non-cross joins"),
+    ],
+)
+def test_join_pairs_must_be_complete_and_use_each_column_once(
+    left_on, right_on, message: str
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        JoinDerivation(left_on=left_on, right_on=right_on)

@@ -84,8 +84,10 @@ export interface JoinPreviewRequestPayload {
   workspaceId: string;
   leftNodeId: string;
   rightNodeId: string;
-  leftOn?: string;
-  rightOn?: string;
+  /** The left column of each pair, in pair order (issue 541). */
+  leftOn: string[];
+  /** The right column of each pair; `rightOn[i]` matches `leftOn[i]`. */
+  rightOn: string[];
   joinType: JoinType;
 }
 

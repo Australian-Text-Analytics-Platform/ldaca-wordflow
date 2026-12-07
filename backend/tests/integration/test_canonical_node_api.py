@@ -413,6 +413,39 @@ def test_derivation_preview_reports_safe_operation_errors(tmp_path: Path) -> Non
             "change one column's type in the Data Editor first."
         )
 
+        # With several pairs, the message names the pair at fault (issue 541).
+        second_pair = client.post(
+            f"/api/workspaces/{workspace_id}/nodes/previews",
+            json={
+                "kind": "join",
+                "left_node_id": node_ids[0],
+                "right_node_id": node_ids[1],
+                "left_on": ["username", "tweet_id"],
+                "right_on": ["username", "party"],
+                "how": "left",
+            },
+            headers=unsafe,
+        )
+        assert second_pair.status_code == 400
+        assert second_pair.json()["message"].startswith(
+            '"tweet_id" is a whole number column in the first Data Block and "party" '
+            "is a text column in the second."
+        )
+
+        uneven_pairs = client.post(
+            f"/api/workspaces/{workspace_id}/nodes/previews",
+            json={
+                "kind": "join",
+                "left_node_id": node_ids[0],
+                "right_node_id": node_ids[1],
+                "left_on": ["username", "tweet_id"],
+                "right_on": ["username"],
+                "how": "left",
+            },
+            headers=unsafe,
+        )
+        assert uneven_pairs.status_code == 422
+
         other_polars_error = client.post(
             f"/api/workspaces/{workspace_id}/nodes/previews",
             json={
