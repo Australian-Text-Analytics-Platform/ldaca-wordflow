@@ -1060,7 +1060,7 @@ export function SplitByGroupSubTab({
           !column
             ? 'Choose the column to split by.'
             : tooMany
-              ? `More than ${String(MAX_GROUPS)} groups: use longer ranges, or narrow the data first with Filter.`
+              ? `More than ${String(MAX_GROUPS)} groups, so there is nothing to preview. The message above says how to get fewer.`
               : 'Tick at least one group.'
         }
         nameLabel="New Data Block names"

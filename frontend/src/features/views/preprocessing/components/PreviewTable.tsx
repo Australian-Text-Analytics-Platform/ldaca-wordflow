@@ -233,7 +233,11 @@ export function PreviewTable({
                             <TableCell
                               key={cell.id}
                               className="max-w-xs truncate px-3 py-2 font-mono text-label-secondary text-foreground"
-                              title={(cellValue ?? '') as string}
+                              title={
+                                typeof cellValue === 'boolean'
+                                  ? String(cellValue)
+                                  : ((cellValue ?? '') as string)
+                              }
                             >
                               {renderColumnPart(cell.column.columnDef.cell, cell.getContext())}
                             </TableCell>
