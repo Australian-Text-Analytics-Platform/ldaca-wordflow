@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { buildDedupeBodies } from '../../dedupe/dedupeModel';
 import { buildSegmentBody } from '../../segment/segmentModel';
 import {
+  combineValueGroups,
   type DateBinsGrouping,
   type DateIntervalGrouping,
+  type GroupColumnSpec,
+  mergeGroups,
+  renameValueGroup,
+  splitValueGroup,
   dateBinCut,
   dateIntervalCount,
   dateRangeSql,
@@ -716,6 +721,141 @@ describe('Data Builder request models (issues 148 to 151)', () => {
       { wf_group_1: 2, wf_group_2: 'Labor', n: 1 },
     ]);
     expect(merged.map((group) => [group.label, group.rows])).toEqual([['5 to 10, Labor', 4]]);
+  });
+
+  it('combines values of a column into one group (issue 545)', () => {
+    const groups = toGroups('party', { kind: 'values' }, [
+      { value: 'Labor', n: 9 },
+      { value: 'Liberal', n: 7 },
+      { value: 'Nationals', n: 3 },
+      { value: 'Greens', n: 2 },
+      { value: null, n: 1 },
+    ]);
+    // Nationals dragged onto Liberal: one group where Liberal was, named by
+    // both, with their rows, selected by Filter's "is one of".
+    let merges = combineValueGroups([], 'v:Nationals', 'v:Liberal');
+    expect(merges).toEqual([{ id: '1', name: '', keys: ['v:Liberal', 'v:Nationals'] }]);
+    expect(mergeGroups('party', groups, merges)).toEqual([
+      groups[0],
+      {
+        key: 'm:1',
+        label: 'Liberal + Nationals',
+        rows: 10,
+        conditions: [{ column: 'party', operator: 'in', value: ['Liberal', 'Nationals'] }],
+        members: ['Liberal', 'Nationals'],
+      },
+      groups[3],
+      groups[4],
+    ]);
+    // No combinations: every value is its own group.
+    expect(mergeGroups('party', groups, [])).toEqual(groups);
+
+    // A value joins a combination. The name follows the column's own order,
+    // and the group is listed where its first value was.
+    merges = combineValueGroups(merges, 'v:Labor', 'm:1');
+    expect(mergeGroups('party', groups, merges).map((group) => [group.label, group.rows])).toEqual([
+      ['Labor + Liberal + Nationals', 19],
+      ['Greens', 2],
+      ['(empty)', 1],
+    ]);
+
+    // A typed name replaces the values' names; the Filter is the same.
+    merges = renameValueGroup(merges, 'm:1', ' Major parties ');
+    expect(mergeGroups('party', groups, merges)[0]).toMatchObject({
+      key: 'm:1',
+      label: 'Major parties',
+      conditions: [{ column: 'party', operator: 'in', value: ['Labor', 'Liberal', 'Nationals'] }],
+    });
+    expect(mergeGroups('party', groups, renameValueGroup(merges, 'm:1', ' '))[0]?.label).toBe(
+      'Labor + Liberal + Nationals',
+    );
+
+    // The group of empty cells is not combined, nor is a group with itself.
+    expect(combineValueGroups(merges, '__null__', 'v:Greens')).toEqual(merges);
+    expect(combineValueGroups(merges, 'v:Greens', '__null__')).toEqual(merges);
+    expect(combineValueGroups(merges, 'm:1', 'm:1')).toEqual(merges);
+    // A combination dragged onto a value takes the value in and keeps its name.
+    expect(combineValueGroups(merges, 'm:1', 'v:Greens')).toEqual([
+      { id: '1', name: 'Major parties', keys: ['v:Greens', 'v:Liberal', 'v:Nationals', 'v:Labor'] },
+    ]);
+
+    // Two combinations become one.
+    const two = combineValueGroups(
+      [{ id: '1', name: '', keys: ['v:Liberal', 'v:Nationals'] }],
+      'v:Greens',
+      'v:Labor',
+    );
+    expect(two).toEqual([
+      { id: '1', name: '', keys: ['v:Liberal', 'v:Nationals'] },
+      { id: '2', name: '', keys: ['v:Labor', 'v:Greens'] },
+    ]);
+    expect(mergeGroups('party', groups, two).map((group) => group.label)).toEqual([
+      'Labor + Greens',
+      'Liberal + Nationals',
+      '(empty)',
+    ]);
+    expect(combineValueGroups(two, 'm:2', 'm:1')).toEqual([
+      { id: '1', name: '', keys: ['v:Liberal', 'v:Nationals', 'v:Labor', 'v:Greens'] },
+    ]);
+    // Split back: the values are their own groups again.
+    expect(splitValueGroup(two, 'm:2')).toEqual([
+      { id: '1', name: '', keys: ['v:Liberal', 'v:Nationals'] },
+    ]);
+    expect(mergeGroups('party', groups, splitValueGroup(merges, 'm:1'))).toEqual(groups);
+
+    // A combination with only one of its values in the data changes nothing.
+    expect(
+      mergeGroups('party', groups, [{ id: '1', name: 'Old', keys: ['v:Labor', 'v:Democrats'] }]),
+    ).toEqual(groups);
+  });
+
+  it('combines values beside a second column (issues 544 and 545)', () => {
+    const party: GroupColumnSpec = {
+      column: 'party',
+      grouping: { kind: 'values' },
+      merges: [{ id: '1', name: 'Coalition', keys: ['v:Liberal', 'v:Nationals'] }],
+    };
+    const year: GroupColumnSpec = {
+      column: 'year',
+      grouping: { kind: 'interval', start: 2000, size: 10, min: 2000, max: 2019 },
+    };
+    const partyGroups = mergeGroups(
+      'party',
+      toGroups('party', party.grouping, [
+        { value: 'Labor', n: 5 },
+        { value: 'Liberal', n: 5 },
+        { value: 'Nationals', n: 2 },
+      ]),
+      party.merges ?? [],
+    );
+    const yearGroups = toGroups('year', year.grouping, [
+      { value: 0, n: 11 },
+      { value: 1, n: 1 },
+    ]);
+    // The values are counted one by one; the combined ones are added up.
+    const groups = toPairGroups(
+      party,
+      year,
+      [
+        { wf_group_1: 'Labor', wf_group_2: 0, n: 5 },
+        { wf_group_1: 'Liberal', wf_group_2: 0, n: 4 },
+        { wf_group_1: 'Liberal', wf_group_2: 1, n: 1 },
+        { wf_group_1: 'Nationals', wf_group_2: 0, n: 2 },
+      ],
+      partyGroups,
+      yearGroups,
+    );
+    expect(groups.map((group) => [group.label, group.rows])).toEqual([
+      ['Labor, 2000 to under 2010', 5],
+      ['Coalition, 2000 to under 2010', 6],
+      ['Coalition, 2010 to 2019', 1],
+    ]);
+    expect(groups[1]?.conditions).toEqual([
+      { column: 'party', operator: 'in', value: ['Liberal', 'Nationals'] },
+      { column: 'year', operator: 'gte', value: 2000 },
+      { column: 'year', operator: 'lt', value: 2010 },
+    ]);
+    expect(new Set(groups.map((group) => group.key)).size).toBe(3);
   });
 
   it('splits dates into ranges of years from a start, with earlier dates as one group', () => {

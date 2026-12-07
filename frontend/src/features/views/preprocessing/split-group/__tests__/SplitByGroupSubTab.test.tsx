@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DateDay, Field, Int64, TimestampMicrosecond, Utf8 } from 'apache-arrow';
 import type { ReactNode } from 'react';
@@ -817,5 +817,263 @@ describe('Group: a second column in Advanced (issue 544)', () => {
     // eight would: the years 1 to 6 go in twos.
     expect(andBy().getByRole('spinbutton', { name: 'Range size' })).toHaveValue(2);
     expect(andBy().getByRole('spinbutton', { name: 'Start value' })).toHaveValue(0);
+  });
+
+  it("counts combined values once for the other column's suggestion (issue 545)", async () => {
+    const user = userEvent.setup();
+    renderTool(columns);
+    await chooseColumn(user, 'Split by column', 'party (8 values)');
+    await user.click(advancedSwitch());
+    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    await chooseColumn(user, 'and by column', 'date');
+    // Beside eight parties: decades.
+    expect(andBy().getByRole('spinbutton', { name: 'Range length' })).toHaveValue(10);
+
+    // Two parties as one group leave seven, and room for seven ranges: five
+    // years at a time.
+    await user.click(screen.getByRole('button', { name: 'Options for Liberal' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Labor' }));
+    expect(andBy().getByRole('spinbutton', { name: 'Range length' })).toHaveValue(5);
+    expect(andBy().getByRole('spinbutton', { name: 'Start year' })).toHaveValue(1995);
+  });
+});
+
+describe('Group: values combined into one group in Advanced (issue 545)', () => {
+  // What the pair count answers; each test can change it.
+  let pairRows: Record<string, unknown>[] = [];
+
+  beforeEach(() => {
+    createDerivedNode.mockReset();
+    vi.mocked(getDistinctValueColumns).mockReset();
+    listed({ party: 5, sitting: 2 });
+    pairRows = [];
+    sqlRows.answer = (sql) => {
+      if (sql.includes('wf_group_1')) return pairRows;
+      // Four parties, most rows first, and some rows with none.
+      if (sql.includes('"party"')) {
+        return [
+          { value: 'Labor', n: 40 },
+          { value: 'Liberal', n: 30 },
+          { value: 'Nationals', n: 20 },
+          { value: 'Greens', n: 10 },
+          { value: null, n: 5 },
+        ];
+      }
+      if (sql.includes('"sitting"')) {
+        return [
+          { value: true, n: 60 },
+          { value: false, n: 45 },
+        ];
+      }
+      return undefined;
+    };
+  });
+
+  const advancedSwitch = () => screen.getByRole('switch', { name: 'Advanced settings' });
+  const chooseColumn = async (
+    user: ReturnType<typeof userEvent.setup>,
+    picker: string,
+    name: string,
+  ) => {
+    await user.click(screen.getByRole('combobox', { name: picker }));
+    await user.click(await screen.findByRole('option', { name }));
+  };
+  const groupLabels = () =>
+    screen.getAllByRole('listitem').map((item) => {
+      const label = within(item).getByTitle(/./).textContent;
+      return `${label}: ${item.textContent.slice(label.length)}`;
+    });
+  const chips = (column: string) =>
+    within(screen.getByRole('group', { name: `Values of ${column}` }))
+      .getAllByTestId('value-chip')
+      .map((chip) => chip.textContent);
+  const chip = (column: string, label: string) => {
+    const found = within(screen.getByRole('group', { name: `Values of ${column}` }))
+      .getAllByTestId('value-chip')
+      .find((item) => item.textContent === label);
+    if (!found) throw new Error(`No chip ${label}`);
+    return found;
+  };
+  /** Combines `value` with `other` from the keyboard route: the chip's menu. */
+  const combine = async (
+    user: ReturnType<typeof userEvent.setup>,
+    value: string,
+    other: string,
+  ) => {
+    await user.click(screen.getByRole('button', { name: `Options for ${value}` }));
+    expect(await screen.findByText('Combine with…')).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: other }));
+  };
+
+  it('shows the values as chips in Advanced, and combines two from a chip menu', async () => {
+    const user = userEvent.setup();
+    renderTool(columns);
+    await chooseColumn(user, 'Split by column', 'party (5 values)');
+    // Basic has no chips.
+    expect(screen.queryByRole('group', { name: 'Values of party' })).not.toBeInTheDocument();
+
+    await user.click(advancedSwitch());
+    // One chip per value; the group of empty cells has none.
+    expect(chips('party')).toEqual(['Labor', 'Liberal', 'Nationals', 'Greens']);
+    // The menu offers every other value, and nothing else for a single value.
+    await user.click(screen.getByRole('button', { name: 'Options for Nationals' }));
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
+      'Labor',
+      'Liberal',
+      'Greens',
+    ]);
+    await user.click(screen.getByRole('menuitem', { name: 'Liberal' }));
+
+    expect(chips('party')).toEqual(['Labor', 'Liberal + Nationals', 'Greens']);
+    expect(groupLabels()).toEqual([
+      'Labor: 40 rows',
+      'Liberal + Nationals: 50 rows',
+      'Greens: 10 rows',
+      '(empty): 5 rows',
+    ]);
+
+    // The combined group is one Filter with "is one of".
+    await user.click(screen.getByRole('button', { name: 'Add 4 to Project' }));
+    await vi.waitFor(() => {
+      expect(createDerivedNode).toHaveBeenCalledTimes(4);
+    });
+    expect(createDerivedNode).toHaveBeenNthCalledWith(2, {
+      kind: 'filter',
+      source_node_id: 'node-1',
+      conditions: [{ column: 'party', operator: 'in', value: ['Liberal', 'Nationals'] }],
+      logic: 'and',
+      name: 'speeches · Liberal + Nationals',
+    });
+  });
+
+  it('combines a chip dropped onto another', async () => {
+    const user = userEvent.setup();
+    renderTool(columns);
+    await chooseColumn(user, 'Split by column', 'party (5 values)');
+    await user.click(advancedSwitch());
+
+    const dataTransfer = { setData: vi.fn(), effectAllowed: 'none', dropEffect: 'none' };
+    fireEvent.dragStart(chip('party', 'Greens'), { dataTransfer });
+    fireEvent.dragOver(chip('party', 'Labor'), { dataTransfer });
+    fireEvent.drop(chip('party', 'Labor'), { dataTransfer });
+    fireEvent.dragEnd(chip('party', 'Liberal'), { dataTransfer });
+
+    // Named in the column's order, and listed where Labor was.
+    expect(chips('party')).toEqual(['Labor + Greens', 'Liberal', 'Nationals']);
+    expect(groupLabels()[0]).toBe('Labor + Greens: 50 rows');
+
+    // A third value dropped onto the combined chip joins it.
+    fireEvent.dragStart(chip('party', 'Nationals'), { dataTransfer });
+    fireEvent.dragOver(chip('party', 'Labor + Greens'), { dataTransfer });
+    fireEvent.drop(chip('party', 'Labor + Greens'), { dataTransfer });
+    expect(chips('party')).toEqual(['Labor + Nationals + Greens', 'Liberal']);
+
+    // A chip dropped on itself, or a drop with nothing dragged, changes nothing.
+    fireEvent.dragStart(chip('party', 'Liberal'), { dataTransfer });
+    fireEvent.drop(chip('party', 'Liberal'), { dataTransfer });
+    fireEvent.dragEnd(chip('party', 'Liberal'), { dataTransfer });
+    fireEvent.drop(chip('party', 'Liberal'), { dataTransfer });
+    expect(chips('party')).toEqual(['Labor + Nationals + Greens', 'Liberal']);
+  });
+
+  it('renames a combined chip and splits it back', async () => {
+    const user = userEvent.setup();
+    renderTool(columns);
+    await chooseColumn(user, 'Split by column', 'party (5 values)');
+    await user.click(advancedSwitch());
+    await combine(user, 'Nationals', 'Liberal');
+
+    await user.click(screen.getByRole('button', { name: 'Options for Liberal + Nationals' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
+    const name = screen.getByRole('textbox', { name: 'Name of the combined group' });
+    expect(name).toHaveValue('Liberal + Nationals');
+    await user.clear(name);
+    await user.type(name, 'Coalition{Enter}');
+    expect(chips('party')).toEqual(['Labor', 'Coalition', 'Greens']);
+    expect(groupLabels()[1]).toBe('Coalition: 50 rows');
+    // The chip still says which values it holds.
+    expect(within(chip('party', 'Coalition')).getByTitle('Liberal, Nationals')).toBeInTheDocument();
+
+    // Escape leaves the name as it was.
+    await user.click(screen.getByRole('button', { name: 'Options for Coalition' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Name of the combined group' }),
+      'x{Escape}',
+    );
+    expect(chips('party')).toEqual(['Labor', 'Coalition', 'Greens']);
+
+    await user.click(screen.getByRole('button', { name: 'Options for Coalition' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Split back into its values' }));
+    expect(chips('party')).toEqual(['Labor', 'Liberal', 'Nationals', 'Greens']);
+    expect(groupLabels()).toHaveLength(5);
+  });
+
+  it('gives every value its own group in Basic, and the combinations back in Advanced', async () => {
+    const user = userEvent.setup();
+    renderTool(columns);
+    await chooseColumn(user, 'Split by column', 'party (5 values)');
+    await user.click(advancedSwitch());
+    await combine(user, 'Nationals', 'Liberal');
+    expect(groupLabels()).toHaveLength(4);
+
+    await user.click(advancedSwitch());
+    expect(screen.queryByRole('group', { name: 'Values of party' })).not.toBeInTheDocument();
+    expect(groupLabels()).toEqual([
+      'Labor: 40 rows',
+      'Liberal: 30 rows',
+      'Nationals: 20 rows',
+      'Greens: 10 rows',
+      '(empty): 5 rows',
+    ]);
+
+    await user.click(advancedSwitch());
+    expect(chips('party')).toEqual(['Labor', 'Liberal + Nationals', 'Greens']);
+    expect(groupLabels()[1]).toBe('Liberal + Nationals: 50 rows');
+  });
+
+  it('combines values of either column beside a second column', async () => {
+    const user = userEvent.setup();
+    renderTool(columns);
+    await chooseColumn(user, 'Split by column', 'party (5 values)');
+    await user.click(advancedSwitch());
+    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    pairRows = [
+      { wf_group_1: 'Labor', wf_group_2: true, n: 3 },
+      { wf_group_1: 'Liberal', wf_group_2: true, n: 2 },
+      { wf_group_1: 'Nationals', wf_group_2: false, n: 4 },
+      { wf_group_1: 'Nationals', wf_group_2: true, n: 1 },
+    ];
+    await chooseColumn(user, 'and by column', 'sitting (2 values)');
+    // A true/false column has chips too.
+    expect(chips('sitting')).toEqual(['true', 'false']);
+    expect(groupLabels()).toEqual([
+      'Labor, true: 3 rows',
+      'Liberal, true: 2 rows',
+      'Nationals, true: 1 row',
+      'Nationals, false: 4 rows',
+    ]);
+
+    await combine(user, 'Nationals', 'Liberal');
+    expect(groupLabels()).toEqual([
+      'Labor, true: 3 rows',
+      'Liberal + Nationals, true: 3 rows',
+      'Liberal + Nationals, false: 4 rows',
+    ]);
+
+    await user.click(screen.getByRole('button', { name: 'Add 3 to Project' }));
+    await vi.waitFor(() => {
+      expect(createDerivedNode).toHaveBeenCalledTimes(3);
+    });
+    expect(createDerivedNode).toHaveBeenNthCalledWith(3, {
+      kind: 'filter',
+      source_node_id: 'node-1',
+      conditions: [
+        { column: 'party', operator: 'in', value: ['Liberal', 'Nationals'] },
+        { column: 'sitting', operator: 'eq', value: 'false' },
+      ],
+      logic: 'and',
+      name: 'speeches · Liberal + Nationals, false',
+    });
   });
 });

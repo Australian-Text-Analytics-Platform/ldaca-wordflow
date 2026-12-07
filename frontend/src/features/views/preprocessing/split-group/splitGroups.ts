@@ -138,7 +138,12 @@ export interface Group {
   label: string;
   rows: number;
   conditions: FilterConditionInput[];
+  /** The values a combined group is made of (issue 545), as they are named. */
+  members?: string[];
 }
+
+/** The key of the group of empty cells, which is never combined with a value. */
+export const EMPTY_GROUP_KEY = '__null__';
 
 /**
  * A date or a date and time as whole minutes since 1970 (UTC). Casting to a
@@ -556,11 +561,24 @@ export function groupCountSql(
   return `SELECT ${group.value} AS value, COUNT(*) AS n FROM ${sqlTable(nodeId)} GROUP BY value ORDER BY ${order} LIMIT ${String(MAX_COUNTED_GROUPS)}`;
 }
 
-/** One column of a split: its name and how it is grouped. */
+/**
+ * Values of one column combined into one group (issue 545): in Advanced, one
+ * value's chip dragged onto another's.
+ */
+export interface ValueMerge {
+  id: string;
+  /** A typed name; empty while the group is named by its values, joined with " + ". */
+  name: string;
+  /** The keys of the value groups it combines. */
+  keys: string[];
+}
+
+/** One column of a split: its name, how it is grouped, and the values combined. */
 export interface GroupColumnSpec {
   column: string;
   grouping: Grouping;
   isCategory?: boolean;
+  merges?: readonly ValueMerge[];
 }
 
 /** The names the two group expressions of a pair have in its count; no Data Block column has them. */
@@ -769,7 +787,7 @@ export function toGroups(
     const value = row.value;
     if (value === null || value === undefined) {
       groups.push({
-        key: '__null__',
+        key: EMPTY_GROUP_KEY,
         label: '(empty)',
         rows: count,
         conditions: [{ column, operator: 'is_null' }],
@@ -863,6 +881,103 @@ export function toGroups(
   return groups;
 }
 
+const mergeKey = (id: string): string => `m:${id}`;
+
+/** The value a group selects with "is", or null for any other group. */
+function valueOf(group: Group): string | null {
+  const condition = group.conditions[0];
+  return group.conditions.length === 1 &&
+    condition?.operator === 'eq' &&
+    typeof condition.value === 'string'
+    ? condition.value
+    : null;
+}
+
+/**
+ * A column's groups with its combined values as one group each (issue 545):
+ * named by its values joined with " + " until it is given a name, with their
+ * rows added up, listed where the first of them was, and selected by Filter's
+ * "is one of". A combination with fewer than two of its values in the data is
+ * left as it is.
+ */
+export function mergeGroups(
+  column: string,
+  groups: readonly Group[],
+  merges: readonly ValueMerge[],
+): Group[] {
+  if (merges.length === 0) return [...groups];
+  const merged: Group[] = [];
+  const done = new Set<string>();
+  for (const group of groups) {
+    const merge =
+      valueOf(group) === null ? undefined : merges.find((item) => item.keys.includes(group.key));
+    const members = merge
+      ? groups.filter((item) => merge.keys.includes(item.key) && valueOf(item) !== null)
+      : [];
+    if (!merge || members.length < 2) {
+      merged.push(group);
+      continue;
+    }
+    if (done.has(merge.id)) continue;
+    done.add(merge.id);
+    const labels = members.map((member) => member.label);
+    merged.push({
+      key: mergeKey(merge.id),
+      label: merge.name.trim() || labels.join(' + '),
+      rows: members.reduce((sum, member) => sum + member.rows, 0),
+      conditions: [{ column, operator: 'in', value: members.map((member) => valueOf(member)) }],
+      members: labels,
+    });
+  }
+  return merged;
+}
+
+/**
+ * The combinations after the group `source` is combined with the group
+ * `target` (issue 545): two values make a new combination, a value joins a
+ * combination, and two combinations become one that keeps the target's name.
+ * The group of empty cells is not combined.
+ */
+export function combineValueGroups(
+  merges: readonly ValueMerge[],
+  source: string,
+  target: string,
+): ValueMerge[] {
+  const from = merges.find((merge) => mergeKey(merge.id) === source);
+  const into = merges.find((merge) => mergeKey(merge.id) === target);
+  const isValue = (key: string) => key.startsWith('v:');
+  if (source === target || (!from && !isValue(source)) || (!into && !isValue(target))) {
+    return [...merges];
+  }
+  const moved = from ? from.keys : [source];
+  const taken = into ? moved : [target, ...moved];
+  // A value is in one combination at a time.
+  const rest = merges
+    .filter((merge) => merge !== from && merge !== into)
+    .map((merge) => ({ ...merge, keys: merge.keys.filter((key) => !taken.includes(key)) }))
+    .filter((merge) => merge.keys.length > 1);
+  if (into) {
+    return [
+      ...rest,
+      { ...into, name: into.name || (from?.name ?? ''), keys: [...into.keys, ...moved] },
+    ];
+  }
+  const nextId = merges.reduce((highest, merge) => Math.max(highest, Number(merge.id) || 0), 0) + 1;
+  return [...rest, { id: from?.id ?? String(nextId), name: from?.name ?? '', keys: taken }];
+}
+
+/** The combinations with the combined group `key` named `name`; an empty name is its values again. */
+export const renameValueGroup = (
+  merges: readonly ValueMerge[],
+  key: string,
+  name: string,
+): ValueMerge[] =>
+  merges.map((merge) => (mergeKey(merge.id) === key ? { ...merge, name: name.trim() } : merge));
+
+/** The combinations without the combined group `key`: its values are their own groups again. */
+export const splitValueGroup = (merges: readonly ValueMerge[], key: string): ValueMerge[] =>
+  merges.filter((merge) => mergeKey(merge.id) !== key);
+
 /** Joins the parts of a combination's key; no group key holds it. */
 const PAIR_KEY_SEPARATOR = '\u001f';
 
@@ -873,7 +988,8 @@ const PAIR_KEY_SEPARATOR = '\u001f';
  *
  * `firstGroups` and `secondGroups` are the columns' own groups, as counted one
  * column at a time: the combinations are listed in the first column's order
- * and, within one of its groups, in the second's.
+ * and, within one of its groups, in the second's. They also hold the groups
+ * of combined values (issue 545), which take the place of their values.
  */
 export function toPairGroups(
   first: GroupColumnSpec,
@@ -882,13 +998,26 @@ export function toPairGroups(
   firstGroups: readonly Group[] = [],
   secondGroups: readonly Group[] = [],
 ): Group[] {
+  // One counted value as the column's group for it: the value's own group,
+  // or the combined group the value is part of.
+  const groupOf = (
+    spec: GroupColumnSpec,
+    groups: readonly Group[],
+    value: unknown,
+    n: unknown,
+  ): Group | undefined => {
+    const own = toGroups(spec.column, spec.grouping, [{ value, n }])[0];
+    const merge = own ? spec.merges?.find((item) => item.keys.includes(own.key)) : undefined;
+    const merged = merge ? groups.find((group) => group.key === mergeKey(merge.id)) : undefined;
+    return own && merged ? { ...merged, rows: own.rows } : own;
+  };
   const pairs: { group: Group; a: string; b: string }[] = [];
   for (const row of rows) {
-    const n = row.n;
-    const a = toGroups(first.column, first.grouping, [{ value: row[PAIR_FIRST], n }])[0];
-    const b = toGroups(second.column, second.grouping, [{ value: row[PAIR_SECOND], n }])[0];
+    const a = groupOf(first, firstGroups, row[PAIR_FIRST], row.n);
+    const b = groupOf(second, secondGroups, row[PAIR_SECOND], row.n);
     if (!a || !b) continue;
-    // Two counted rows can be one group: the highest value closes the last equal range.
+    // Two counted rows can be one group: the highest value closes the last
+    // equal range, and combined values are counted one by one.
     const existing = pairs.find((pair) => pair.a === a.key && pair.b === b.key);
     if (existing) {
       existing.group.rows += a.rows;
