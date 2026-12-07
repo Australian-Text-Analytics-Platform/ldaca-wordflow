@@ -21,10 +21,43 @@ import { acceptPlaceholderOnTab } from '@/features/views/common/placeholderTabFi
 import { JOIN_TYPE_OPTIONS, type JoinType } from '../types';
 import {
   useJoinSubTab,
+  type JoinMatchSummary,
   type JoinPairRow,
   type JoinSubTabProps,
   type UseJoinSubTabResult,
 } from './hooks/useJoinSubTab';
+
+/**
+ * The match summary above the preview (issue 542): how many rows of each
+ * Data Block found a match and how many rows the join will give. It stands
+ * out when no row matches at all, which a Left join otherwise hides behind
+ * a table of empty cells.
+ */
+function MatchSummaryLine({ summary }: { summary: JoinMatchSummary }) {
+  if (summary.status === 'none') return null;
+  if (summary.status !== 'ready') {
+    return (
+      <p role="status" className="text-body text-description">
+        {summary.status === 'counting' ? 'Counting matches…' : 'The matches could not be counted.'}
+      </p>
+    );
+  }
+  return (
+    <p
+      role="status"
+      className={
+        summary.nothingMatches
+          ? 'flex items-start gap-2 rounded-md border border-warning bg-warning-background px-3 py-2 text-body text-foreground'
+          : 'text-body text-foreground'
+      }
+    >
+      {summary.nothingMatches ? (
+        <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      ) : null}
+      <span>{summary.sentences.join(' ')}</span>
+    </p>
+  );
+}
 
 type JoinSubTabComponentProps = JoinSubTabProps & {
   renderNodeInputsPanel?: () => ReactNode;
@@ -111,6 +144,7 @@ export function JoinSubTab(props: JoinSubTabComponentProps) {
     setJoinNewNodeName,
     joinNamePlaceholder,
     pairs,
+    matchSummary,
     preview,
     apply,
     showActivityTag,
@@ -274,6 +308,7 @@ export function JoinSubTab(props: JoinSubTabComponentProps) {
 
       <div className="space-y-3">
         <PreviewTable
+          summary={<MatchSummaryLine summary={matchSummary} />}
           title={
             <span className="flex items-center gap-2">
               Preview join output

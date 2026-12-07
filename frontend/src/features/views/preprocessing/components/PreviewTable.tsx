@@ -45,6 +45,8 @@ interface PreviewTableProps {
   onPageChange: (page: number) => void;
   loadingBadge?: React.ReactNode;
   documentColumn?: string;
+  /** A line about the whole result, shown above the table (Join's match summary). */
+  summary?: React.ReactNode;
 }
 
 /**
@@ -89,6 +91,7 @@ export function PreviewTable({
   onPageChange,
   loadingBadge,
   documentColumn,
+  summary,
 }: PreviewTableProps) {
   const columnsToRender = columns;
   const tableColSpan = Math.max(columnsToRender.length, 1);
@@ -151,6 +154,7 @@ export function PreviewTable({
         </div>
       </CardHeader>
       <CardContent className="space-y-4 pt-0">
+        {summary}
         {!ready ? (
           <div className="rounded-md border border-dashed border-surface-border-foreground/40 bg-panel/40 p-4 text-body text-description">
             {readyMessage}

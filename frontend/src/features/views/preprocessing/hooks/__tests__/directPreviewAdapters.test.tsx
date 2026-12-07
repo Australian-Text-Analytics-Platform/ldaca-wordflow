@@ -42,7 +42,7 @@ describe('direct preprocessing preview adapters', () => {
     usePreprocessingPreviewMock.mockReset();
     usePreprocessingPreviewMock.mockReturnValue(previewState);
     queryWorkspaceSqlTableMock.mockReset();
-    queryWorkspaceSqlTableMock.mockResolvedValue({ rows: [{ n: 0 }] });
+    queryWorkspaceSqlTableMock.mockResolvedValue({ rows: [] });
   });
 
   it('maps the Join request project and exact signal to the generated client', async () => {

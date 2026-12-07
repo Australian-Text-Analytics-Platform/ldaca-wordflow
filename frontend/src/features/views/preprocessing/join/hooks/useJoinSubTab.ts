@@ -24,12 +24,15 @@ import {
   type JoinPair,
   type JoinSide,
   joinTypeMultipliesRows,
+  matchSummarySentences,
+  matchSummarySql,
   multiplyNote,
   nextPair,
+  nothingMatches,
   pairColumnOptions,
   pairsComplete,
   pairTypeMismatch,
-  repeatedOnBothSidesSql,
+  readMatchSummary,
 } from '../joinPairs';
 
 export interface JoinSubTabProps {
@@ -82,6 +85,21 @@ interface JoinPairsConfig {
   multiplyNote: string | null;
 }
 
+/**
+ * The match summary above the preview (issue 542): nothing to say yet, the
+ * counts on their way, the sentences, or a count that could not be made.
+ */
+export type JoinMatchSummary =
+  | { status: 'none' }
+  | { status: 'counting' }
+  | { status: 'failed' }
+  | {
+      status: 'ready';
+      sentences: string[];
+      /** No left row found a match, which usually means the wrong columns. */
+      nothingMatches: boolean;
+    };
+
 interface JoinPreviewConfig {
   columns: string[];
   data: PreviewRow[];
@@ -110,6 +128,7 @@ export interface UseJoinSubTabResult {
   setJoinNewNodeName: (value: string) => void;
   joinNamePlaceholder: string;
   pairs: JoinPairsConfig;
+  matchSummary: JoinMatchSummary;
   preview: JoinPreviewConfig;
   apply: JoinApplyState;
   showActivityTag: boolean;
@@ -303,39 +322,6 @@ export const useJoinSubTab = (props: JoinSubTabProps): UseJoinSubTabResult => {
   const pairLeftColumns = pairs.map((pair) => pair.left);
   const pairRightColumns = pairs.map((pair) => pair.right);
 
-  // Whether the join will multiply rows: the chosen columns repeat in both
-  // Data Blocks. Counted beside the preview, never holding it up.
-  const repeatedSql =
-    joinConfigReady && joinTypeMultipliesRows(joinType)
-      ? repeatedOnBothSidesSql(joinLeftNodeId, joinRightNodeId, pairs)
-      : null;
-  const repeated = useQuery({
-    queryKey: queryKeys.workspaceSql(
-      currentWorkspaceId ?? '',
-      [joinLeftNodeId, joinRightNodeId],
-      repeatedSql ?? '',
-      1,
-      1,
-    ),
-    enabled: Boolean(currentWorkspaceId && repeatedSql),
-    retry: false,
-    queryFn: async ({ signal }) => {
-      if (!currentWorkspaceId || !repeatedSql) throw new Error('Missing query identity');
-      return queryWorkspaceSqlTable({
-        path: { workspace_id: currentWorkspaceId },
-        body: {
-          mode: 'query',
-          node_ids: [joinLeftNodeId, joinRightNodeId],
-          sql: repeatedSql,
-          page: 1,
-          page_size: 1,
-        },
-        signal,
-      });
-    },
-  });
-  const rowsWillMultiply = Boolean(repeatedSql) && Number(repeated.data?.rows[0]?.n) > 0;
-
   const autoJoinName = (() => {
     if (!twoDataBlocks) return '';
     if (!leftName || !rightName) return '';
@@ -424,6 +410,68 @@ export const useJoinSubTab = (props: JoinSubTabProps): UseJoinSubTabResult => {
       : null,
     fetcher: joinPreviewFetcher,
   });
+
+  // How well the two Data Blocks match (issue 542), and whether the join will
+  // multiply rows (issue 541): one count over all rows of both. It starts
+  // once the preview page has arrived, so it never holds the preview up, and
+  // it does not depend on the join type, so changing the type recounts nothing.
+  const summarySql = joinConfigReady
+    ? matchSummarySql(joinLeftNodeId, joinRightNodeId, pairs)
+    : null;
+  // The pairs whose preview has arrived. Remembered, so a later preview of
+  // the same pairs (another join type, another page) does not count again.
+  const [previewedSql, setPreviewedSql] = useState<string | null>(null);
+  if (
+    summarySql &&
+    summarySql !== previewedSql &&
+    joinPreviewReady &&
+    !joinPreviewLoading &&
+    !joinPreviewError
+  ) {
+    setPreviewedSql(summarySql);
+  }
+  const matchCounts = useQuery({
+    queryKey: queryKeys.workspaceSql(
+      currentWorkspaceId ?? '',
+      [joinLeftNodeId, joinRightNodeId],
+      summarySql ?? '',
+      1,
+      1,
+    ),
+    enabled: Boolean(currentWorkspaceId && summarySql && summarySql === previewedSql),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      if (!currentWorkspaceId || !summarySql) throw new Error('Missing query identity');
+      const page = await queryWorkspaceSqlTable({
+        path: { workspace_id: currentWorkspaceId },
+        body: {
+          mode: 'query',
+          node_ids: [joinLeftNodeId, joinRightNodeId],
+          sql: summarySql,
+          page: 1,
+          page_size: 1,
+        },
+        signal,
+      });
+      return readMatchSummary(page.rows[0]);
+    },
+  });
+  const summary = summarySql ? (matchCounts.data ?? null) : null;
+  const matchSummary: JoinMatchSummary = (() => {
+    if (!summarySql || !currentWorkspaceId || joinPreviewError) return { status: 'none' };
+    if (summary) {
+      return {
+        status: 'ready',
+        sentences: matchSummarySentences(summary, joinType, leftName, rightName),
+        nothingMatches: nothingMatches(summary),
+      };
+    }
+    // The counts came back unreadable, or the query failed: say so quietly.
+    if (matchCounts.isError || matchCounts.isSuccess) return { status: 'failed' };
+    return { status: 'counting' };
+  })();
+  const rowsWillMultiply =
+    summary !== null && summary.repeatedKeys > 0 && joinTypeMultipliesRows(joinType);
 
   /**
    * Updates preview rows-per-page for the join preview table.
@@ -516,6 +564,7 @@ export const useJoinSubTab = (props: JoinSubTabProps): UseJoinSubTabResult => {
       remove: handleRemovePair,
       multiplyNote: rowsWillMultiply ? multiplyNote(pairs, leftName, rightName) : null,
     },
+    matchSummary,
     preview: {
       columns: joinPreviewColumns,
       data: joinPreviewData,

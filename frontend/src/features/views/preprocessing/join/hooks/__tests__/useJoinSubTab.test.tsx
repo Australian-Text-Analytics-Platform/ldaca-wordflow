@@ -28,7 +28,7 @@ describe('useJoinSubTab preview adapter', () => {
     vi.useFakeTimers();
     previewNodeCreationTableMock.mockReset();
     queryWorkspaceSqlTableMock.mockReset();
-    queryWorkspaceSqlTableMock.mockResolvedValue({ rows: [{ n: 0 }] });
+    queryWorkspaceSqlTableMock.mockResolvedValue({ rows: [] });
   });
 
   afterEach(() => {
@@ -205,9 +205,14 @@ describe('useJoinSubTab preview adapter', () => {
     );
     return { ...view, joinNodes };
   };
+  // The preview arrives after its delay; the match counts are asked for once
+  // it has, and arrive in a second round.
   const settle = async () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(600);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(50);
     });
   };
   const lastPreviewBody = () =>
@@ -320,13 +325,27 @@ describe('useJoinSubTab preview adapter', () => {
     expect(previewNodeCreationTableMock.mock.calls).toHaveLength(callsBefore);
   });
 
+  const counts = (overrides: Record<string, number> = {}) => ({
+    rows: [
+      {
+        left_rows: 37,
+        right_rows: 7,
+        left_matched: 36,
+        right_matched: 6,
+        matched_pairs: 36,
+        repeated_keys: 0,
+        ...overrides,
+      },
+    ],
+  });
+
   it('notes when the chosen columns repeat in both Data Blocks, except for Keep matches', async () => {
     previewNodeCreationTableMock.mockResolvedValue({
       rows: [{ a: 1 }],
       columns: ['a'],
       hasNext: false,
     });
-    queryWorkspaceSqlTableMock.mockResolvedValue({ rows: [{ n: 3 }] });
+    queryWorkspaceSqlTableMock.mockResolvedValue(counts({ matched_pairs: 84, repeated_keys: 3 }));
     const { result } = turnsAndSpeakers();
     await settle();
 
@@ -337,13 +356,15 @@ describe('useJoinSubTab preview adapter', () => {
       body: { node_ids: string[]; sql: string };
     };
     expect(options.body.node_ids).toEqual(['left', 'right']);
-    expect(options.body.sql).toContain('HAVING COUNT(*) > 1');
+    expect(options.body.sql).toContain('AS repeated_keys');
 
     act(() => {
       result.current.setJoinType('semi');
     });
     await settle();
     expect(result.current.pairs.multiplyNote).toBeNull();
+    // The counts do not depend on the join type, so nothing was counted again.
+    expect(queryWorkspaceSqlTableMock).toHaveBeenCalledOnce();
   });
 
   it('shows no note when the key is unique in either Data Block', async () => {
@@ -352,11 +373,96 @@ describe('useJoinSubTab preview adapter', () => {
       columns: ['a'],
       hasNext: false,
     });
-    queryWorkspaceSqlTableMock.mockResolvedValue({ rows: [{ n: 0 }] });
+    queryWorkspaceSqlTableMock.mockResolvedValue(counts());
     const { result } = turnsAndSpeakers();
     await settle();
 
     expect(queryWorkspaceSqlTableMock).toHaveBeenCalled();
     expect(result.current.pairs.multiplyNote).toBeNull();
+  });
+
+  it('summarises the matches above the preview, and follows the join type', async () => {
+    previewNodeCreationTableMock.mockResolvedValue({
+      rows: [{ a: 1 }],
+      columns: ['a'],
+      hasNext: false,
+    });
+    queryWorkspaceSqlTableMock.mockResolvedValue(counts());
+    const { result } = turnsAndSpeakers();
+    await settle();
+
+    expect(result.current.matchSummary).toEqual({
+      status: 'ready',
+      sentences: [
+        '36 of 37 rows of turns have a match in speakers; 1 does not.',
+        '1 of 7 rows of speakers matches nothing in turns.',
+        'The result will have 37 rows.',
+      ],
+      nothingMatches: false,
+    });
+
+    act(() => {
+      result.current.setJoinType('inner');
+    });
+    expect(result.current.matchSummary).toMatchObject({
+      sentences: expect.arrayContaining(['The result will have 36 rows.']),
+    });
+  });
+
+  it('counts only after the preview page has arrived, and says it is counting', async () => {
+    let arrive: ((value: unknown) => void) | null = null;
+    previewNodeCreationTableMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          arrive = resolve;
+        }),
+    );
+    let finish: ((value: unknown) => void) | null = null;
+    queryWorkspaceSqlTableMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { result } = turnsAndSpeakers();
+    await settle();
+
+    expect(queryWorkspaceSqlTableMock).not.toHaveBeenCalled();
+    expect(result.current.matchSummary).toEqual({ status: 'counting' });
+
+    await act(async () => {
+      arrive?.({ rows: [{ a: 1 }], columns: ['a'], hasNext: false });
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(queryWorkspaceSqlTableMock).toHaveBeenCalledOnce();
+    expect(result.current.matchSummary).toEqual({ status: 'counting' });
+
+    await act(async () => {
+      finish?.(counts({ left_matched: 0, right_matched: 0, matched_pairs: 0 }));
+      await vi.advanceTimersByTimeAsync(50);
+    });
+    expect(result.current.matchSummary).toMatchObject({ status: 'ready', nothingMatches: true });
+  });
+
+  it('says quietly when the matches could not be counted, and nothing while a pair is unfinished', async () => {
+    previewNodeCreationTableMock.mockResolvedValue({
+      rows: [{ a: 1 }],
+      columns: ['a'],
+      hasNext: false,
+    });
+    queryWorkspaceSqlTableMock.mockRejectedValue(new Error('no'));
+    const { result } = turnsAndSpeakers();
+    await settle();
+
+    expect(result.current.matchSummary).toEqual({ status: 'failed' });
+    expect(result.current.pairs.multiplyNote).toBeNull();
+
+    act(() => {
+      result.current.pairs.add();
+    });
+    act(() => {
+      result.current.pairs.add();
+    });
+    expect(result.current.matchSummary).toEqual({ status: 'none' });
   });
 });

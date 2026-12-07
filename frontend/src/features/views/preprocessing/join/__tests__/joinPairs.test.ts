@@ -2,13 +2,18 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type JoinColumn,
+  joinResultRows,
   joinTypeMultipliesRows,
+  type MatchSummary,
+  matchSummarySentences,
+  matchSummarySql,
   multiplyNote,
   nextPair,
+  nothingMatches,
   pairColumnOptions,
   pairsComplete,
   pairTypeMismatch,
-  repeatedOnBothSidesSql,
+  readMatchSummary,
 } from '../joinPairs';
 
 const text = (name: string): JoinColumn => ({ name, typeLabel: 'text' });
@@ -84,21 +89,131 @@ describe('join pairs', () => {
     expect(pairTypeMismatch({ left: '', right: 'speaker' }, TURNS, SPEAKERS)).toBeNull();
   });
 
-  it('counts the key values that repeat in both Data Blocks', () => {
+  it("counts matches from each side's key values, never from the joined rows", () => {
     expect(
-      repeatedOnBothSidesSql('left-id', 'right-id', [
+      matchSummarySql('left-id', 'right-id', [
         { left: 'source_file', right: 'file' },
         { left: 'speaker_code', right: 'code' },
       ]),
     ).toBe(
-      'SELECT COUNT(*) AS n FROM (SELECT "source_file" AS k0, "speaker_code" AS k1 FROM "left-id" GROUP BY "source_file", "speaker_code" HAVING COUNT(*) > 1) AS l INNER JOIN (SELECT "file" AS k0, "code" AS k1 FROM "right-id" GROUP BY "file", "code" HAVING COUNT(*) > 1) AS r ON l.k0 = r.k0 AND l.k1 = r.k1',
+      'SELECT (SELECT COUNT(*) FROM "left-id") AS left_rows, (SELECT COUNT(*) FROM "right-id") AS right_rows, m.* FROM (' +
+        'SELECT COALESCE(SUM(l.c), 0) AS left_matched, COALESCE(SUM(r.c), 0) AS right_matched, ' +
+        'COALESCE(SUM(CAST(l.c AS BIGINT) * CAST(r.c AS BIGINT)), 0) AS matched_pairs, ' +
+        'COALESCE(SUM(CASE WHEN l.c > 1 AND r.c > 1 THEN 1 ELSE 0 END), 0) AS repeated_keys ' +
+        'FROM (SELECT "source_file" AS k0, "speaker_code" AS k1, COUNT(*) AS c FROM "left-id" GROUP BY "source_file", "speaker_code") AS l ' +
+        'INNER JOIN (SELECT "file" AS k0, "code" AS k1, COUNT(*) AS c FROM "right-id" GROUP BY "file", "code") AS r ' +
+        'ON l.k0 = r.k0 AND l.k1 = r.k1) AS m',
     );
   });
 
   it('quotes column names in the SQL', () => {
-    expect(repeatedOnBothSidesSql('l', 'r', [{ left: 'a "b"', right: 'c' }])).toContain(
-      'SELECT "a ""b""" AS k0 FROM "l" GROUP BY "a ""b"""',
+    expect(matchSummarySql('l', 'r', [{ left: 'a "b"', right: 'c' }])).toContain(
+      'SELECT "a ""b""" AS k0, COUNT(*) AS c FROM "l" GROUP BY "a ""b"""',
     );
+  });
+
+  it('reads the counts, whatever number type the table gives', () => {
+    expect(
+      readMatchSummary({
+        left_rows: 7n,
+        right_rows: 6,
+        left_matched: 4,
+        right_matched: 4,
+        matched_pairs: 5n,
+        repeated_keys: 0,
+      }),
+    ).toEqual({
+      leftRows: 7,
+      rightRows: 6,
+      leftMatched: 4,
+      rightMatched: 4,
+      matchedPairs: 5,
+      repeatedKeys: 0,
+    });
+    expect(readMatchSummary(undefined)).toBeNull();
+    expect(readMatchSummary({ left_rows: 7 })).toBeNull();
+  });
+
+  // Counts checked against Polars joins of the same two tables: on one pair
+  // inner 10, left 12, right 12, full 14, semi 5, anti 2; on two pairs
+  // inner 5, left 8, right 7, full 10, semi 4, anti 3.
+  it.each([
+    [{ leftMatched: 5, rightMatched: 4, matchedPairs: 10 }, [10, 12, 12, 14, 5, 2]],
+    [{ leftMatched: 4, rightMatched: 4, matchedPairs: 5 }, [5, 8, 7, 10, 4, 3]],
+  ])('gives the result size of every join type from the counts', (counts, expected) => {
+    const summary: MatchSummary = { leftRows: 7, rightRows: 6, repeatedKeys: 0, ...counts };
+
+    expect(
+      (['inner', 'left', 'right', 'full', 'semi', 'anti'] as const).map((type) =>
+        joinResultRows(summary, type),
+      ),
+    ).toEqual(expected);
+  });
+
+  it('reports matched and unmatched rows of both Data Blocks and the result size', () => {
+    const summary: MatchSummary = {
+      leftRows: 1300,
+      rightRows: 45,
+      leftMatched: 1240,
+      rightMatched: 42,
+      matchedPairs: 1240,
+      repeatedKeys: 0,
+    };
+
+    expect(matchSummarySentences(summary, 'inner', 'turns', 'speakers')).toEqual([
+      '1,240 of 1,300 rows of turns have a match in speakers; 60 do not.',
+      '3 of 45 rows of speakers match nothing in turns.',
+      'The result will have 1,240 rows.',
+    ]);
+    // Only the last sentence follows the join type.
+    expect(matchSummarySentences(summary, 'left', 'turns', 'speakers')[2]).toBe(
+      'The result will have 1,300 rows.',
+    );
+    expect(matchSummarySentences(summary, 'anti', 'turns', 'speakers')[2]).toBe(
+      'The result will have 60 rows.',
+    );
+    expect(nothingMatches(summary)).toBe(false);
+  });
+
+  it('says so when every row matches, and when none does', () => {
+    const all: MatchSummary = {
+      leftRows: 36,
+      rightRows: 6,
+      leftMatched: 36,
+      rightMatched: 6,
+      matchedPairs: 36,
+      repeatedKeys: 0,
+    };
+    expect(matchSummarySentences(all, 'left', 'turns', 'speakers')).toEqual([
+      'All 36 rows of turns have a match in speakers.',
+      'All 6 rows of speakers are matched.',
+      'The result will have 36 rows.',
+    ]);
+
+    const none: MatchSummary = { ...all, leftMatched: 0, rightMatched: 0, matchedPairs: 0 };
+    expect(matchSummarySentences(none, 'inner', 'turns', 'speakers')).toEqual([
+      'None of the 36 rows of turns has a match in speakers.',
+      '6 of 6 rows of speakers match nothing in turns.',
+      'The result will have 0 rows.',
+    ]);
+    expect(nothingMatches(none)).toBe(true);
+  });
+
+  it('keeps its grammar for one row', () => {
+    const one: MatchSummary = {
+      leftRows: 3,
+      rightRows: 2,
+      leftMatched: 2,
+      rightMatched: 1,
+      matchedPairs: 1,
+      repeatedKeys: 0,
+    };
+    expect(matchSummarySentences(one, 'semi', 'a', 'b')).toEqual([
+      '2 of 3 rows of a have a match in b; 1 does not.',
+      '1 of 2 rows of b matches nothing in a.',
+      'The result will have 2 rows.',
+    ]);
+    expect(matchSummarySentences(one, 'inner', 'a', 'b')[2]).toBe('The result will have 1 row.');
   });
 
   it('names the column in the note when one pair shares its name', () => {
