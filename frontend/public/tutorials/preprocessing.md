@@ -16,7 +16,7 @@ There are currently eight sub-tabs:
 |---|---|---|
 | Filter | Keep only the rows that match one or more conditions | New Data Block |
 | Group | One Data Block per value, date period, or number range of a column | One new Data Block per group |
-| Join | Combine two Data Blocks side-by-side on a shared column | New Data Block |
+| Join | Combine two Data Blocks side-by-side on one or more matching columns | New Data Block |
 | Segment | One row per sentence, paragraph, line, or pattern-led segment, such as speaker turns | New Data Block |
 | Aggregate | One row per group, such as one document per speaker, with a summary of each column | New Data Block |
 | Sample | Pick rows at random, or take a range of rows by position | New Data Block |
@@ -158,9 +158,25 @@ The Join sub-tab combines two Data Blocks side-by-side using matching columns. U
 
 <h3 id="help-preprocessing-join-column-picker">Join column picker</h3>
 
-![Join column picker screenshot](tutorials/assets/preprocessing/join_column_picker.png)
+![Two pairs of columns under Match rows where](tutorials/assets/preprocessing/join_column_picker.png)
 
-Choose which column to match in each Data Block. The app pre-populates the most likely shared columns, but you are responsible for selecting the correct joining columns. Use clean, consistent identifier columns for the best results.
+Under **Match rows where**, choose the column to match in each Data Block. The left picker lists the columns of the first Data Block and the right picker those of the second, and the two columns can have different names. The app starts with the first column name the two Data Blocks share, but you are responsible for choosing the correct columns. Use clean, consistent identifier columns for the best results.
+
+When one column is not enough to tell rows apart, choose **Add another pair of columns**. Rows then match only when every pair matches. For example, when speaker codes such as `S1` start again in every interview, match turns to speakers on both `source_file` and `speaker_code`. A new pair starts with the next column name both Data Blocks share, when there is one. **Remove** takes a pair away. A column can be used in one pair only, and every pair needs a column on both sides before the preview appears.
+
+The two columns of a pair must be of the same type, for example both text or both whole numbers. When they are not, a message under the pair says so; change one column's type in the Data Editor first. Rows with an empty cell in any of the chosen columns never match.
+
+![Note that rows will be paired many times](tutorials/assets/preprocessing/join_multiply_note.png)
+
+A note appears when both Data Blocks have several rows with the same values in the chosen columns. Each of those rows on the left is then paired with every one of them on the right, so the result has more rows than the left Data Block. This is sometimes what you want, but it often means rows should match on one more column. The note does not stop you. It is not shown for **Keep matches** and **Keep non-matches**, which never add rows.
+
+<h3 id="help-preprocessing-join-match-summary">Match summary</h3>
+
+![Match summary above the preview table](tutorials/assets/preprocessing/join_match_summary.png)
+
+Above the preview table, a summary says how many rows of the left Data Block have a match and how many do not, how many rows of the right Data Block match nothing, and how many rows the result will have with the chosen join type. The counts cover every row of both Data Blocks, not only the rows shown in the preview.
+
+Read the summary before adding the result to the Project. Many rows without a match usually mean the wrong columns are chosen, or that the values are written differently in the two Data Blocks, for example with different capital letters or extra spaces. When no rows match at all, the summary is shown as a warning.
 
 <h3 id="help-preprocessing-join-type">Join type</h3>
 
@@ -189,7 +205,7 @@ Give the joined output a clear name. Leave it blank to use the auto-generated su
 
 1. Select two Data Blocks that share an identifier column.
 2. Pick that column in both column pickers and run an Inner join.
-3. Compare the row count in the preview against both source Data Blocks.
+3. Read the match summary above the preview, and compare the result's row count against both source Data Blocks.
 
 <h2 id="help-preprocessing-concat-section">Stack</h2>
 
