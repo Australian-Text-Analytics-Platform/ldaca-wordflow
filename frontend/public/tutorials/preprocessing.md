@@ -256,25 +256,44 @@ Separators are not kept, segments are trimmed, and empty segments are skipped.
 
 Group makes one Data Block per group of a column (not to be confused with Aggregate, which makes one row per group), so analyses that compare Data Blocks need one step instead of several filters.
 
+Group has an **Advanced** switch at the top right. With it off, Group is in its Basic mode: you choose one column and, for dates and numbers, how long each range is. Turn **Advanced** on to set where the ranges start, to add a second column, and to combine several values into one group. Group remembers the mode on this computer. Basic uses only the settings it shows: with **Advanced** off, a start you set, a second column and combined values are not used, and they come back when you turn **Advanced** on again.
+
 Choose the column beside **Split by**; the choices below it depend on the column's type. A text, category or true/false column is listed only if it has 50 or fewer different values, because each value becomes a Data Block, and shows that number, such as *party (4 values)*; empty values are not counted. A column with more values is left out of the list. Number, date, date and time and elapsed time columns are always listed, because they are grouped into ranges or periods. Each column starts with the symbol of its type, the one the Data Editor shows in its column headers, such as **123** for a whole number or a calendar for a date; hover it to read the type's name. The **?** beside **Split by** gives this rule in brief. If no column can be grouped, a line under **Split by** says so.
 
-- For **text** and **category** columns, each value is a group. Values are listed with their row counts: text most frequent first, a category in its own order, with **(empty)** last.
-- For **dates**, use ranges of a fixed length from a start, or split the full range into a number of equal time ranges. A line under the choices gives the first and last dates in the column.
-  - **Ranges starting at** takes a start, a length and a unit: years, months, weeks or days, and also hours or minutes for a date and time column. It begins as one Data Block per year. Use `1 month` or `1 day` for one per month or day, `5 years` from `1990` for five-year ranges, `1 year` from `July` for financial years, or `15 minutes` for social media posts.
-  - Years and months start at a year and month. Weeks and days start on a date, and hours and minutes also at a time. Until you set a start, ranges begin with the first date in the column: its year for years and months, its day for days, hours and minutes, and the Monday on or before it for weeks.
-  - Dates before the start form one group, such as `Before 1990`.
+- For **text**, **category** and **true/false** columns, each value is a group. Values are listed with their row counts: text most frequent first, a category in its own order, with **(empty)** last.
+- For **dates**, use ranges of a fixed length, or split the full range into a number of equal time ranges. A line under the choices gives the first and last dates in the column.
+  - **One Data Block per** takes a length and a unit: years, months, weeks or days, and also hours or minutes for a date and time column. Use `1 month` or `1 day` for one per month or day, `5 years` for five-year ranges, or `15 minutes` for social media posts.
+  - Group suggests a length to begin with and shows it in the boxes: the shortest of 1, 5, 15 or 30 minutes, 1 or 6 hours, 1 day, 1 week, 1 or 3 months, and 1, 2, 5, 10, 20, 50 or 100 years that gives 12 groups or fewer. A hundred years of speeches begin at `10 years`, and three weeks of posts at `1 week`. Once you change the length or the unit, both stay as you set them for that column. Another column gets its own suggestion.
+  - Ranges start on a round date, which the line under the choices gives: ranges of years in a year that divides by the length (decades in 1900, 1910 and so on), ranges of 1, 2, 3, 4, 6 or 12 months so that they divide the year (quarters in January, April, July and October), weeks on a Monday, days at midnight, hours counted from midnight, and minutes from the start of the hour. Other lengths of months start with the first month in the column.
+  - With **Advanced** on, the row reads **Ranges starting at** and you set the start yourself: a year and month for years and months, a date for weeks and days, and also a time for hours and minutes. Use `5 years` from `1988`, `1 year` from `July` for financial years, or `1 week` from a Thursday. Dates before the start form one group, such as `Before 1988`.
   - Ranges are named by their first and last year, month, day or minute, such as `1990 to 1994`, `1990-07 to 1991-06`, `2024-01-01 to 2024-01-07` or `2024-01-05 09:00 to 09:14`. A range of length 1 has one name, such as `1996` or `2024-01-05 09:00`.
+  - The first and last ranges are named by the dates the data has, and say so when the data covers only part of them: `1901 to 1909 (9 years)` for a decade of speeches that begin in 1901, or `2026-11-05 to 2026-11-08 (4 days)` for a week of posts that begin on a Thursday. Such a Data Block is still a Filter on the whole range, so it holds the same rows.
   - **Split the full range into** equal time ranges divides the time between the first and last dates. Ranges of about a month or more each, and all ranges of a date column with no time of day, are cut in whole days, so they can differ in length by a day. Shorter ranges are cut to the minute.
   - Times are in UTC, as Wordflow stores them.
-- For **numbers**, use ranges of a fixed size from a start value, or split the full range into a number of equal ranges.
-- The last range of a fixed length or size is named up to the last date or highest value in the data, such as `2025 to 2026` when the dates end in 2026, or `90 to 93`. Ranges with no rows are not listed.
-- For **elapsed time**, choose how many minutes each Data Block covers, counted from `0:00`, for example `5:00 to under 10:00`.
+- For **numbers**, use **Ranges of size**, or split the full range into a number of equal ranges. A line under the choices gives the lowest and highest values in the column.
+  - Group suggests a size to begin with: the smallest of 1, 2, 5, 10, 20, 50 and so on that gives 12 ranges or fewer. A column of decimals can get a smaller size, such as 0.5 or 0.1; a column of whole numbers never gets one below 1. Once you change the size, it stays as you set it for that column.
+  - Ranges start at a round number: the multiple of the size at or below the lowest value, so ages from 18 in ranges of size 10 start at 10. With **Advanced** on, the row reads **Ranges starting at** and you set the start value yourself.
+  - The first range is named from the lowest value in the data and the last range up to the highest, such as `18 to under 20` and `90 to 94`.
+- For **elapsed time**, choose how many minutes each Data Block covers, counted from `0:00`, for example `5:00 to under 10:00`. Group suggests 1, 5, 10, 15, 30 or 60 minutes to begin with: the shortest that gives 12 groups or fewer.
+- Ranges with no rows are not listed.
 
 ![Group by party, with three small groups unticked](tutorials/assets/preprocessing/group_values.png)
 
 ![Group by a date and time column, one Data Block per week](tutorials/assets/preprocessing/group_dates.png)
 
-Every group starts ticked; untick any you don't need, or use **Select all** and **Select none**. The button shows how many Data Blocks will be made. Each Data Block is a Filter of the source, named like `speeches · Labor`; change the first part of the names under **New Data Block names**. At most 50 Data Blocks are made at a time. If a column has more groups, narrow the data first, for example with Filter.
+![The same column with Advanced on, where the start of the ranges can be set](tutorials/assets/preprocessing/group_dates_advanced.png)
+
+Every group starts ticked; untick any you don't need, or use **Select all** and **Select none**. The button shows how many Data Blocks will be made. Each Data Block is a Filter of the source, named like `speeches · Labor`; change the first part of the names under **New Data Block names**.
+
+At most 50 Data Blocks are made at a time. If there are more groups, Group lists none and says how many there are and what to do: use longer ranges, split the full range into equal ranges, or use Filter first to keep only the part of the data you need.
+
+**A second column.** With **Advanced** on, choose **Add a second column** and pick the column beside **and by**. It can be a column of any type and has its own choices, so you can group by party and by decade, or by state and by a true/false column. Group makes one Data Block for each combination of a group from each column that has rows. Each is named with both groups, such as `Labor, 1990 to 1999`, and is a Filter on both columns. The combinations are listed in the order of the first column's groups and, within each, the second column's. While a length or size is still Group's suggestion, it allows for the other column: the more groups the other column has, the fewer ranges are suggested, so that the two together stay within 50 Data Blocks where they can. If there are more than 50 combinations, the message also says how many groups each column gives, such as `61 groups (6 values of party × 11 ranges of date)`. The **×** beside the second column removes it.
+
+![Group by party and by gender, one Data Block per combination](tutorials/assets/preprocessing/group_second_column.png)
+
+**Combining values.** With **Advanced** on, the values of a text, category or true/false column are shown as chips under the column. To make one group of several values, drag one chip onto another, or open the menu on a chip (its small arrow) and choose a value under **Combine with…**. A value dropped on a combined chip joins it. The group is named by its values joined with ` + `, such as `Liberal + Nationals`, and its Data Block is a Filter that keeps the rows with any of those values. In its menu, **Rename** gives it a name of your own and **Split back into its values** undoes it. **(empty)** has no chip and cannot be combined.
+
+![Four small parties combined into one group named Minor parties](tutorials/assets/preprocessing/group_combined_values.png)
 
 <h2 id="help-preprocessing-summarise-section">Aggregate</h2>
 
