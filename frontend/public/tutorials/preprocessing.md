@@ -274,8 +274,9 @@ Choose the column beside **Split by**; the choices below it depend on the column
   - Group suggests a size to begin with: the smallest of 1, 2, 5, 10, 20, 50 and so on that gives 12 ranges or fewer. A column of decimals can get a smaller size, such as 0.5 or 0.1; a column of whole numbers never gets one below 1. Once you change the size, it stays as you set it for that column.
   - Ranges start at a round number: the multiple of the size at or below the lowest value, so ages from 18 in ranges of size 10 start at 10. With **Advanced** on, the row reads **Ranges starting at** and you set the start value yourself.
   - The first range is named from the lowest value in the data and the last range up to the highest, such as `18 to under 20` and `90 to 94`.
+  - **Split the full range into** equal ranges divides the numbers between the lowest and highest values. A column of whole numbers is cut at whole numbers, so its ranges can differ in size by one.
 - For **elapsed time**, choose how many minutes each Data Block covers, counted from `0:00`, for example `5:00 to under 10:00`. Group suggests 1, 5, 10, 15, 30 or 60 minutes to begin with: the shortest that gives 12 groups or fewer.
-- Ranges with no rows are not listed.
+- Ranges with no rows are not listed. When you ask for a number of equal ranges and some have no rows, a line under the list says how many, such as `1 of the 5 ranges of date has no rows, so it is not listed.`
 
 ![Group by party, with three small groups unticked](tutorials/assets/preprocessing/group_values.png)
 
