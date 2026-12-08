@@ -1374,6 +1374,33 @@ export function toPairGroups(
     .map((pair) => pair.group);
 }
 
+/**
+ * What a name typed for a combination of two columns' groups holds for: the
+ * two columns and the way each is split. Under another length or another
+ * column the combinations are others, and have their own names.
+ */
+export const pairNameScope = (first: GroupColumnSpec, second: GroupColumnSpec): string =>
+  JSON.stringify([first.column, first.grouping, second.column, second.grouping]);
+
+/**
+ * The names typed for combinations of two columns' groups, without those of a
+ * combined group that is gone from the `side` column: `merges` are that
+ * column's combinations now. A new combination can get the number of one that
+ * was split back, and must not get its names.
+ */
+export function pairNamesKept(
+  names: readonly GroupName[],
+  side: 'first' | 'second',
+  merges: readonly ValueMerge[],
+): GroupName[] {
+  const present = new Set(merges.map((merge) => mergeKey(merge.id)));
+  return names.filter((item) => {
+    const parts = item.key.split(PAIR_KEY_SEPARATOR);
+    const part = side === 'first' ? parts[0] : parts.at(-1);
+    return part === undefined || !part.startsWith('m:') || present.has(part);
+  });
+}
+
 /** One column's share of a count of groups: "6 values of party", "11 ranges of date". */
 export interface GroupCountPart {
   column: string;

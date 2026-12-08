@@ -1035,11 +1035,18 @@ describe('Group: a second column in Advanced (issue 544)', () => {
       '1996 to 1999 (4 years), Labor: 4 rows',
       '2025 (1 year), Labor: 1 row',
     ]);
-    expect(screen.queryByTestId('combine-hint')).not.toBeInTheDocument();
+    // They can be named, and that is all their menu offers.
+    expect(screen.getByTestId('combine-hint')).toHaveTextContent(
+      /^Double-click a name to change it\.$/,
+    );
     expect(screen.getAllByRole('listitem')[0]).not.toHaveAttribute('draggable');
-    expect(
-      screen.queryByRole('button', { name: 'Options for 1996 to 1999 (4 years), Labor' }),
-    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: 'Options for 1996 to 1999 (4 years), Labor' }),
+    );
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
+      'Rename',
+    ]);
+    await user.keyboard('{Escape}');
     // The second column's values have their chips above the list.
     expect(screen.getByRole('group', { name: 'Values of party' })).toBeInTheDocument();
 
@@ -1543,5 +1550,99 @@ describe('Group: groups combined into one, in the list of groups (issue 545)', (
       logic: 'and',
       name: 'speeches · Liberal + Nationals, false',
     });
+  });
+
+  it("names a combination of two columns' groups in the list, which is not dragged", async () => {
+    const user = userEvent.setup();
+    renderTool(columns);
+    await chooseColumn(user, 'Split by column', 'party (5 values)');
+    await user.click(advancedSwitch());
+    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    pairRows = [
+      { wf_group_1: 'Labor', wf_group_2: true, n: 3 },
+      { wf_group_1: 'Liberal', wf_group_2: true, n: 2 },
+      { wf_group_1: 'Nationals', wf_group_2: false, n: 4 },
+      { wf_group_1: 'Nationals', wf_group_2: true, n: 1 },
+    ];
+    await chooseColumn(user, 'and by column', 'sitting (2 values)');
+
+    // A combination is not dragged, and its menu has nothing to combine it with.
+    expect(row('Labor, true')).not.toHaveAttribute('draggable');
+    await user.click(screen.getByRole('button', { name: 'Options for Labor, true' }));
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
+      'Rename',
+    ]);
+    await user.keyboard('{Escape}');
+    expect(screen.getByTestId('combine-hint')).toHaveTextContent(
+      /^Double-click a name to change it\.$/,
+    );
+
+    // A double click on its name: the box starts with the name, and the
+    // typed name is bold, with the combination it is after it.
+    await user.dblClick(within(row('Labor, true')).getByTestId('group-name'));
+    expect(screen.getByRole('textbox', { name: 'Name of the group' })).toHaveValue('Labor, true');
+    await user.keyboard('Labor at work{Enter}');
+    expect(groupLabels()[0]).toBe('Labor at work: 3 rows');
+    expect(within(row('Labor at work')).getByTestId('group-name')).toHaveClass('font-semibold');
+    expect(within(row('Liberal, true')).getByTestId('group-name')).not.toHaveClass('font-semibold');
+    expect(within(row('Labor at work')).getByTestId('group-own')).toHaveTextContent('Labor, true');
+    expect(screen.getByRole('checkbox', { name: 'Labor at work' })).toBeChecked();
+    expect(screen.getByText('Groups (4 of 4 ticked)')).toBeInTheDocument();
+
+    // It stays while other values are combined, and a combination of a
+    // combined group is named in the same way.
+    await combine(user, 'Nationals', 'Liberal');
+    expect(rowNames()).toEqual([
+      'Labor at work',
+      'Liberal + Nationals, true',
+      'Liberal + Nationals, false',
+    ]);
+    await user.click(
+      screen.getByRole('button', { name: 'Options for Liberal + Nationals, false' }),
+    );
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
+    expect(screen.getByRole('textbox', { name: 'Name of the group' })).toHaveFocus();
+    await user.keyboard('Coalition away{Enter}');
+    expect(rowNames()[2]).toBe('Coalition away');
+
+    // Split back and combined again, the values are a new group: it does not
+    // take the name of the one that is gone.
+    await user.click(screen.getByRole('button', { name: 'Options for Liberal + Nationals' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Split back into its values' }));
+    await combine(user, 'Nationals', 'Liberal');
+    expect(rowNames()).toEqual([
+      'Labor at work',
+      'Liberal + Nationals, true',
+      'Liberal + Nationals, false',
+    ]);
+
+    // The Data Block has the typed name, and is the same Filter.
+    await user.click(screen.getByRole('button', { name: 'Add 3 to Project' }));
+    await vi.waitFor(() => {
+      expect(createDerivedNode).toHaveBeenCalledTimes(3);
+    });
+    expect(createDerivedNode).toHaveBeenNthCalledWith(1, {
+      kind: 'filter',
+      source_node_id: 'node-1',
+      conditions: [
+        { column: 'party', operator: 'eq', value: 'Labor' },
+        { column: 'sitting', operator: 'eq', value: 'true' },
+      ],
+      logic: 'and',
+      name: 'speeches · Labor at work',
+    });
+
+    // The menu has the way back to the combination's own name.
+    await user.click(screen.getByRole('button', { name: 'Options for Labor at work' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Revert to original name' }));
+    expect(rowNames()[0]).toBe('Labor, true');
+
+    // Another second column has other combinations: the names are not kept.
+    await user.dblClick(within(row('Labor, true')).getByTestId('group-name'));
+    await user.keyboard('Labor at work{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Remove the second column' }));
+    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    await chooseColumn(user, 'and by column', 'sitting (2 values)');
+    expect(rowNames()[0]).toBe('Labor, true');
   });
 });

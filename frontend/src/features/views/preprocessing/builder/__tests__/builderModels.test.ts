@@ -11,6 +11,8 @@ import {
   mergeScope,
   madeUnder,
   nameGroups,
+  pairNameScope,
+  pairNamesKept,
   renameGroup,
   withMadeUnder,
   removeValueFromGroup,
@@ -1135,6 +1137,66 @@ describe('Data Builder request models (issues 148 to 151)', () => {
       ['No party, 2000 to under 2010', 1],
     ]);
     expect(pairs[0]?.conditions[0]).toEqual({ column: 'party', operator: 'eq', value: 'Liberal' });
+
+    // A combination takes a name of its own, for the columns and the split
+    // it was typed under.
+    const pairScope = pairNameScope(party, year);
+    expect(pairNameScope(party, { ...year, grouping: { kind: 'values' } })).not.toBe(pairScope);
+    expect(pairNameScope(year, party)).not.toBe(pairScope);
+    const pairKey = pairs[0]?.key ?? '';
+    const named = nameGroups(pairs, renameGroup([], pairKey, 'Libs of the 2000s', pairScope));
+    expect(named[0]).toMatchObject({
+      key: pairKey,
+      label: 'Libs of the 2000s',
+      named: true,
+      own: 'LIB, 2000 to under 2010',
+      conditions: pairs[0]?.conditions,
+    });
+    expect(named[1]).toEqual(pairs[1]);
+  });
+
+  it('drops the names of combinations whose combined group is gone (issue 545)', () => {
+    const merges = [{ id: '1', name: '', keys: ['v:Liberal', 'v:Nationals'] }];
+    const party: GroupColumnSpec = { column: 'party', grouping: { kind: 'values' }, merges };
+    const sitting: GroupColumnSpec = { column: 'sitting', grouping: { kind: 'values' } };
+    const partyGroups = mergeGroups(
+      'party',
+      toGroups('party', party.grouping, [
+        { value: 'Labor', n: 5 },
+        { value: 'Liberal', n: 5 },
+        { value: 'Nationals', n: 2 },
+      ]),
+      merges,
+    );
+    const rows = [
+      { wf_group_1: 'Labor', wf_group_2: true, n: 5 },
+      { wf_group_1: 'Liberal', wf_group_2: true, n: 5 },
+      { wf_group_1: 'Nationals', wf_group_2: true, n: 2 },
+    ];
+    // Party first, then party second.
+    const first = toPairGroups(party, sitting, rows, partyGroups);
+    const swapped = rows.map((row) => ({
+      wf_group_1: row.wf_group_2,
+      wf_group_2: row.wf_group_1,
+      n: row.n,
+    }));
+    const second = toPairGroups(sitting, party, swapped, [], partyGroups);
+    expect(first.map((group) => group.label)).toEqual(['Labor, true', 'Liberal + Nationals, true']);
+    for (const [side, pairs] of [
+      ['first', first],
+      ['second', second],
+    ] as const) {
+      const names = pairs.map((group, index) => ({
+        key: group.key,
+        name: `Name ${String(index)}`,
+      }));
+      // While the combined group is there, every name is kept.
+      expect(pairNamesKept(names, side, merges)).toEqual(names);
+      // Split back, its combinations lose their names; a value's keep theirs.
+      expect(pairNamesKept(names, side, []).map((item) => item.name)).toEqual(['Name 0']);
+      // The other column's combinations decide nothing here.
+      expect(pairNamesKept(names, side === 'first' ? 'second' : 'first', [])).toEqual(names);
+    }
   });
 
   it('combines values beside a second column (issues 544 and 545)', () => {

@@ -65,6 +65,8 @@ import {
   groupsByValues,
   mergeGroups,
   nameGroups,
+  pairNameScope,
+  pairNamesKept,
   mergeScope,
   madeUnder,
   withMadeUnder,
@@ -743,6 +745,7 @@ const partNoun = (group: Group): string => (group.joined === 'ranges' ? 'range' 
  */
 function useCombining({
   groups,
+  combines = true,
   merges,
   names,
   scope,
@@ -751,6 +754,8 @@ function useCombining({
 }: {
   /** The column's own groups, combined ones included. */
   groups: readonly Group[];
+  /** False where groups are only named: combinations of two columns' groups. */
+  combines?: boolean;
   merges: readonly ValueMerge[];
   /** The names typed for groups that are not combined. */
   names: readonly GroupName[];
@@ -797,7 +802,7 @@ function useCombining({
     },
     /** The groups `group` can be combined with. */
     targetsOf: (group: Group): Group[] =>
-      groups.filter((other) => canCombineGroups(groups, group.key, other.key)),
+      combines ? groups.filter((other) => canCombineGroups(groups, group.key, other.key)) : [],
     combine: (source: string, target: string) => {
       onChange(combineValueGroups(merges, source, target, scope));
     },
@@ -982,23 +987,15 @@ function GroupMenu({ group, combining }: { group: Group; combining: Combining })
  * name, a group that is one value or one range (a longer range too) has a
  * chip that says which, after the menu.
  *
+ * No name or chip has a width of its own: each has the room its line or box
+ * has, and is cut short, with the whole of it in its tooltip, only past that.
+ *
  * A double click on the name, or Rename in the menu, makes the name a text
  * box that starts with the name it has, selected: typing replaces it, and the
  * group's own name left there, or nothing, is no typed name.
  */
-function GroupParts({
-  group,
-  combining,
-  wide = false,
-}: {
-  group: Group;
-  combining: Combining;
-  /** On a line of its own, where a name with nothing after it has the line's width. */
-  wide?: boolean;
-}) {
+function GroupParts({ group, combining }: { group: Group; combining: Combining }) {
   const members = group.members ?? [];
-  // A name followed by chips leaves them room.
-  const alone = wide && !group.members && group.own === undefined;
   const noun = partNoun(group);
   const isRenaming = combining.renaming?.key === group.key;
   return (
@@ -1031,7 +1028,9 @@ function GroupParts({
         ) : (
           <span
             data-testid="group-name"
-            className={cn('truncate', alone ? 'min-w-0' : 'max-w-64', group.named && 'font-medium')}
+            // Bold says the name was typed, not made from the data.
+            // As wide as the line has room for; cut short only past that.
+            className={cn('min-w-0 truncate', group.named && 'font-semibold')}
             title={group.label}
             // The mouse's way to rename; the menu's Rename is the keyboard's.
             onDoubleClick={() => {
@@ -1058,7 +1057,7 @@ function GroupParts({
               data-testid="value-chip-member"
               className="inline-flex max-w-full items-center gap-0.5 rounded-full border border-surface-border bg-editor py-px pr-0.5 pl-2"
             >
-              <span className="max-w-64 truncate" title={member.label}>
+              <span className="truncate" title={member.label}>
                 {member.label}
               </span>
               <HintTooltip text="Take this value out of the group">
@@ -1079,9 +1078,11 @@ function GroupParts({
       {group.own !== undefined ? (
         <span
           data-testid="group-own"
-          className="inline-flex max-w-full items-center rounded-full border border-surface-border bg-editor px-2 py-px"
+          // It has the room the typed name leaves on the line, and gives way
+          // first when the two do not fit: the name is cut after it.
+          className="inline-flex min-w-24 max-w-full shrink-999 items-center rounded-full border border-surface-border bg-editor px-2 py-px"
         >
-          <span className="max-w-64 truncate" title={group.own}>
+          <span className="truncate" title={group.own}>
             {group.own}
           </span>
         </span>
@@ -1139,8 +1140,9 @@ function ValueChips({
               className={cn(
                 'inline-flex max-w-full cursor-grab items-center border text-body',
                 box
-                  ? 'flex-wrap gap-1 rounded-lg px-2 py-1'
+                  ? 'gap-1 rounded-lg px-2 py-1'
                   : 'gap-0.5 rounded-full border-surface-border bg-editor py-0.5 pr-1 pl-2.5',
+                chip.members && 'flex-wrap',
                 box && (chip.members ? 'border-info bg-info-background' : 'border-surface-border'),
                 combining.dragged === chip.key && 'opacity-60',
                 combining.over === chip.key && 'border-focus ring-1 ring-focus',
@@ -1166,9 +1168,10 @@ function ValueChips({
  * combined and named (issue 545): a line dragged onto another makes one group
  * of the two, a double click on a name changes it, and each line has the menu
  * that does both from the keyboard. A combined or named group's line shows
- * what it is made of. Without it the lines are only ticked: beside a second
- * column they are combinations of two columns' groups, which are combined and
- * named above the list, one column at a time.
+ * what it is made of. Beside a second column the lines are combinations of
+ * two columns' groups: `edit` has no `onChange`, and they are named but not
+ * dragged, since values are combined above the list, one column at a time.
+ * Without `edit` the lines are only ticked.
  * Rendered by: SplitByGroupSubTab.
  */
 function GroupRows({
@@ -1181,24 +1184,29 @@ function GroupRows({
   unticked: ReadonlySet<string>;
   onTick: (key: string, ticked: boolean) => void;
   edit: {
-    merges: readonly ValueMerge[];
     names: readonly GroupName[];
     scope: string;
-    onChange: (merges: ValueMerge[]) => void;
     onNames: (names: GroupName[]) => void;
+    /** The column's combinations; none where the lines are only named. */
+    merges?: readonly ValueMerge[];
+    /** Absent where the lines are only named. */
+    onChange?: (merges: ValueMerge[]) => void;
   } | null;
 }) {
+  const combines = edit?.onChange !== undefined;
   const combining = useCombining({
     groups,
+    combines,
     merges: edit?.merges ?? [],
     names: edit?.names ?? [],
     scope: edit?.scope ?? 'values',
-    onChange: (merges) => edit?.onChange(merges),
+    onChange: (merges) => edit?.onChange?.(merges),
     onNames: (names) => edit?.onNames(names),
   });
   // Something to combine: two groups besides the group of empty cells.
   const combinable =
     edit !== null &&
+    combines &&
     (groups.filter((group) => group.key !== EMPTY_GROUP_KEY).length > 1 ||
       groups.some((group) => group.members));
   const ranges = combinable && edit.scope !== 'values';
@@ -1245,8 +1253,15 @@ function GroupRows({
               {edit ? (
                 <>
                   {tick}
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-                    <GroupParts group={group} combining={combining} wide />
+                  <div
+                    className={cn(
+                      'flex min-w-0 flex-1 items-center gap-1',
+                      // Combined values take as many rows as they need; a
+                      // name and the chip that says what it is share one.
+                      group.joined === 'values' && 'flex-wrap',
+                    )}
+                  >
+                    <GroupParts group={group} combining={combining} />
                   </div>
                 </>
               ) : (
@@ -1297,7 +1312,8 @@ function GroupRows({
  * where one group is dragged onto another, values with any value and a range
  * with the range next to it. Beside a second column the list holds
  * combinations of the two columns' groups, so values are combined in chips
- * under their column and ranges are not combined.
+ * under their column and ranges are not combined; a combination can still be
+ * given a name of its own in the list, which its Data Block takes.
  */
 export function SplitByGroupSubTab({
   input,
@@ -1319,6 +1335,9 @@ export function SplitByGroupSubTab({
   const [secondDraft, setSecondDraft] = useState<ColumnDraft | null>(null);
   // Unticked groups; everything else is ticked.
   const [unticked, setUnticked] = useState<Set<string>>(new Set());
+  // Names typed for combinations of the two columns' groups, each for the
+  // columns and the split it was typed under (`pairNameScope`).
+  const [pairNames, setPairNames] = useState<GroupName[]>([]);
   const [name, setName] = useState('');
 
   const resetTicks = () => {
@@ -1433,10 +1452,16 @@ export function SplitByGroupSubTab({
       ? groupPairCountSql(input.id, firstSpec, secondSpec)
       : null,
   );
+  const pairScope =
+    combined && firstSpec && secondSpec ? pairNameScope(firstSpec, secondSpec) : null;
+  const pairNamesHere = pairNames.filter((item) => item.scope === pairScope);
   const groups = !combined
     ? firstGroups
     : firstSpec && secondSpec && pairCounts.data && firstCounts.data && secondCounts.data
-      ? toPairGroups(firstSpec, secondSpec, pairCounts.data.rows, firstGroups, secondGroups)
+      ? nameGroups(
+          toPairGroups(firstSpec, secondSpec, pairCounts.data.rows, firstGroups, secondGroups),
+          pairNamesHere,
+        )
       : [];
   const countError = firstCounts.error ?? secondCounts.error ?? pairCounts.error;
   const tooMany = groups.length > MAX_GROUPS;
@@ -1544,6 +1569,8 @@ export function SplitByGroupSubTab({
                 if (secondDraft?.column === next) {
                   setSecondDraft(draftForColumn(secondDraft, ''));
                 }
+                // Names typed for combinations belong to the columns combined.
+                setPairNames([]);
                 resetTicks();
               }}
               placeholder="Choose a column"
@@ -1580,6 +1607,7 @@ export function SplitByGroupSubTab({
             names={first.names}
             onChange={(merges) => {
               setDraft({ ...draft, merges });
+              setPairNames(pairNamesKept(pairNames, 'first', merges));
             }}
             onNames={(names) => {
               setDraft({ ...draft, names });
@@ -1596,6 +1624,7 @@ export function SplitByGroupSubTab({
                 value={second.column}
                 onChange={(next) => {
                   setSecondDraft(draftForColumn(shownSecond, next));
+                  setPairNames([]);
                   resetTicks();
                 }}
                 placeholder="Choose a second column"
@@ -1609,6 +1638,7 @@ export function SplitByGroupSubTab({
                   className="rounded-sm p-1 text-description hover:bg-list-hover hover:text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-focus"
                   onClick={() => {
                     setSecondDraft(null);
+                    setPairNames([]);
                     resetTicks();
                   }}
                 >
@@ -1633,6 +1663,7 @@ export function SplitByGroupSubTab({
                 names={second.names}
                 onChange={(merges) => {
                   setSecondDraft({ ...shownSecond, merges });
+                  setPairNames(pairNamesKept(pairNames, 'second', merges));
                 }}
                 onNames={(names) => {
                   setSecondDraft({ ...shownSecond, names });
@@ -1691,27 +1722,41 @@ export function SplitByGroupSubTab({
               }}
               // One column's groups are combined and named in the list
               // itself. Beside a second column the list holds combinations of
-              // the two. What was made under another grouping is kept for it.
+              // the two, which are named there and not combined. What was
+              // made under another grouping is kept for it.
               edit={
-                combined || !firstGrouping
-                  ? null
-                  : {
-                      merges: first.merges,
-                      names: first.names,
-                      scope: mergeScope(firstGrouping),
-                      onChange: (merges) => {
-                        setDraft({
-                          ...draft,
-                          merges: withMadeUnder(draft.merges, firstGrouping, merges),
-                        });
-                      },
-                      onNames: (names) => {
-                        setDraft({
-                          ...draft,
-                          names: withMadeUnder(draft.names, firstGrouping, names),
-                        });
-                      },
-                    }
+                combined
+                  ? pairScope === null
+                    ? null
+                    : {
+                        names: pairNamesHere,
+                        scope: pairScope,
+                        onNames: (names) => {
+                          setPairNames([
+                            ...pairNames.filter((item) => item.scope !== pairScope),
+                            ...names,
+                          ]);
+                        },
+                      }
+                  : !firstGrouping
+                    ? null
+                    : {
+                        merges: first.merges,
+                        names: first.names,
+                        scope: mergeScope(firstGrouping),
+                        onChange: (merges) => {
+                          setDraft({
+                            ...draft,
+                            merges: withMadeUnder(draft.merges, firstGrouping, merges),
+                          });
+                        },
+                        onNames: (names) => {
+                          setDraft({
+                            ...draft,
+                            names: withMadeUnder(draft.names, firstGrouping, names),
+                          });
+                        },
+                      }
               }
             />
             {emptyRanges.map((part) => (
