@@ -131,7 +131,17 @@ export type Grouping =
   | { kind: 'interval'; start: number; size: number; min?: number; max?: number }
   // Elapsed time in steps of some minutes from 0:00 (issue 324).
   | { kind: 'elapsed'; minutes: number }
-  | { kind: 'bins'; count: number; low: number; high: number };
+  // Equal ranges of a number column. `whole` is a column of whole numbers,
+  // whose ranges are cut at whole numbers.
+  | BinsGrouping;
+
+interface BinsGrouping {
+  kind: 'bins';
+  count: number;
+  low: number;
+  high: number;
+  whole?: boolean;
+}
 
 export interface Group {
   key: string;
@@ -528,6 +538,22 @@ function groupValueSql(
       byCount: false,
     };
   }
+  if (grouping.kind === 'bins') {
+    const bins = binEdges(grouping);
+    if (!bins) return null;
+    if (bins.whole) {
+      // A number falls in the first range whose end it is under; the last
+      // range takes the rest.
+      const inner = bins.edges
+        .slice(1, -1)
+        .map((edge, index) => `WHEN ${col} < ${String(edge)} THEN ${String(index)} `)
+        .join('');
+      return {
+        value: `CASE WHEN ${col} IS NULL THEN NULL ${inner}ELSE ${String(bins.edges.length - 2)} END`,
+        byCount: false,
+      };
+    }
+  }
   const start = grouping.kind === 'interval' ? grouping.start : grouping.low;
   const size = grouping.kind === 'interval' ? grouping.size : binWidth(grouping);
   if (!Number.isFinite(start) || !Number.isFinite(size) || size <= 0) return null;
@@ -612,9 +638,74 @@ function binWidth(grouping: { count: number; low: number; high: number }): numbe
   return span > 0 ? span / grouping.count : 1;
 }
 
-/** A number as the group names write it. */
-export const formatNumber = (value: number): string =>
-  Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(6)));
+/**
+ * Where equal number ranges start: one edge more than there are ranges.
+ *
+ * A column of whole numbers is cut at whole numbers, so that each range holds
+ * about as many of them as the next and is named by numbers the column can
+ * hold; its last edge is one past the highest value. A column with fewer
+ * whole numbers than `count` gets one range per number. Any other column is
+ * cut into `count` ranges of one width, and the highest value closes the last.
+ */
+function binEdges(grouping: BinsGrouping): { whole: boolean; edges: number[] } | null {
+  const { count, low, high } = grouping;
+  if (!Number.isFinite(low) || !Number.isFinite(high) || high < low) return null;
+  if (!Number.isInteger(count) || count < 1) return null;
+  // More ranges than can be counted are too many to list however they are cut.
+  if (
+    grouping.whole &&
+    Number.isInteger(low) &&
+    Number.isInteger(high) &&
+    count <= MAX_COUNTED_GROUPS
+  ) {
+    const total = high - low + 1;
+    const ranges = Math.min(count, total);
+    return {
+      whole: true,
+      edges: Array.from(
+        { length: ranges + 1 },
+        (_, index) => low + Math.round((index * total) / ranges),
+      ),
+    };
+  }
+  const width = binWidth(grouping);
+  return {
+    whole: false,
+    edges: Array.from({ length: count + 1 }, (_, index) => low + index * width),
+  };
+}
+
+/**
+ * How many ranges "equal ranges" cuts a column into, those with no rows
+ * included: fewer than asked for when the column has fewer days, minutes or
+ * whole numbers. Null for any other grouping, and until it is usable.
+ */
+export function equalRangeCount(grouping: Grouping): number | null {
+  const edges =
+    grouping.kind === 'bins'
+      ? binEdges(grouping)?.edges
+      : grouping.kind === 'dateBins'
+        ? dateBinEdges(grouping)?.edges
+        : undefined;
+  return edges ? edges.length - 1 : null;
+}
+
+/**
+ * A number as the group names write it: to six significant digits, or to as
+ * many as keep its whole part and the decimals that tell a range of size
+ * `step` from the next (two decimals when no size is given). Fewer digits
+ * would round the ends of two ranges of large numbers to the same name.
+ */
+export function formatNumber(value: number, step?: number): string {
+  if (Number.isInteger(value) || !Number.isFinite(value)) return String(value);
+  const wholeDigits = Math.max(1, Math.floor(Math.log10(Math.abs(value))) + 1);
+  const decimals =
+    step !== undefined && step > 0 && Number.isFinite(step)
+      ? Math.max(0, Math.ceil(-Math.log10(step)) + 2)
+      : 2;
+  const digits = Math.max(6, wholeDigits + decimals);
+  return String(Number(value.toPrecision(Math.min(15, digits))));
+}
 
 const pad = (value: number): string => String(value).padStart(2, '0');
 
@@ -778,9 +869,7 @@ export function toGroups(
   rows: readonly Record<string, unknown>[],
 ): Group[] {
   const groups: Group[] = [];
-  const bins = grouping.kind === 'bins' ? grouping : null;
-  const size = grouping.kind === 'interval' ? grouping.size : bins ? binWidth(bins) : 0;
-  const start = grouping.kind === 'interval' ? grouping.start : bins ? bins.low : 0;
+  const bins = grouping.kind === 'bins' ? binEdges(grouping) : null;
   const dateBins = grouping.kind === 'dateBins' ? dateBinEdges(grouping) : null;
   for (const row of rows) {
     const count = Number(row.n ?? 0);
@@ -842,39 +931,65 @@ export function toGroups(
       });
       continue;
     }
-    // With equal-width bins, the highest value closes the last bin.
-    const index = bins ? Math.min(Number(value), bins.count - 1) : Number(value);
-    const key = `n:${String(index)}`;
-    const existing = groups.find((group) => group.key === key);
-    if (existing) {
-      existing.rows += count;
+    if (grouping.kind === 'bins') {
+      if (!bins) continue;
+      // The highest value closes the last range instead of opening another.
+      const last = bins.edges.length - 2;
+      const index = Math.min(Number(value), last);
+      const key = `n:${String(index)}`;
+      const existing = groups.find((group) => group.key === key);
+      if (existing) {
+        existing.rows += count;
+        continue;
+      }
+      const low = bins.edges[index];
+      const next = bins.edges[index + 1];
+      if (low === undefined || next === undefined) continue;
+      const closesRange = index === last;
+      const high = closesRange ? grouping.high : next;
+      const width = next - low;
+      const from = formatNumber(low, width);
+      groups.push({
+        key,
+        // "0 to under 5", "5 to 10": the last range is named up to the
+        // highest value, and a range of one whole number by that number.
+        label:
+          closesRange || (bins.whole && width === 1)
+            ? spanLabel(from, formatNumber(closesRange ? high : low, width))
+            : `${from} to under ${formatNumber(high, width)}`,
+        rows: count,
+        conditions: [
+          { column, operator: 'gte', value: low },
+          { column, operator: closesRange ? 'lte' : 'lt', value: high },
+        ],
+      });
       continue;
     }
-    // Ranges of a typed size are cut at tidy numbers: 0.3, not 0.30000000000000004.
-    const edge = (position: number): number =>
-      grouping.kind === 'interval' ? tidy(start + position * size) : start + position * size;
+    // What is left is ranges of a typed size.
+    const { start, size, min, max } = grouping;
+    const index = Number(value);
+    const key = `n:${String(index)}`;
+    // They are cut at tidy numbers: 0.3, not 0.30000000000000004.
+    const edge = (position: number): number => tidy(start + position * size);
     const low = edge(index);
-    const closesRange = bins !== null && index === bins.count - 1;
-    const high = closesRange ? bins.high : edge(index + 1);
+    const high = edge(index + 1);
     // The column's lowest and highest values begin and end the names of the
     // ranges they are in, so a name does not promise values the data does
     // not have: "18 to under 20", "90 to 93".
-    const min = grouping.kind === 'interval' ? grouping.min : undefined;
-    const max = grouping.kind === 'interval' ? grouping.max : undefined;
     const endsAtMax = max !== undefined && Number.isFinite(max) && max >= low && max < high;
     const from =
       min !== undefined && Number.isFinite(min) && min > low && min < high
-        ? formatNumber(min)
-        : formatNumber(low);
+        ? formatNumber(min, size)
+        : formatNumber(low, size);
     groups.push({
       key,
       label: endsAtMax
-        ? spanLabel(from, formatNumber(max))
-        : `${from} to ${closesRange ? '' : 'under '}${formatNumber(high)}`,
+        ? spanLabel(from, formatNumber(max, size))
+        : `${from} to under ${formatNumber(high, size)}`,
       rows: count,
       conditions: [
         { column, operator: 'gte', value: low },
-        { column, operator: closesRange ? 'lte' : 'lt', value: high },
+        { column, operator: 'lt', value: high },
       ],
     });
   }

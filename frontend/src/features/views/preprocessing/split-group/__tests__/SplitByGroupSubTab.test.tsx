@@ -323,6 +323,18 @@ describe('Group: ranges of dates and numbers, Basic and Advanced (issue 543)', (
           { value: 2, n: 9 },
         ];
       }
+      // Five equal ranges of the years, cut at whole years.
+      if (
+        sql.includes(
+          'WHEN "year" < 1921 THEN 0 WHEN "year" < 1941 THEN 1 WHEN "year" < 1962 THEN 2 WHEN "year" < 1982 THEN 3 ELSE 4 END',
+        )
+      ) {
+        return [
+          { value: 0, n: 5 },
+          { value: 2, n: 2 },
+          { value: 4, n: 1 },
+        ];
+      }
       // Decades of the year column from 1900: the suggestion.
       if (sql.includes('FLOOR(("year" - 1900) / 10)')) {
         return [
@@ -534,7 +546,7 @@ describe('Group: ranges of dates and numbers, Basic and Advanced (issue 543)', (
     expect(
       screen.getByRole('radio', { name: /Split the full range into .* equal time ranges/ }),
     ).toBeChecked();
-    expect(screen.getByRole('note')).toHaveTextContent(
+    expect(screen.getAllByRole('note')[0]).toHaveTextContent(
       'The dates run from 1996-03-12 to 2025-11-28. The ranges are cut in whole days.',
     );
     // 10,854 days in three ranges of 3,618 days.
@@ -542,6 +554,52 @@ describe('Group: ranges of dates and numbers, Basic and Advanced (issue 543)', (
       '1996-03-12 to 2006-02-05: 5 rows',
       '2016-01-03 to 2025-11-28: 9 rows',
     ]);
+    // Three were asked for and two are listed: the note says why.
+    expect(screen.getAllByRole('note')[1]).toHaveTextContent(
+      '1 of the 3 ranges of date has no rows, so it is not listed.',
+    );
+  });
+
+  it('cuts equal ranges of whole numbers at whole numbers, and says which have no rows', async () => {
+    const user = userEvent.setup();
+    await openColumn(user, 'year');
+    const count = screen.getByRole('spinbutton', { name: 'Number of ranges' });
+    await user.clear(count);
+    await user.type(count, '5');
+
+    // 101 years in five ranges of 20 or 21: none is named by a fraction of a
+    // year, and no two ranges have the same name.
+    expect(groupLabels()).toEqual([
+      '1901 to under 1921: 5 rows',
+      '1941 to under 1962: 2 rows',
+      '1982 to 2001: 1 row',
+    ]);
+    expect(screen.getAllByRole('note')[1]).toHaveTextContent(
+      '2 of the 5 ranges of year have no rows, so they are not listed.',
+    );
+    // The last range's Filter includes the highest year.
+    await user.click(screen.getByRole('button', { name: 'Add 3 to Project' }));
+    await vi.waitFor(() => {
+      expect(createDerivedNode).toHaveBeenCalledTimes(3);
+    });
+    expect(createDerivedNode).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        conditions: [
+          { column: 'year', operator: 'gte', value: 1941 },
+          { column: 'year', operator: 'lt', value: 1962 },
+        ],
+      }),
+    );
+    expect(createDerivedNode).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({
+        conditions: [
+          { column: 'year', operator: 'gte', value: 1982 },
+          { column: 'year', operator: 'lte', value: 2001 },
+        ],
+      }),
+    );
   });
 
   it('opens a number column on a suggested size from a round start', async () => {

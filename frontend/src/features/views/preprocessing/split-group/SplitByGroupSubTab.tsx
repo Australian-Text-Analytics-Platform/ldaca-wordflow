@@ -49,6 +49,7 @@ import {
   type ValueMerge,
   combineValueGroups,
   dateBinCut,
+  equalRangeCount,
   dateIntervalCount,
   dateRangeSql,
   elapsedRangeSql,
@@ -307,7 +308,7 @@ function columnModel(range: ColumnRange, draft: ColumnDraft, advanced: boolean, 
         high: lastMoment,
         withTime: hasTime,
       };
-      most = grouping.count;
+      most = equalRangeCount(grouping) ?? grouping.count;
     }
   } else if (column && kind === 'number') {
     if (draft.numberMode === 'interval') {
@@ -321,8 +322,14 @@ function columnModel(range: ColumnRange, draft: ColumnDraft, advanced: boolean, 
       };
       most = rangeKnown ? numberIntervalCount(grouping.start, grouping.size, high) : null;
     } else if (rangeKnown && Number(draft.binCount) >= 1) {
-      grouping = { kind: 'bins', count: Math.floor(Number(draft.binCount)), low, high };
-      most = grouping.count;
+      grouping = {
+        kind: 'bins',
+        count: Math.floor(Number(draft.binCount)),
+        low,
+        high,
+        whole: range.whole,
+      };
+      most = equalRangeCount(grouping) ?? grouping.count;
     }
   } else if (column && kind === 'elapsed') {
     suggesting = draft.stepMinutes === null;
@@ -1129,6 +1136,19 @@ export function SplitByGroupSubTab({
     count: part.groups.length,
     byValues: part.model.grouping?.kind === 'values',
   }));
+  // Equal ranges with no rows are not listed, so fewer groups can show than
+  // the number asked for: each column says how many of its ranges are empty.
+  const emptyRanges = [
+    { model: first, groups: firstGroups, counted: firstCounts.data !== undefined },
+    ...(combined && second
+      ? [{ model: second, groups: secondGroups, counted: secondCounts.data !== undefined }]
+      : []),
+  ].flatMap((part) => {
+    const ranges = part.model.grouping ? equalRangeCount(part.model.grouping) : null;
+    if (ranges === null || !part.counted) return [];
+    const listed = part.groups.filter((group) => group.key !== EMPTY_GROUP_KEY).length;
+    return ranges > listed ? [{ column: part.model.column, ranges, empty: ranges - listed }] : [];
+  });
   // The second picker offers every column but the first's.
   const secondColumnOptions = columnOptions.filter((option) => option.value !== column);
   const ticked = tooMany ? [] : groups.filter((group) => !unticked.has(group.key));
@@ -1360,6 +1380,13 @@ export function SplitByGroupSubTab({
                 </li>
               ))}
             </ul>
+            {emptyRanges.map((part) => (
+              <p key={part.column} role="note" className="text-label-secondary text-description">
+                {part.empty === 1
+                  ? `1 of the ${String(part.ranges)} ranges of ${part.column} has no rows, so it is not listed.`
+                  : `${String(part.empty)} of the ${String(part.ranges)} ranges of ${part.column} have no rows, so they are not listed.`}
+              </p>
+            ))}
           </div>
         ) : null}
         {tooMany ? (

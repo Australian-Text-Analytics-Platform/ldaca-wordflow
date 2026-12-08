@@ -17,6 +17,8 @@ import {
   formatDay,
   formatMinute,
   groupBlockName,
+  equalRangeCount,
+  formatNumber,
   groupCountSql,
   groupPairCountSql,
   MAX_GROUPS,
@@ -186,6 +188,58 @@ describe('Data Builder request models (issues 148 to 151)', () => {
       ['5 to 10', 4],
     ]);
     expect(bins[1]?.conditions[1]).toEqual({ column: 'id', operator: 'lte', value: 10 });
+    // Large numbers keep their names apart: dates written as whole numbers,
+    // 20260101 to 20260424, in five ranges (Chao, 8 Dec 2026). To six
+    // significant digits two ranges were both named 20260200.
+    const dates = { kind: 'bins', count: 5, low: 20260101, high: 20260424 } as const;
+    const counted = [
+      { value: 0, n: 149 },
+      { value: 1, n: 111 },
+      { value: 3, n: 122 },
+      { value: 4, n: 117 },
+      { value: 5, n: 1 },
+    ];
+    expect(toGroups('date', dates, counted).map((group) => [group.label, group.rows])).toEqual([
+      ['20260101 to under 20260165.6', 149],
+      ['20260165.6 to under 20260230.2', 111],
+      ['20260294.8 to under 20260359.4', 122],
+      ['20260359.4 to 20260424', 118],
+    ]);
+    // A column of whole numbers is cut at whole numbers: 324 of them in
+    // ranges of 65 or 64, one range per row of the count.
+    const whole = toGroups('date', { ...dates, whole: true }, counted.slice(0, 4));
+    expect(whole.map((group) => group.label)).toEqual([
+      '20260101 to under 20260166',
+      '20260166 to under 20260231',
+      '20260295 to under 20260360',
+      '20260360 to 20260424',
+    ]);
+    expect(whole[2]?.conditions).toEqual([
+      { column: 'date', operator: 'gte', value: 20260295 },
+      { column: 'date', operator: 'lt', value: 20260360 },
+    ]);
+    expect(whole[3]?.conditions[1]).toEqual({ column: 'date', operator: 'lte', value: 20260424 });
+    expect(groupCountSql('n', 'date', { ...dates, whole: true }, false)).toContain(
+      'CASE WHEN "date" IS NULL THEN NULL WHEN "date" < 20260166 THEN 0 WHEN "date" < 20260231 THEN 1 WHEN "date" < 20260295 THEN 2 WHEN "date" < 20260360 THEN 3 ELSE 4 END',
+    );
+    expect(equalRangeCount({ ...dates, whole: true })).toBe(5);
+    // Fewer whole numbers than ranges asked for: one range per number, each
+    // named by its number.
+    const few = { kind: 'bins', count: 5, low: 1, high: 3, whole: true } as const;
+    expect(equalRangeCount(few)).toBe(3);
+    expect(
+      toGroups('n', few, [
+        { value: 0, n: 2 },
+        { value: 1, n: 1 },
+        { value: 2, n: 4 },
+      ]).map((group) => group.label),
+    ).toEqual(['1', '2', '3']);
+    expect(equalRangeCount({ kind: 'values' })).toBeNull();
+    // A number keeps its whole part and two decimals, or the decimals of its range's size.
+    expect(formatNumber(20260165.6)).toBe('20260165.6');
+    expect(formatNumber(1234.5678)).toBe('1234.57');
+    expect(formatNumber(0.30000000000000004, 0.1)).toBe('0.3');
+    expect(formatNumber(100.0004, 0.0001)).toBe('100.0004');
     // Ranges of a fixed size: the last one is named up to the highest value
     // in the data, not to the end of the range (Chao, 4 Dec 2026).
     const ranges = toGroups('id', { kind: 'interval', start: 0, size: 10, max: 93 }, [
