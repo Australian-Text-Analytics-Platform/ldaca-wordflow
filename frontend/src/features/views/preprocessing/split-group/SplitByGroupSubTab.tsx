@@ -1,6 +1,6 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, Plus, Split, X } from 'lucide-react';
+import { ChevronDown, Combine, Plus, Split, X } from 'lucide-react';
 import HelpIcon from '@/components/help/HelpIcon';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -65,6 +65,7 @@ import {
   numberIntervalCount,
   parseMoment,
   rangeSql,
+  removeValueFromGroup,
   renameValueGroup,
   roundDateStart,
   roundNumberStart,
@@ -704,9 +705,11 @@ function GroupColumnControls({
 /**
  * The values of a text or true/false column as chips (issue 545, Advanced):
  * one chip dragged onto another makes one group of the two, and a chip's menu
- * does the same from the keyboard. A combined chip can be renamed and split
- * back into its values. The group of empty cells has no chip: it is not
- * combined.
+ * does the same from the keyboard. A combined group is a box that holds a
+ * small chip for each of its values, on as many rows as they need, so that it
+ * looks combined however long the values' names are. A value's × takes that
+ * one value out; the box's menu also renames the group and splits it back
+ * into its values. The group of empty cells has no chip: it is not combined.
  * Rendered by: SplitByGroupSubTab, under the column's picker.
  */
 function ValueChips({
@@ -726,11 +729,18 @@ function ValueChips({
   const [over, setOver] = useState<string | null>(null);
   // The combined chip being renamed, and the name as typed so far.
   const [renaming, setRenaming] = useState<{ key: string; name: string } | null>(null);
+  // The chip whose Rename was chosen: its name is typed once its menu has
+  // closed, so that the closing menu does not take the focus back.
+  const renameAfterClose = useRef<{ key: string; name: string } | null>(null);
 
   const chips = groups.filter((group) => group.key !== EMPTY_GROUP_KEY);
+  const anyCombined = chips.some((chip) => chip.members);
   // One value alone has nothing to be combined with.
-  if (chips.length < 2 && !chips.some((chip) => chip.members)) return null;
+  if (chips.length < 2 && !anyCombined) return null;
 
+  /** The name a combined group has until one is typed. */
+  const valuesName = (chip: Group) =>
+    (chip.members ?? []).map((member) => member.label).join(' + ');
   const endDrag = () => {
     setDragged(null);
     setOver(null);
@@ -739,40 +749,105 @@ function ValueChips({
     if (!renaming) return;
     const chip = chips.find((item) => item.key === renaming.key);
     // Its values' own names are the name it has without one.
-    const name = renaming.name.trim() === chip?.members?.join(' + ') ? '' : renaming.name;
+    const name = chip && renaming.name.trim() === valuesName(chip) ? '' : renaming.name;
     onChange(renameValueGroup(merges, renaming.key, name));
     setRenaming(null);
   };
 
   return (
     <div role="group" aria-label={`Values of ${column}`} className="space-y-1">
-      <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap items-start gap-1.5">
         {chips.map((chip) => {
-          const combined = chip.members !== undefined;
-          if (renaming?.key === chip.key) {
-            return (
-              <Input
-                key={chip.key}
-                aria-label="Name of the combined group"
-                autoFocus
-                value={renaming.name}
-                className="h-7 w-56"
-                onChange={(event) => {
-                  setRenaming({ key: chip.key, name: event.target.value });
+          const members = chip.members;
+          const isRenaming = renaming?.key === chip.key;
+          const menu = (
+            <DropdownMenu>
+              <HintTooltip
+                text={
+                  members ? 'Combine, take a value out, rename or split' : 'Combine with another'
+                }
+              >
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={`Options for ${chip.label}`}
+                    className="shrink-0 rounded-full p-0.5 text-description hover:bg-list-hover hover:text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-focus"
+                  >
+                    <ChevronDown aria-hidden="true" className="size-3.5" />
+                  </button>
+                </DropdownMenuTrigger>
+              </HintTooltip>
+              <DropdownMenuContent
+                align="start"
+                className="max-h-72 max-w-96 overflow-y-auto"
+                onCloseAutoFocus={(event) => {
+                  if (!renameAfterClose.current) return;
+                  event.preventDefault();
+                  setRenaming(renameAfterClose.current);
+                  renameAfterClose.current = null;
                 }}
-                onBlur={finishRenaming}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') finishRenaming();
-                  if (event.key === 'Escape') setRenaming(null);
-                }}
-              />
-            );
-          }
+              >
+                <DropdownMenuLabel>Combine with…</DropdownMenuLabel>
+                {chips
+                  .filter((other) => other.key !== chip.key)
+                  .map((other) => (
+                    <DropdownMenuItem
+                      key={other.key}
+                      onSelect={() => {
+                        onChange(combineValueGroups(merges, chip.key, other.key));
+                      }}
+                    >
+                      <span className="truncate">{other.label}</span>
+                    </DropdownMenuItem>
+                  ))}
+                {members ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel>Take out…</DropdownMenuLabel>
+                    {members.map((member) => (
+                      <DropdownMenuItem
+                        key={member.key}
+                        onSelect={() => {
+                          onChange(removeValueFromGroup(merges, chip.key, member.key));
+                        }}
+                      >
+                        <span className="truncate">{member.label}</span>
+                      </DropdownMenuItem>
+                    ))}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        // A name is typed over; a group named by its values starts empty.
+                        renameAfterClose.current = {
+                          key: chip.key,
+                          name: chip.label === valuesName(chip) ? '' : chip.label,
+                        };
+                      }}
+                    >
+                      Rename
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onSelect={() => {
+                        onChange(splitValueGroup(merges, chip.key));
+                      }}
+                    >
+                      Split back into its values
+                    </DropdownMenuItem>
+                  </>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          );
+          const named = members !== undefined && chip.label !== valuesName(chip);
           return (
             <div
               key={chip.key}
               data-testid="value-chip"
-              draggable
+              // A combined group is announced by its name, with its values inside.
+              role={members ? 'group' : undefined}
+              aria-label={members ? chip.label : undefined}
+              // Not while its name is typed: a drag would start from the text.
+              draggable={!isRenaming}
               onDragStart={(event) => {
                 event.dataTransfer.setData('text/plain', chip.label);
                 event.dataTransfer.effectAllowed = 'move';
@@ -786,7 +861,13 @@ function ValueChips({
                 event.dataTransfer.dropEffect = 'move';
                 if (over !== chip.key) setOver(chip.key);
               }}
-              onDragLeave={() => {
+              onDragLeave={(event) => {
+                // Moving onto one of the chip's own parts is not leaving it.
+                if (
+                  event.relatedTarget instanceof Node &&
+                  event.currentTarget.contains(event.relatedTarget)
+                )
+                  return;
                 if (over === chip.key) setOver(null);
               }}
               onDrop={(event) => {
@@ -796,73 +877,94 @@ function ValueChips({
                 endDrag();
               }}
               className={cn(
-                'inline-flex max-w-full cursor-grab items-center gap-0.5 rounded-full border py-0.5 pr-1 pl-2.5 text-body',
-                combined ? 'border-info bg-info-background' : 'border-surface-border bg-editor',
+                'inline-flex max-w-full cursor-grab items-center border text-body',
+                members
+                  ? 'flex-wrap gap-1 rounded-lg border-info bg-info-background px-2 py-1'
+                  : 'gap-0.5 rounded-full border-surface-border bg-editor py-0.5 pr-1 pl-2.5',
                 dragged === chip.key && 'opacity-60',
                 over === chip.key && 'border-focus ring-1 ring-focus',
               )}
             >
-              <span
-                className="max-w-64 truncate"
-                title={combined ? chip.members?.join(', ') : chip.label}
-              >
-                {chip.label}
-              </span>
-              <DropdownMenu>
-                <HintTooltip
-                  text={combined ? 'Combine with another, rename or split' : 'Combine with another'}
-                >
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label={`Options for ${chip.label}`}
-                      className="rounded-full p-0.5 text-description hover:bg-list-hover hover:text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-focus"
+              {members ? (
+                <>
+                  {/* The group's own part: its name, how many values, and its menu. */}
+                  <span className="inline-flex max-w-full items-center gap-1">
+                    {isRenaming ? (
+                      <Input
+                        aria-label="Name of the combined group"
+                        autoFocus
+                        value={renaming.name}
+                        placeholder="Name of the group"
+                        className="h-6 w-56"
+                        onFocus={(event) => {
+                          event.target.select();
+                        }}
+                        onChange={(event) => {
+                          setRenaming({ key: chip.key, name: event.target.value });
+                        }}
+                        onBlur={finishRenaming}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') finishRenaming();
+                          if (event.key === 'Escape') setRenaming(null);
+                        }}
+                      />
+                    ) : (
+                      <>
+                        <Combine
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0 text-description"
+                        />
+                        {named ? (
+                          <span className="max-w-64 truncate font-medium" title={chip.label}>
+                            {chip.label}
+                          </span>
+                        ) : null}
+                        <span className="shrink-0 text-description text-label-secondary">
+                          {String(members.length)} values
+                        </span>
+                      </>
+                    )}
+                    {menu}
+                  </span>
+                  {members.map((member) => (
+                    <span
+                      key={member.key}
+                      data-testid="value-chip-member"
+                      className="inline-flex max-w-full items-center gap-0.5 rounded-full border border-surface-border bg-editor py-px pr-0.5 pl-2"
                     >
-                      <ChevronDown aria-hidden="true" className="size-3.5" />
-                    </button>
-                  </DropdownMenuTrigger>
-                </HintTooltip>
-                <DropdownMenuContent align="start" className="max-h-72 overflow-y-auto">
-                  <DropdownMenuLabel>Combine with…</DropdownMenuLabel>
-                  {chips
-                    .filter((other) => other.key !== chip.key)
-                    .map((other) => (
-                      <DropdownMenuItem
-                        key={other.key}
-                        onSelect={() => {
-                          onChange(combineValueGroups(merges, chip.key, other.key));
-                        }}
-                      >
-                        {other.label}
-                      </DropdownMenuItem>
-                    ))}
-                  {combined ? (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onSelect={() => {
-                          setRenaming({ key: chip.key, name: chip.label });
-                        }}
-                      >
-                        Rename
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onSelect={() => {
-                          onChange(splitValueGroup(merges, chip.key));
-                        }}
-                      >
-                        Split back into its values
-                      </DropdownMenuItem>
-                    </>
-                  ) : null}
-                </DropdownMenuContent>
-              </DropdownMenu>
+                      <span className="max-w-64 truncate" title={member.label}>
+                        {member.label}
+                      </span>
+                      <HintTooltip text="Take this value out of the group">
+                        <button
+                          type="button"
+                          aria-label={`Take ${member.label} out of the group`}
+                          className="shrink-0 rounded-full p-0.5 text-description hover:bg-list-hover hover:text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-focus"
+                          onClick={() => {
+                            onChange(removeValueFromGroup(merges, chip.key, member.key));
+                          }}
+                        >
+                          <X aria-hidden="true" className="size-3" />
+                        </button>
+                      </HintTooltip>
+                    </span>
+                  ))}
+                </>
+              ) : (
+                <>
+                  <span className="max-w-64 truncate" title={chip.label}>
+                    {chip.label}
+                  </span>
+                  {menu}
+                </>
+              )}
             </div>
           );
         })}
       </div>
       <p role="note" className="text-label-secondary text-description">
         To make one group of several values, drag one onto another, or use the menu beside a value.
+        {anyCombined ? ' The × beside a value in a group takes that value out.' : null}
       </p>
     </div>
   );

@@ -883,17 +883,24 @@ describe('Group: values combined into one group in Advanced (issue 545)', () => 
       const label = within(item).getByTitle(/./).textContent;
       return `${label}: ${item.textContent.slice(label.length)}`;
     });
+  /** A chip's name: a combined group is a box named by its label, with its values inside. */
+  const chipName = (item: HTMLElement) => item.getAttribute('aria-label') ?? item.textContent;
   const chips = (column: string) =>
     within(screen.getByRole('group', { name: `Values of ${column}` }))
       .getAllByTestId('value-chip')
-      .map((chip) => chip.textContent);
+      .map(chipName);
   const chip = (column: string, label: string) => {
     const found = within(screen.getByRole('group', { name: `Values of ${column}` }))
       .getAllByTestId('value-chip')
-      .find((item) => item.textContent === label);
+      .find((item) => chipName(item) === label);
     if (!found) throw new Error(`No chip ${label}`);
     return found;
   };
+  /** The values shown inside a combined chip. */
+  const membersOf = (column: string, label: string) =>
+    within(chip(column, label))
+      .getAllByTestId('value-chip-member')
+      .map((member) => member.textContent);
   /** Combines `value` with `other` from the keyboard route: the chip's menu. */
   const combine = async (
     user: ReturnType<typeof userEvent.setup>,
@@ -925,6 +932,10 @@ describe('Group: values combined into one group in Advanced (issue 545)', () => 
     await user.click(screen.getByRole('menuitem', { name: 'Liberal' }));
 
     expect(chips('party')).toEqual(['Labor', 'Liberal + Nationals', 'Greens']);
+    // The combined chip is a box that holds a chip for each of its values,
+    // so it reads as a combination however long the names are.
+    expect(membersOf('party', 'Liberal + Nationals')).toEqual(['Liberal', 'Nationals']);
+    expect(chip('party', 'Liberal + Nationals')).toHaveTextContent('2 values');
     expect(groupLabels()).toEqual([
       'Labor: 40 rows',
       'Liberal + Nationals: 50 rows',
@@ -985,26 +996,88 @@ describe('Group: values combined into one group in Advanced (issue 545)', () => 
 
     await user.click(screen.getByRole('button', { name: 'Options for Liberal + Nationals' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
+    // A group named by its values has no name to edit yet: the box starts empty.
     const name = screen.getByRole('textbox', { name: 'Name of the combined group' });
-    expect(name).toHaveValue('Liberal + Nationals');
-    await user.clear(name);
+    expect(name).toHaveValue('');
     await user.type(name, 'Coalition{Enter}');
     expect(chips('party')).toEqual(['Labor', 'Coalition', 'Greens']);
     expect(groupLabels()[1]).toBe('Coalition: 50 rows');
-    // The chip still says which values it holds.
-    expect(within(chip('party', 'Coalition')).getByTitle('Liberal, Nationals')).toBeInTheDocument();
+    // The chip shows its name and still shows which values it holds.
+    expect(within(chip('party', 'Coalition')).getByText('Coalition')).toBeInTheDocument();
+    expect(membersOf('party', 'Coalition')).toEqual(['Liberal', 'Nationals']);
 
-    // Escape leaves the name as it was.
+    // A typed name is there to edit, and Escape leaves it as it was.
     await user.click(screen.getByRole('button', { name: 'Options for Coalition' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
+    expect(screen.getByRole('textbox', { name: 'Name of the combined group' })).toHaveValue(
+      'Coalition',
+    );
     await user.type(
       screen.getByRole('textbox', { name: 'Name of the combined group' }),
       'x{Escape}',
     );
     expect(chips('party')).toEqual(['Labor', 'Coalition', 'Greens']);
 
+    // An emptied name gives the group its values' names again.
+    await user.click(screen.getByRole('button', { name: 'Options for Coalition' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
+    await user.clear(screen.getByRole('textbox', { name: 'Name of the combined group' }));
+    await user.keyboard('{Enter}');
+    expect(chips('party')).toEqual(['Labor', 'Liberal + Nationals', 'Greens']);
+    await user.click(screen.getByRole('button', { name: 'Options for Liberal + Nationals' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
+    await user.type(
+      screen.getByRole('textbox', { name: 'Name of the combined group' }),
+      'Coalition{Enter}',
+    );
+
     await user.click(screen.getByRole('button', { name: 'Options for Coalition' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Split back into its values' }));
+    expect(chips('party')).toEqual(['Labor', 'Liberal', 'Nationals', 'Greens']);
+    expect(groupLabels()).toHaveLength(5);
+  });
+
+  it('takes one value out of a combined chip, by its × or from the menu', async () => {
+    const user = userEvent.setup();
+    renderTool(columns);
+    await chooseColumn(user, 'Split by column', 'party (5 values)');
+    await user.click(advancedSwitch());
+    await combine(user, 'Nationals', 'Liberal');
+    await combine(user, 'Greens', 'Liberal + Nationals');
+    await user.click(
+      screen.getByRole('button', { name: 'Options for Liberal + Nationals + Greens' }),
+    );
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
+    const name = screen.getByRole('textbox', { name: 'Name of the combined group' });
+    await user.clear(name);
+    await user.type(name, 'Others{Enter}');
+    expect(chips('party')).toEqual(['Labor', 'Others']);
+    expect(membersOf('party', 'Others')).toEqual(['Liberal', 'Nationals', 'Greens']);
+
+    // The × of one value takes only that value out; the rest keep their name.
+    await user.click(screen.getByRole('button', { name: 'Take Nationals out of the group' }));
+    expect(chips('party')).toEqual(['Labor', 'Others', 'Nationals']);
+    expect(membersOf('party', 'Others')).toEqual(['Liberal', 'Greens']);
+    expect(groupLabels()).toEqual([
+      'Labor: 40 rows',
+      'Others: 40 rows',
+      'Nationals: 20 rows',
+      '(empty): 5 rows',
+    ]);
+
+    // The menu lists the values to take out, for the keyboard. A group left
+    // with one value is that value again.
+    await user.click(screen.getByRole('button', { name: 'Options for Others' }));
+    expect(await screen.findByText('Take out…')).toBeInTheDocument();
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Labor',
+      'Nationals',
+      'Liberal',
+      'Greens',
+      'Rename',
+      'Split back into its values',
+    ]);
+    await user.click(screen.getByRole('menuitem', { name: 'Greens' }));
     expect(chips('party')).toEqual(['Labor', 'Liberal', 'Nationals', 'Greens']);
     expect(groupLabels()).toHaveLength(5);
   });

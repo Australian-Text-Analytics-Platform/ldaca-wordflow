@@ -7,6 +7,7 @@ import {
   type DateIntervalGrouping,
   type GroupColumnSpec,
   mergeGroups,
+  removeValueFromGroup,
   renameValueGroup,
   splitValueGroup,
   dateBinCut,
@@ -742,7 +743,10 @@ describe('Data Builder request models (issues 148 to 151)', () => {
         label: 'Liberal + Nationals',
         rows: 10,
         conditions: [{ column: 'party', operator: 'in', value: ['Liberal', 'Nationals'] }],
-        members: ['Liberal', 'Nationals'],
+        members: [
+          { key: 'v:Liberal', label: 'Liberal' },
+          { key: 'v:Nationals', label: 'Nationals' },
+        ],
       },
       groups[3],
       groups[4],
@@ -802,6 +806,21 @@ describe('Data Builder request models (issues 148 to 151)', () => {
       { id: '1', name: '', keys: ['v:Liberal', 'v:Nationals'] },
     ]);
     expect(mergeGroups('party', groups, splitValueGroup(merges, 'm:1'))).toEqual(groups);
+
+    // One value taken out: it is its own group again and the rest keep their name.
+    expect(removeValueFromGroup(merges, 'm:1', 'v:Liberal')).toEqual([
+      { id: '1', name: 'Major parties', keys: ['v:Nationals', 'v:Labor'] },
+    ]);
+    expect(
+      mergeGroups('party', groups, removeValueFromGroup(merges, 'm:1', 'v:Liberal')).map(
+        (group) => group.label,
+      ),
+    ).toEqual(['Major parties', 'Liberal', 'Greens', '(empty)']);
+    // Taken out of a group of two, nothing is combined; another group is left alone.
+    expect(removeValueFromGroup(two, 'm:2', 'v:Greens')).toEqual([
+      { id: '1', name: '', keys: ['v:Liberal', 'v:Nationals'] },
+    ]);
+    expect(removeValueFromGroup(two, 'm:2', 'v:Liberal')).toEqual(two);
 
     // A combination with only one of its values in the data changes nothing.
     expect(

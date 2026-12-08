@@ -138,8 +138,8 @@ export interface Group {
   label: string;
   rows: number;
   conditions: FilterConditionInput[];
-  /** The values a combined group is made of (issue 545), as they are named. */
-  members?: string[];
+  /** The values a combined group is made of (issue 545): each one's group key and name. */
+  members?: { key: string; label: string }[];
 }
 
 /** The key of the group of empty cells, which is never combined with a value. */
@@ -920,13 +920,12 @@ export function mergeGroups(
     }
     if (done.has(merge.id)) continue;
     done.add(merge.id);
-    const labels = members.map((member) => member.label);
     merged.push({
       key: mergeKey(merge.id),
-      label: merge.name.trim() || labels.join(' + '),
+      label: merge.name.trim() || members.map((member) => member.label).join(' + '),
       rows: members.reduce((sum, member) => sum + member.rows, 0),
       conditions: [{ column, operator: 'in', value: members.map((member) => valueOf(member)) }],
-      members: labels,
+      members: members.map((member) => ({ key: member.key, label: member.label })),
     });
   }
   return merged;
@@ -977,6 +976,25 @@ export const renameValueGroup = (
 /** The combinations without the combined group `key`: its values are their own groups again. */
 export const splitValueGroup = (merges: readonly ValueMerge[], key: string): ValueMerge[] =>
   merges.filter((merge) => mergeKey(merge.id) !== key);
+
+/**
+ * The combinations with the value `value` taken out of the combined group
+ * `key` (issue 545): the value is its own group again, and the others stay
+ * combined under the same name. A group left with one value is no longer a
+ * combination.
+ */
+export const removeValueFromGroup = (
+  merges: readonly ValueMerge[],
+  key: string,
+  value: string,
+): ValueMerge[] =>
+  merges
+    .map((merge) =>
+      mergeKey(merge.id) === key
+        ? { ...merge, keys: merge.keys.filter((item) => item !== value) }
+        : merge,
+    )
+    .filter((merge) => merge.keys.length > 1);
 
 /** Joins the parts of a combination's key; no group key holds it. */
 const PAIR_KEY_SEPARATOR = '\u001f';
