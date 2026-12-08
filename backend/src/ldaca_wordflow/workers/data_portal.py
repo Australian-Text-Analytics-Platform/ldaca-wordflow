@@ -580,7 +580,16 @@ def _write_documents(
         {**document, "text": texts[str(document["path"])]}
         for document in documents
     ]
-    pl.DataFrame(rows).write_parquet(destination)
+    # A collection whose texts are not annotations of a work has no value in
+    # these three columns; they are text all the same, not columns of no type.
+    pl.DataFrame(
+        rows,
+        schema_overrides={
+            "annotation_of": pl.String,
+            "work_name": pl.String,
+            "date_created": pl.String,
+        },
+    ).write_parquet(destination)
 
 
 def _tabulate_metadata(
