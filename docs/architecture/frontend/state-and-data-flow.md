@@ -101,8 +101,10 @@ provider-credentials feature and is mounted only in the independent Portal tab.
 
 Annotation Tab presentation state retains the selected configuration UUID,
 provider type, a per-configuration model map, and the selected AI Preview
-correction column per source Data Block. Fresh Tabs choose the first usable
-provider entry. Keyless built-ins remain visible but disabled. If the selected
+correction column per source Data Block. Fresh Tabs choose the provider last
+chosen or run in the Project, then the person's last on the device (both kept
+in the analysis-tabs presentation store, like the Project's models), then the
+first usable provider entry. Keyless built-ins remain visible but disabled. If the selected
 entry becomes keyless it remains selected with Settings guidance; if it is
 deleted, the selected UUID, type, and current model are cleared without choosing
 another account. Other configurations' remembered models remain. Preview
@@ -222,6 +224,23 @@ current Workspace, and more than one is a visible invariant error. The client
 does not restore a last Workspace from browser storage or automatically open a
 closed resource. Open, close, and runtime-state events immediately reconcile
 the collection before dependent queries run.
+
+`stores/selectionStore.ts` holds the Data Block selection and the Data Editor's
+tabs as separate lists. `selectedNodeIds` is the selection: what the Project
+Graph and the Data Blocks list outline, and what the graph's Delete removes.
+`tabNodeIds` is the tab strip in order: every selected Data Block plus every
+pinned one. `pinnedNodeIds` are the tabs that stay when their Data Block is not
+selected, pinned from the tab or by dropping a Data Block from the graph on the
+Data Editor. `activeNodeId` is the tab shown; it is always a tab and need not
+be selected, so Data Editor code reads the shown Data Block from it and never
+assumes that Data Block is selected. Clear selection and the created-node flows
+of Join and Stack keep pinned tabs. A Project switch resets all four, and a
+Data Block that leaves the graph leaves all of them. Nothing here is persisted.
+
+A Data Block drag (`stores/dataBlockDragStore.ts`) records where it started.
+The tools' inputs boxes take drags from the graph and from the Data Blocks
+list. The Data Editor registers as a `standalone` target for graph drags only:
+it is never the box a release elsewhere on the tool resolves to.
 
 Dagre derives canonical graph positions from Workspace identity, ordered Data
 Block IDs, and lineage endpoints. React Flow owns only temporary drag positions

@@ -61,6 +61,35 @@ def test_select_text_documents_prefers_plain_text_derivatives() -> None:
     ]
 
 
+def test_documents_without_a_work_keep_text_columns(tmp_path: Path) -> None:
+    """Texts that annotate no work leave three columns empty, and still text."""
+    destination = tmp_path / "documents.parquet"
+    _write_documents(
+        [
+            {
+                "file_id": "A01a-plain.txt",
+                "path": "A01a-plain.txt",
+                "name": "A01a#Text",
+                "encoding_format": "text/plain",
+                "content_size": 2876,
+                "annotation_of": None,
+                "work_name": None,
+                "date_created": None,
+            }
+        ],
+        {"A01a-plain.txt": "Gala Opening"},
+        destination,
+    )
+
+    written = pl.read_parquet(destination)
+
+    assert written.schema["annotation_of"] == pl.String
+    assert written.schema["work_name"] == pl.String
+    assert written.schema["date_created"] == pl.String
+    assert written["annotation_of"].to_list() == [None]
+    assert written["text"].to_list() == ["Gala Opening"]
+
+
 def test_document_materialization_requires_every_downloaded_text(
     tmp_path: Path,
 ) -> None:

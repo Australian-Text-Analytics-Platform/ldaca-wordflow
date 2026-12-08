@@ -42,7 +42,9 @@ import { useWorkspaceData } from '@/features/workspace/common/hooks/useWorkspace
 import { useWorkspaceSelection } from '@/features/workspace/common/hooks/useWorkspaceSelection';
 import { CHART_ZOOM_KEY } from '@/lib/chartZoom';
 import { cn } from '@/lib/utils';
+import { describeFileAddRequest, useFileAddDragStore } from '@/stores/fileAddDragStore';
 
+import { useFileAddDropTarget } from '../hooks/useFileAddDropTarget';
 import { useWorkspaceGraph, type WorkspaceGraphViewModel } from '../hooks/useWorkspaceGraph';
 import { COMPACT_NODE_ZOOM_THRESHOLD } from '../services/graphLayout';
 import { anchoredGraphViewport, fitGraphViewport } from '../services/graphViewport';
@@ -353,7 +355,12 @@ function WorkspaceGraphControls({
   onToggleDragMode,
 }: WorkspaceGraphControlsProps) {
   const { zoomIn, zoomOut } = useReactFlow();
-  const fitGraph = useGraphViewport({ layouts, compactLayout, onCompactLayoutChange, layoutKey });
+  const fitGraph = useGraphViewport({
+    layouts,
+    compactLayout,
+    onCompactLayoutChange,
+    layoutKey,
+  });
   const minZoomReached = useStore((state) => state.transform[2] <= state.minZoom);
   const maxZoomReached = useStore((state) => state.transform[2] >= state.maxZoom);
 
@@ -454,14 +461,31 @@ const GraphLoadingState = () => (
  * Rendered within `WorkspaceGraphFeature` because the graph feature needs an idle state before workspace data exists.
  * Flow: render a centered title and Data Loader prompt directly on the graph surface when no workspace graph can be displayed.
  */
-const GraphEmptyState = () => (
-  <div className="flex h-full items-center justify-center p-6 text-center">
-    <div>
-      <h3 className="text-body font-semibold text-foreground">No Project open</h3>
-      <p className="mt-1 text-label-secondary text-description">
-        Open or create a Project in Data Loader to see the graph.
-      </p>
+const GraphEmptyState = () => {
+  const pending = useFileAddDragStore((state) => state.pending);
+  return (
+    <div className="flex h-full items-center justify-center p-6 text-center">
+      <div>
+        <h3 className="text-body font-semibold text-foreground">No Project open</h3>
+        <p className="mt-1 text-label-secondary text-description">
+          {pending
+            ? `${describeFileAddRequest(pending)} will be added once you create or open a Project in Data Loader.`
+            : 'Open or create a Project in Data Loader to see the graph.'}
+        </p>
+      </div>
     </div>
+  );
+};
+
+/** The highlight over the graph while files from the tree are dragged onto it. */
+const FileDropOverlay = ({ label }: { label: string }) => (
+  <div
+    className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-md bg-button/5 ring-2 ring-focus/40 ring-inset"
+    data-testid="workspace-graph-file-drop"
+  >
+    <span className="rounded-md border border-surface-border bg-surface px-3 py-1.5 text-body font-medium text-foreground">
+      {label}
+    </span>
   </div>
 );
 
@@ -469,21 +493,33 @@ const GraphEmptyState = () => (
  * Renders the interactive workspace graph and its React Flow controls.
  * Rendered by `WorkspaceView`; `useWorkspaceGraph` supplies its React Flow model.
  * Flow: read the graph view model, branch to loading or empty fallback states, then wire nodes, edges, handlers, controls, and optional minimap into React Flow.
+ * Rows dragged from the Data Loader's file tree drop here to be added (`useFileAddDropTarget`);
+ * with no Project open they wait for one.
  */
 export function WorkspaceGraphFeature({ fallback }: WorkspaceGraphFeatureProps) {
   const [dragMode, setDragMode] = useState<GraphDragMode>('pan');
   const graph = useWorkspaceGraph();
+  const fileDrop = useFileAddDropTarget();
 
   if (graph.isGraphLoading) {
     return <GraphLoadingState />;
   }
 
   if (graph.showEmptyState) {
-    return <>{fallback ?? <GraphEmptyState />}</>;
+    // Files dropped here wait for a Project (`fileAddDragStore`).
+    return (
+      <div className="relative h-full w-full" data-testid="workspace-graph" {...fileDrop.handlers}>
+        {fileDrop.active ? (
+          <FileDropOverlay label="Drop, then create or open a Project to add" />
+        ) : null}
+        {fallback ?? <GraphEmptyState />}
+      </div>
+    );
   }
 
   return (
-    <div className="relative h-full w-full">
+    <div className="relative h-full w-full" data-testid="workspace-graph" {...fileDrop.handlers}>
+      {fileDrop.active ? <FileDropOverlay label="Drop to add to the Project" /> : null}
       <ReactFlow
         nodes={graph.nodes}
         edges={graph.edges}

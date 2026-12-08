@@ -31,6 +31,8 @@ Clicking this button creates a new Project with the specified name and optional 
 
 - The newly created Project becomes the active Project immediately.
 - **An active Project is required before files can be loaded and analysed.**
+- If files are waiting to be added (a note above the name says which), their
+  Add window opens as soon as the Project is created.
 
 <h2 id="help-data-loader-rename-workspace-input">Rename Project input</h2>
 
@@ -194,9 +196,13 @@ how to load it:
   no text files
   opens in this mode. A file that isn't valid JSON, isn't saved as UTF-8, or
   has no records at the chosen place is left out, and the others are added.
-  A window then lists each file left out and why, such as _p2.json — Not
-  valid JSON (line 3)_; click **OK** to close it. In Tables mode, too, every
-  JSON file is read from the place chosen under **Rows from**.
+  Clicking such a file shows, instead of its preview, that it would add no
+  rows: untick it, or choose a place under **Rows from** that it has, and
+  every ticked file is read there. A window then lists each file left out
+  and why, such as _p2.json — Not valid JSON (line 3)_; click **OK** to
+  close it. In Tables mode each JSON file becomes its own Data Block, so each
+  is read on its own: from the place that suits it, or the one you choose
+  under **Rows from** while previewing that file.
 
 A Parquet file can mark a category column as ordered, for example one saved by pandas. Wordflow can't read that order, so the column's values are listed A to Z and a message names the column. Click the column's type in the Data Editor and choose **Category** to set the order.
 
@@ -281,10 +287,10 @@ Once a file is uploaded or imported, its row offers the following actions:
   table shows more rows and columns; **Restore size** brings it back. The Add
   windows have the same button, and Wordflow remembers the size on this device.
 - **Add** opens the add panel, where you can check the preview and click
-  **Add to Project** to load the file as a Data Block in the active Project. A
-  Project must be open first. A spreadsheet with several sheets opens a list
-  of its sheets instead: tick the sheets to add, click a sheet to preview it,
-  and each ticked sheet becomes its own Data Block.
+  **Add to Project** to load the file as a Data Block in the active Project.
+  A spreadsheet with several sheets opens a list of its sheets instead: tick
+  the sheets to add, click a sheet to preview it, and each ticked sheet
+  becomes its own Data Block.
 
   ![Add File dialog with a preview of the first rows](tutorials/assets/data_loader/add_file_dialog.png)
 
@@ -293,6 +299,23 @@ Once a file is uploaded or imported, its row offers the following actions:
 
 A folder row has its own **+** button to add the folder's files as Data Blocks
 (see [Upload files and folders](#help-data-loader-upload-button)).
+
+**Dragging onto the Project Graph.** You can also drag a file or folder row
+onto the Project Graph to add it. Dragging a row does the same as its **Add**
+or **+** button. Dragging a ticked row adds the whole selection, the same as
+**Add** in the selection bar (see [Organising files](#help-data-loader-file-organisation)).
+While you drag, the graph is highlighted with **Drop to add to the Project**.
+Where you drop it on the graph does not matter, since the graph places new Data
+Blocks itself, and the same Add window opens as for the button. Dropping a row
+inside the file list still moves it. Files on your computer need to be uploaded
+to the file list first.
+
+**With no Project open**, **Add**, the selection's **Add** and dropping onto
+the Project Graph all still work: the files wait. A note above **Create
+Project** says what will be added. As soon as you create a Project there, or
+open one from the Project list, the Add window opens for those files.
+**Cancel** in the note discards them, and nothing is created or added. Adding
+something else, or going to another tool, also discards them.
 
 <h2 id="help-data-loader-file-organisation">Organising files</h2>
 
@@ -320,7 +343,7 @@ With items selected, the bar at the top shows how many are selected and offers:
 
 
 - **Move to…**: move the whole selection into a folder or the top level. You can also drag any selected row to move them all.
-- **Add**: add the selection to the open Project. As when adding a folder, choose **Texts as one Data Block** to make every selected text file, and the text files in any selected folder, one row of one Data Block, or **Tables as separate Data Blocks** to add the selected table files one Data Block each (each sheet of a spreadsheet with several sheets is its own table). Rows record each file's path from the folder that holds the whole selection. To leave a few files out of a folder, tick **Select all in** the folder, untick those files, then choose **Add**.
+- **Add**: add the selection to the open Project. You can also drag any selected row onto the Project Graph. As when adding a folder, choose **Texts as one Data Block** to make every selected text file, and the text files in any selected folder, one row of one Data Block, or **Tables as separate Data Blocks** to add the selected table files one Data Block each (each sheet of a spreadsheet with several sheets is its own table). Rows record each file's path from the folder that holds the whole selection. To leave a few files out of a folder, tick **Select all in** the folder, untick those files, then choose **Add**.
 - **Download**: download the selection as one ZIP. Folders keep their structure, and paths start from the folder that contains the selection, so selecting `speeches` and `one.csv` gives `speeches/…` and `one.csv`.
 - **Delete**: delete the selection after a confirmation that counts the files and folders affected. Folders are deleted with everything inside them, and deletion cannot be undone.
 - **Clear**: deselect everything (or press Esc).

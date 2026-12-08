@@ -16,7 +16,7 @@ There are currently eight sub-tabs:
 |---|---|---|
 | Filter | Keep only the rows that match one or more conditions | New Data Block |
 | Group | One Data Block per value, date period, or number range of a column | One new Data Block per group |
-| Join | Combine two Data Blocks side-by-side on a shared column | New Data Block |
+| Join | Combine two Data Blocks side-by-side on one or more matching columns | New Data Block |
 | Segment | One row per sentence, paragraph, line, or pattern-led segment, such as speaker turns | New Data Block |
 | Aggregate | One row per group, such as one document per speaker, with a summary of each column | New Data Block |
 | Sample | Pick rows at random, or take a range of rows by position | New Data Block |
@@ -50,7 +50,7 @@ The preview pane shows the result of the current configuration in a paginated fo
 
 Every Data Builder tool creates new Data Blocks and never changes its sources: one for Filter, Join, Segment, Aggregate, Sample (including Random sample, Shuffle, and Row range), and Stack; one per ticked group for Group; and two for Deduplicate. The source is preserved and the new Data Block records its creation lineage.
 
-To add or change columns on the selected Data Block instead, use the Data Editor. Its edits keep the Data Block's identity, graph edges, and rows unchanged, and each one can be undone from the Data Editor header.
+To add or change columns on a Data Block itself instead, use the Data Editor. Its edits keep the Data Block's identity, graph edges, and rows unchanged, and each one can be undone from the Data Editor header.
 
 <h2 id="help-preprocessing-filter-section">Filter</h2>
 
@@ -158,9 +158,25 @@ The Join sub-tab combines two Data Blocks side-by-side using matching columns. U
 
 <h3 id="help-preprocessing-join-column-picker">Join column picker</h3>
 
-![Join column picker screenshot](tutorials/assets/preprocessing/join_column_picker.png)
+![Two pairs of columns under Match rows where](tutorials/assets/preprocessing/join_column_picker.png)
 
-Choose which column to match in each Data Block. The app pre-populates the most likely shared columns, but you are responsible for selecting the correct joining columns. Use clean, consistent identifier columns for the best results.
+Under **Match rows where**, choose the column to match in each Data Block. The left picker lists the columns of the first Data Block and the right picker those of the second, and the two columns can have different names. The app starts with the first column name the two Data Blocks share, but you are responsible for choosing the correct columns. Use clean, consistent identifier columns for the best results.
+
+When one column is not enough to tell rows apart, choose **Add another pair of columns**. Rows then match only when every pair matches. For example, when speaker codes such as `S1` start again in every interview, match turns to speakers on both `source_file` and `speaker_code`. A new pair starts with the next column name both Data Blocks share, when there is one. **Remove** takes a pair away. A column can be used in one pair only, and every pair needs a column on both sides before the preview appears.
+
+The two columns of a pair must be of the same type, for example both text or both whole numbers. When they are not, a message under the pair says so; change one column's type in the Data Editor first. Rows with an empty cell in any of the chosen columns never match.
+
+![Note that rows will be paired many times](tutorials/assets/preprocessing/join_multiply_note.png)
+
+A note appears when both Data Blocks have several rows with the same values in the chosen columns. Each of those rows on the left is then paired with every one of them on the right, so the result has more rows than the left Data Block. This is sometimes what you want, but it often means rows should match on one more column. The note does not stop you. It is not shown for **Keep matches** and **Keep non-matches**, which never add rows.
+
+<h3 id="help-preprocessing-join-match-summary">Match summary</h3>
+
+![Match summary above the preview table](tutorials/assets/preprocessing/join_match_summary.png)
+
+Above the preview table, a summary says how many rows of the left Data Block have a match and how many do not, how many rows of the right Data Block match nothing, and how many rows the result will have with the chosen join type. The counts cover every row of both Data Blocks, not only the rows shown in the preview.
+
+Read the summary before adding the result to the Project. Many rows without a match usually mean the wrong columns are chosen, or that the values are written differently in the two Data Blocks, for example with different capital letters or extra spaces. When no rows match at all, the summary is shown as a warning.
 
 <h3 id="help-preprocessing-join-type">Join type</h3>
 
@@ -189,7 +205,7 @@ Give the joined output a clear name. Leave it blank to use the auto-generated su
 
 1. Select two Data Blocks that share an identifier column.
 2. Pick that column in both column pickers and run an Inner join.
-3. Compare the row count in the preview against both source Data Blocks.
+3. Read the match summary above the preview, and compare the result's row count against both source Data Blocks.
 
 <h2 id="help-preprocessing-concat-section">Stack</h2>
 
@@ -240,18 +256,60 @@ Separators are not kept, segments are trimmed, and empty segments are skipped.
 
 Group makes one Data Block per group of a column (not to be confused with Aggregate, which makes one row per group), so analyses that compare Data Blocks need one step instead of several filters.
 
+Group has an **Advanced** switch at the top right. With it off, Group is in its Basic mode: you choose one column and, for dates and numbers, how long each range is. Turn **Advanced** on to set where the ranges start and to add a second column. Group remembers the mode on this computer. Basic uses only the settings it shows: with **Advanced** off, a start you set and a second column are not used, and they come back when you turn **Advanced** on again. Combining groups and naming them, described below, work in both modes.
+
 Choose the column beside **Split by**; the choices below it depend on the column's type. A text, category or true/false column is listed only if it has 50 or fewer different values, because each value becomes a Data Block, and shows that number, such as *party (4 values)*; empty values are not counted. A column with more values is left out of the list. Number, date, date and time and elapsed time columns are always listed, because they are grouped into ranges or periods. Each column starts with the symbol of its type, the one the Data Editor shows in its column headers, such as **123** for a whole number or a calendar for a date; hover it to read the type's name. The **?** beside **Split by** gives this rule in brief. If no column can be grouped, a line under **Split by** says so.
 
-- For **text** and **category** columns, each value is a group. Values are listed with their row counts: text most frequent first, a category in its own order, with **(empty)** last.
-- For **dates**, group by year, year and month, or day.
-- For **numbers**, use ranges of a fixed size from a start value, or split the full range into a number of equal ranges.
-- For **elapsed time**, choose how many minutes each Data Block covers, counted from `0:00`, for example `5:00 to under 10:00`.
+- For **text**, **category** and **true/false** columns, each value is a group. Values are listed with their row counts: text most frequent first, a category in its own order, with **(empty)** last.
+- For **dates**, use ranges of a fixed length, or split the full range into a number of equal time ranges. A line under the choices gives the first and last dates in the column.
+  - **One Data Block per** takes a length and a unit: years, months, weeks or days, and also hours or minutes for a date and time column. Use `1 month` or `1 day` for one per month or day, `5 years` for five-year ranges, or `15 minutes` for social media posts.
+  - Group suggests a length to begin with and shows it in the boxes: the shortest of 1, 5, 15 or 30 minutes, 1 or 6 hours, 1 day, 1 week, 1 or 3 months, and 1, 2, 5, 10, 20, 50 or 100 years that gives 12 groups or fewer. A hundred years of speeches begin at `10 years`, and three weeks of posts at `1 week`. Once you change the length or the unit, both stay as you set them for that column. Another column gets its own suggestion.
+  - Ranges start on a round date, which the line under the choices gives: ranges of years in a year that divides by the length (decades in 1900, 1910 and so on), ranges of 1, 2, 3, 4, 6 or 12 months so that they divide the year (quarters in January, April, July and October), weeks on a Monday, days at midnight, hours counted from midnight, and minutes from the start of the hour. Other lengths of months start with the first month in the column.
+  - With **Advanced** on, the row reads **Ranges starting at** and you set the start yourself: a year and month for years and months, a date for weeks and days, and also a time for hours and minutes. Use `5 years` from `1988`, `1 year` from `July` for financial years, or `1 week` from a Thursday. Dates before the start form one group, such as `Before 1988`.
+  - Ranges are named by their first and last year, month, day or minute, such as `1990 to 1994`, `1990-07 to 1991-06`, `2024-01-01 to 2024-01-07` or `2024-01-05 09:00 to 09:14`. A range of length 1 has one name, such as `1996` or `2024-01-05 09:00`.
+  - The first and last ranges are named by the dates the data has, and say so when the data covers only part of them: `1901 to 1909 (9 years)` for a decade of speeches that begin in 1901, or `2026-11-05 to 2026-11-08 (4 days)` for a week of posts that begin on a Thursday. Such a Data Block is still a Filter on the whole range, so it holds the same rows.
+  - **Split the full range into** equal time ranges divides the time between the first and last dates. Ranges of about a month or more each, and all ranges of a date column with no time of day, are cut in whole days, so they can differ in length by a day. Shorter ranges are cut to the minute.
+  - Times are in UTC, as Wordflow stores them.
+- For **numbers**, use **Ranges of size**, or split the full range into a number of equal ranges. A line under the choices gives the lowest and highest values in the column.
+  - Group suggests a size to begin with: the smallest of 1, 2, 5, 10, 20, 50 and so on that gives 12 ranges or fewer. A column of decimals can get a smaller size, such as 0.5 or 0.1; a column of whole numbers never gets one below 1. Once you change the size, it stays as you set it for that column.
+  - Ranges start at a round number: the multiple of the size at or below the lowest value, so ages from 18 in ranges of size 10 start at 10. With **Advanced** on, the row reads **Ranges starting at** and you set the start value yourself.
+  - The first range is named from the lowest value in the data and the last range up to the highest, such as `18 to under 20` and `90 to 94`.
+  - **Split the full range into** equal ranges divides the numbers between the lowest and highest values. A column of whole numbers is cut at whole numbers, so its ranges can differ in size by one.
+- For **elapsed time**, choose how many minutes each Data Block covers, counted from `0:00`, for example `5:00 to under 10:00`. Group suggests 1, 5, 10, 15, 30 or 60 minutes to begin with: the shortest that gives 12 groups or fewer.
+- Ranges with no rows are not listed. When you ask for a number of equal ranges and some have no rows, a line under the list says how many, such as `1 of the 5 ranges of date has no rows, so it is not listed.`
 
 ![Group by party, with three small groups unticked](tutorials/assets/preprocessing/group_values.png)
 
-![Group by a date column, one Data Block per year and month](tutorials/assets/preprocessing/group_dates.png)
+![Group by a date and time column, one Data Block per week](tutorials/assets/preprocessing/group_dates.png)
 
-Every group starts ticked; untick any you don't need, or use **Select all** and **Select none**. The button shows how many Data Blocks will be made. Each Data Block is a Filter of the source, named like `speeches · Labor`; change the first part of the names under **New Data Block names**. At most 50 Data Blocks are made at a time. If a column has more groups, narrow the data first, for example with Filter.
+![The same column with Advanced on, where the start of the ranges can be set](tutorials/assets/preprocessing/group_dates_advanced.png)
+
+Every group starts ticked; untick any you don't need, or use **Select all** and **Select none**. The button shows how many Data Blocks will be made. Each Data Block is a Filter of the source, named like `speeches · Labor`; change the first part of the names under **New Data Block names**.
+
+At most 50 Data Blocks are made at a time. If there are more groups, Group lists none and says how many there are and what to do: use longer ranges, split the full range into equal ranges, or use Filter first to keep only the part of the data you need.
+
+**Combining groups.** To make one group of several, drag one line of the list onto another, or open the menu on a line (the small arrow beside the group's name) and choose a group under **Combine with…**. This works with **Advanced** on or off, and for every kind of column.
+
+- **Values** of a text, category or true/false column combine with any other value. The group is named by its values joined with ` + `, such as `Liberal + Nationals`. Its line shows that name, the number of values and a small chip for each of them, and a value dropped on that line joins the group. The group's Data Block is a Filter that keeps the rows with any of those values. To take one value out, select the **×** beside it, or choose it under **Take out…** in the group's menu; the other values stay combined.
+- **Ranges** of dates, numbers or elapsed time combine only with the range next to them in the list, and make one longer range. It is named from the start of the first range to the end of the last, such as `1990 to 2004`, and its line shows how many ranges it is made of. Its Data Block is a Filter on the whole of that range, so a range with no rows that lies between two listed ranges is part of it. Under **Take out…** you can take out the range at either end. A longer range is kept for the ranges it was made of: when you change the length, size, start or number of ranges, the new ranges are listed uncombined, and the longer range comes back if you return to the earlier setting.
+- **Split back into its values** or **Split back into its ranges**, in the group's menu, undoes the whole group.
+- **(empty)** cannot be combined.
+
+**Naming a group.** To give any group a name of your own, combined or not, double-click its name in the list, or choose **Rename** in its menu. The box opens with the present name selected, so typing replaces it; press Enter to keep the new name or Esc to leave the old one. The group's Data Block gets the typed name and holds the same rows. A typed name is shown in bold, so you can see which names are your own. Names and chips use the width the line has, and are cut short only when it runs out; point at one to read all of it. Under a typed name, a chip after the name and the menu's arrow says what the group is: the value, the range, or the range a longer range covers. Combined values show their values already. **Revert to original name**, in the menu, takes the typed name away, and so does emptying the box. **(empty)** can be named too, for example `No party`. A name typed for a range is kept for the ranges it was typed under, as a longer range is.
+
+Because a double click on a name changes it, a click on the name does not tick or untick the group: use the tick box.
+
+![Four small parties combined into one group named Minor parties, and Liberal National named LNP with its value beside it](tutorials/assets/preprocessing/group_combined_values.png)
+
+![Two weeks next to each other combined into one longer range](tutorials/assets/preprocessing/group_combined_ranges.png)
+
+**A second column.** With **Advanced** on, choose **Add another column**, on the right of the **Split by** column, and pick the column beside **and by**. The two columns are shown side by side, each with its own choices under it, as the two Data Blocks of an analysis tool are. Where the tool is too narrow for both, the second column is shown under the first. It can be a column of any type and has its own choices, so you can group by party and by decade, or by state and by a true/false column. Group makes one Data Block for each combination of a group from each column that has rows. Each is named with both groups, such as `Labor, 1990 to 1999`, and is a Filter on both columns. The combinations are listed in the order of the first column's groups and, within each, the second column's. While a length or size is still Group's suggestion, it allows for the other column: the more groups the other column has, the fewer ranges are suggested, so that the two together stay within 50 Data Blocks where they can. If there are more than 50 combinations, the message also says how many groups each column gives, such as `61 groups (6 values of party × 11 ranges of date)`. The **×** beside the second column removes it.
+
+With a second column, the list holds combinations of the two columns' groups, so its lines cannot be dragged. The values of a text, category or true/false column are then shown as chips under that column, and you combine and name them there in the same way: drag one chip onto another, double-click a chip's name, or use the menu on a chip. Ranges are not combined or named beside a second column. A longer range you made is listed as its own ranges again, a named range under its own name, and both come back when you remove the second column.
+
+A combination can have a name of its own too. Double-click its name in the list, or choose **Rename** in its menu, and type the name: `LNP, M` can become `LNP men`. Its Data Block gets that name and holds the same rows, and a chip after the name says which combination it is. The name is kept while the two columns and their ranges stay as they are. It goes when you choose another column or remove the second one, and when a combined value it was made of is split back.
+
+![Group by party and by gender, with the values of each column as chips under it and one Data Block per combination](tutorials/assets/preprocessing/group_second_column.png)
 
 <h2 id="help-preprocessing-summarise-section">Aggregate</h2>
 

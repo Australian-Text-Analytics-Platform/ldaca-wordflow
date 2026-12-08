@@ -31,12 +31,14 @@ from ..domain.workspace.provenance import (
     ExpressionSpec,
     FilterCondition,
     FilterDerivation,
+    JoinKey,
     LiteralExpression,
     ReplaceDerivation,
     RoundExpression,
     StringExpression,
     UnaryExpression,
     derivation_operation_from_model,
+    join_key_columns,
     node_reference,
 )
 
@@ -204,7 +206,10 @@ def build_derived_lazyframe(
         suffix = f"_{right.name}"
         if request.how != "cross":
             _validate_join_keys(
-                left, right, cast(str, request.left_on), cast(str, request.right_on)
+                left,
+                right,
+                join_key_columns(request.left_on),
+                join_key_columns(request.right_on),
             )
         result = ordered_join(
             left.data,
@@ -264,7 +269,16 @@ def build_edited_lazyframe(
         if source_type is None:
             raise InvalidInputError("Cast column is not present on the Data Block")
         require_supported_columns(schema, [request.column], use="with a type change")
-        if _cast_is_no_op(
+        # The converted values go into a new column right of the source,
+        # which stays as it is (Chao, 25 Nov 2026).
+        output = (request.output_column or "").strip() or None
+        if request.output_column is not None and output is None:
+            raise InvalidInputError("New column name cannot be blank")
+        if output is not None and output in schema:
+            raise InvalidInputError(
+                f'A column named "{output}" already exists. Choose another name.'
+            )
+        if output is None and _cast_is_no_op(
             source_type,
             request.target_type,
             datetime_format=request.datetime_format,
@@ -279,7 +293,10 @@ def build_edited_lazyframe(
             categories=request.categories,
             options=conversion_options(request),
             strict=request.strict,
+            output_column=output,
         )
+        if output is not None:
+            return _place_right_of(result.lazyframe, request.column, [output]), None
         return result.lazyframe, None
 
     if isinstance(request, RenameColumnNodeEditRequest):
@@ -610,13 +627,27 @@ def _node(workspace: Workspace, node_id: uuid.UUID) -> Node:
 def _validate_join_keys(
     left: Node,
     right: Node,
-    left_on: str,
-    right_on: str,
+    left_on: list[str],
+    right_on: list[str],
 ) -> None:
-    """Reject missing or incompatible join keys before Polars builds the plan."""
+    """Reject missing or incompatible join keys before Polars builds the plan.
+
+    The keys are pairs: ``left_on[i]`` matches ``right_on[i]`` (issue 541).
+    Each pair is checked on its own, so the message names the pair at fault.
+    """
 
     left_schema = left.data.collect_schema()
     right_schema = right.data.collect_schema()
+    for left_column, right_column in zip(left_on, right_on, strict=True):
+        _validate_join_pair(left_schema, right_schema, left_column, right_column)
+
+
+def _validate_join_pair(
+    left_schema: pl.Schema,
+    right_schema: pl.Schema,
+    left_on: str,
+    right_on: str,
+) -> None:
     if left_on not in left_schema:
         raise InvalidInputError(f'The first Data Block has no column "{left_on}".')
     if right_on not in right_schema:
@@ -1511,11 +1542,14 @@ def ordered_join(
     right: pl.LazyFrame,
     *,
     how: str,
-    left_on: str | None,
-    right_on: str | None,
+    left_on: JoinKey | None,
+    right_on: JoinKey | None,
     suffix: str,
 ) -> pl.LazyFrame:
     """Join with one row order in every Polars engine (issue 319).
+
+    ``left_on`` and ``right_on`` are one column each or lists paired by
+    position (issue 541).
 
     Polars does not fix a join's row order: the in-memory and streaming
     engines returned the rows of the same Join Data Block in different orders,
@@ -1533,8 +1567,8 @@ def ordered_join(
     else:
         joined = numbered_left.join(
             numbered_right,
-            left_on=cast(str, left_on),
-            right_on=cast(str, right_on),
+            left_on=join_key_columns(left_on),
+            right_on=join_key_columns(right_on),
             how=cast(Any, how),
             suffix=suffix,
         )

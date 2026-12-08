@@ -7,7 +7,6 @@ import { useGuidance } from '@/features/guidance/GuidanceContext';
 import { CONTEXTUAL_HINT_IDS } from '@/features/guidance/registry';
 import { useProgressiveContextualHints } from '@/features/guidance/useProgressiveContextualHints';
 import { NodeInputsPanel } from '@/features/views/common/components/NodeInputsPanel';
-import type { NodeSelectionRenderArgs } from '@/features/views/common/components/NodeSelectionList';
 import { useWorkspaceNodeInputs } from '@/features/views/common/nodeInputs';
 import { useWorkspaceActions } from '@/features/workspace/common/hooks/useWorkspaceActions';
 import { useWorkspaceData } from '@/features/workspace/common/hooks/useWorkspaceData';
@@ -186,7 +185,8 @@ function DataPreprocessingFeature() {
       }),
     );
   };
-  const showInputColumnPicker = activeSubtab === 'join' || TEXT_COLUMN_TABS.has(activeSubtab);
+  // Join chooses its columns in its own card, as pairs (issue 541).
+  const showInputColumnPicker = TEXT_COLUMN_TABS.has(activeSubtab);
   const resolvedInput = nodeInputs.resolvedNodes[0];
   const builderInput: BuilderInput | null = resolvedInput
     ? {
@@ -201,12 +201,7 @@ function DataPreprocessingFeature() {
         })),
       }
     : null;
-  const preprocessingColumnLabel = ({ nodeId }: NodeSelectionRenderArgs) => {
-    if (activeSubtab === 'join') {
-      if (nodeId === selectedNodeIds[0]) return 'Left column:';
-      if (nodeId === selectedNodeIds[1]) return 'Right column:';
-      return 'Join column:';
-    }
+  const preprocessingColumnLabel = () => {
     // Deduplicate always compares this column (issue 158).
     if (activeSubtab === 'dedupe') return 'Deduplicating column:';
     return 'Text column:';

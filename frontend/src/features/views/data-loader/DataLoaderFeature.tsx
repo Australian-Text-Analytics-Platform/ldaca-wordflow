@@ -6,7 +6,7 @@ import {
   RefreshCcw,
   Upload,
 } from 'lucide-react';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import HelpIcon from '@/components/help/HelpIcon';
 import InfoIcon from '@/components/help/InfoIcon';
@@ -25,6 +25,11 @@ import { useWorkspaceData } from '@/features/workspace/common/hooks/useWorkspace
 import { useWorkspaceStatus } from '@/features/workspace/common/hooks/useWorkspaceStatus';
 import { useWorkspaceDownloads } from '@/features/workspace/workspace-downloads/WorkspaceDownloadsContext';
 import { useResizableSplit } from '@/hooks/useResizableSplit';
+import {
+  describeFileAddRequest,
+  type FileAddRequest,
+  useFileAddDragStore,
+} from '@/stores/fileAddDragStore';
 import { ResizeHandle } from '@/components/layout/ResizeHandle';
 import {
   isPendingTaskState,
@@ -363,7 +368,10 @@ function DataLoaderFeature() {
   // Table files before their sheets are known; a workbook with several
   // sheets becomes one row per sheet (issue 323).
   const batchTableSources: TableSource[] = selectionFiles
-    ? selectionFiles.tables.map((file) => ({ path: file.path, label: relativeToBase(file.path) }))
+    ? selectionFiles.tables.map((file) => ({
+        path: file.path,
+        label: relativeToBase(file.path),
+      }))
     : batchFolder
       ? tableFilesInDirectory(batchFolder).map((file) => ({
           path: file.path,
@@ -371,7 +379,10 @@ function DataLoaderFeature() {
         }))
       : addBatchSource?.kind === 'workbook'
         ? [{ path: addBatchSource.path, label: addBatchSource.path }]
-        : zipTables.members.map((member) => ({ path: member.path, label: member.path }));
+        : zipTables.members.map((member) => ({
+            path: member.path,
+            label: member.path,
+          }));
   const workbookPaths =
     addBatchSource && addBatchSource.kind !== 'zip'
       ? batchTableSources.map((source) => source.path).filter(isWorkbookPath)
@@ -390,7 +401,10 @@ function DataLoaderFeature() {
         ? zipTables.nestedArchives
         : [];
   const batchTextFiles = selectionFiles
-    ? selectionFiles.texts.map((file) => ({ id: file.path, label: relativeToBase(file.path) }))
+    ? selectionFiles.texts.map((file) => ({
+        id: file.path,
+        label: relativeToBase(file.path),
+      }))
     : undefined;
   const openAddSelection = (paths: string[]) => {
     setAddBatchSource({ kind: 'selection', path: commonFolder(paths), paths });
@@ -410,12 +424,15 @@ function DataLoaderFeature() {
       notify('error', "Couldn't add to Project.", undefined, error);
     }
   };
-  const handleAddBatchTables = async (files: BatchTableFile[], recordPath: string | null) => {
+  const handleAddBatchTables = async (
+    files: BatchTableFile[],
+    recordPaths: Record<string, string>,
+  ) => {
     if (!addBatchSource) return;
     await handleAddFilesToWorkspace(
       files,
       addBatchSource.kind === 'zip' ? addBatchSource.path : undefined,
-      recordPath,
+      recordPaths,
     );
   };
   /** JSON files of a folder, selection or ZIP as one Data Block, read one way. */
@@ -459,6 +476,48 @@ function DataLoaderFeature() {
     }
     setAddFileName(path);
   };
+
+  /** A row's Add: folders and ZIPs open the batch window (issue 136), files the Add window. */
+  const openAddItem = (path: string, isFolder: boolean) => {
+    if (isFolder) setAddBatchSource({ path, kind: 'folder' });
+    else if (/\.zip$/i.test(path)) setAddBatchSource({ path, kind: 'zip' });
+    else void openAddFile(path);
+  };
+
+  // The tree's Add buttons and files dropped on the Project Graph
+  // (`fileAddDragStore`) arrive as a pending request. With a Project open it
+  // opens the Add window; without one it waits beside Create Project.
+  const pendingAdd = useFileAddDragStore((state) => state.pending);
+  const holdPendingAdd = useFileAddDragStore((state) => state.holdPending);
+  const clearPendingAdd = useFileAddDragStore((state) => state.clearPending);
+  const setFileAddReady = useFileAddDragStore((state) => state.setReady);
+  const handlePendingAdd = useEffectEvent((request: FileAddRequest) => {
+    if (!hasWorkspaceSelected) {
+      document.getElementById('new-workspace-name')?.focus();
+      return;
+    }
+    clearPendingAdd();
+    if (request.kind === 'item') openAddItem(request.path, request.isFolder);
+    else openAddSelection(request.paths);
+  });
+  // State changes run in a frame callback, not in the effect body (React Compiler rule).
+  useEffect(() => {
+    if (!pendingAdd) return;
+    const frame = requestAnimationFrame(() => {
+      handlePendingAdd(pendingAdd);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [hasWorkspaceSelected, pendingAdd]);
+  // Leaving the Data Loader forgets waiting files.
+  useEffect(() => {
+    setFileAddReady(true);
+    return () => {
+      setFileAddReady(false);
+      clearPendingAdd();
+    };
+  }, [clearPendingAdd, setFileAddReady]);
 
   const workspaceBusy = isLoading.workspaces || isLoading.currentWorkspace;
   // Block workspace switching or unloading while an Analysis on the active
@@ -516,6 +575,10 @@ function DataLoaderFeature() {
               nodeCount={nodeCount}
               busy={workspaceBusy}
               onCreate={handleCreateWorkspace}
+              pendingAdd={
+                pendingAdd && !hasWorkspaceSelected ? describeFileAddRequest(pendingAdd) : null
+              }
+              onCancelPendingAdd={clearPendingAdd}
               onRename={handleRenameWorkspace}
               onUpdateDescription={handleUpdateWorkspaceDescription}
             />
@@ -702,10 +765,7 @@ function DataLoaderFeature() {
                           workspaceId={currentWorkspaceId}
                           onPreviewFile={setPreviewFile}
                           onAddFile={(path, isFolder = false) => {
-                            // Folders and ZIPs open the batch dialog (issue 136).
-                            if (isFolder) setAddBatchSource({ path, kind: 'folder' });
-                            else if (/\.zip$/i.test(path)) setAddBatchSource({ path, kind: 'zip' });
-                            else void openAddFile(path);
+                            holdPendingAdd({ kind: 'item', path, isFolder });
                           }}
                           onSelectFile={setSelectedFile}
                           onDownloadFile={(file) => {
@@ -724,7 +784,9 @@ function DataLoaderFeature() {
                           onMoveMany={handleMoveMany}
                           onDeleteMany={handleDeleteMany}
                           onDownloadMany={handleDownloadMany}
-                          onAddMany={openAddSelection}
+                          onAddMany={(paths) => {
+                            holdPendingAdd({ kind: 'selection', paths });
+                          }}
                         />
                       </div>
                     </ScrollArea>
@@ -830,7 +892,10 @@ function DataLoaderFeature() {
           paths: uploadConflicts,
           onClose: closeConflictDialog,
         }}
-        batchAddReport={{ report: batchAddReport, onClose: closeBatchAddReport }}
+        batchAddReport={{
+          report: batchAddReport,
+          onClose: closeBatchAddReport,
+        }}
         largeUpload={{
           reminder: largeUploadReminder,
           onAccept: acceptLargeUpload,

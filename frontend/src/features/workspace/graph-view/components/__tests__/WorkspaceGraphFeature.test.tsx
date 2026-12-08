@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { FILE_ADD_DRAG_MIME_TYPE, useFileAddDragStore } from '@/stores/fileAddDragStore';
 import { buildGraphLayouts } from '../../services/graphLayout';
 import { fitGraphViewport } from '../../services/graphViewport';
 import { WorkspaceGraphFeature } from '../WorkspaceGraphFeature';
@@ -324,5 +325,77 @@ describe('WorkspaceGraphFeature', () => {
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Alpha' }));
 
     expect(within(dialog).getByRole('button', { name: 'Delete 0' })).toBeDisabled();
+  });
+});
+
+describe('WorkspaceGraphFeature file drops from the Data Loader', () => {
+  const treeDrag = (request: unknown) => ({
+    types: [FILE_ADD_DRAG_MIME_TYPE, 'application/x-ldaca-file-path', 'text/plain'],
+    dropEffect: 'none',
+    getData: vi.fn((type: string) =>
+      type === FILE_ADD_DRAG_MIME_TYPE ? JSON.stringify(request) : '',
+    ),
+  });
+
+  beforeEach(() => {
+    graphState.showEmptyState = false;
+    useFileAddDragStore.setState({ ready: true, pending: null });
+  });
+
+  it('highlights while tree rows are dragged over and hands the drop to the Data Loader', () => {
+    render(<WorkspaceGraphFeature />);
+    const graph = screen.getByTestId('workspace-graph');
+    const request = { kind: 'selection', paths: ['one.csv', 'speeches'] };
+    const transfer = treeDrag(request);
+
+    fireEvent.dragOver(graph, { dataTransfer: transfer });
+    expect(screen.getByTestId('workspace-graph-file-drop')).toHaveTextContent(
+      'Drop to add to the Project',
+    );
+    expect(transfer.dropEffect).toBe('copy');
+
+    fireEvent.drop(graph, { dataTransfer: transfer });
+    expect(screen.queryByTestId('workspace-graph-file-drop')).not.toBeInTheDocument();
+    expect(useFileAddDragStore.getState().pending).toEqual(request);
+  });
+
+  it('ignores files from the computer and drags while the Data Loader is not open', () => {
+    render(<WorkspaceGraphFeature />);
+    const graph = screen.getByTestId('workspace-graph');
+
+    fireEvent.dragOver(graph, {
+      dataTransfer: { types: ['Files'], dropEffect: 'none', getData: vi.fn(() => '') },
+    });
+    expect(screen.queryByTestId('workspace-graph-file-drop')).not.toBeInTheDocument();
+
+    useFileAddDragStore.setState({ ready: false });
+    const transfer = treeDrag({ kind: 'item', path: 'one.csv', isFolder: false });
+    fireEvent.dragOver(graph, { dataTransfer: transfer });
+    fireEvent.drop(graph, { dataTransfer: transfer });
+    expect(screen.queryByTestId('workspace-graph-file-drop')).not.toBeInTheDocument();
+    expect(useFileAddDragStore.getState().pending).toBeNull();
+  });
+
+  it('takes a drop with no Project open and says the files wait for one', () => {
+    graphState.showEmptyState = true;
+    render(<WorkspaceGraphFeature />);
+    const graph = screen.getByTestId('workspace-graph');
+    const transfer = treeDrag({ kind: 'item', path: 'speeches/a.txt', isFolder: false });
+
+    fireEvent.dragOver(graph, { dataTransfer: transfer });
+    expect(screen.getByTestId('workspace-graph-file-drop')).toHaveTextContent(
+      'Drop, then create or open a Project to add',
+    );
+    fireEvent.drop(graph, { dataTransfer: transfer });
+
+    expect(useFileAddDragStore.getState().pending).toEqual({
+      kind: 'item',
+      path: 'speeches/a.txt',
+      isFolder: false,
+    });
+    expect(
+      screen.getByText(/a\.txt will be added once you create or open a Project/),
+    ).toBeInTheDocument();
+    graphState.showEmptyState = false;
   });
 });

@@ -1,6 +1,6 @@
 [project]
 name = "ldaca-wordflow-workspace"
-version = "0.7.22"
+version = "0.7.23"
 description = "Wordflow (by LDaCA) workspace"
 requires-python = ">=3.14"
 dependencies = ["ldaca-wordflow"]

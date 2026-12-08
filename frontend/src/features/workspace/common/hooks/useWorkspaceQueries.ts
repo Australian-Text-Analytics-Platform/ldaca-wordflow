@@ -9,6 +9,8 @@ interface WorkspaceQueriesParams {
   isAuthenticated: boolean;
   activeNodeId: string | null;
   selectedNodeIds: string[];
+  /** The Data Editor's tabs: the selected Data Blocks and the pinned ones. */
+  tabNodeIds: string[];
 }
 
 export const availableWorkspacesFromCatalogue = (
@@ -32,6 +34,7 @@ export const useWorkspaceQueries = ({
   isAuthenticated,
   activeNodeId,
   selectedNodeIds,
+  tabNodeIds,
 }: WorkspaceQueriesParams) => {
   const workspacesQuery = useQuery({
     queryKey: queryKeys.workspaceList,
@@ -99,6 +102,10 @@ export const useWorkspaceQueries = ({
     .map((id: string) => nodes.find((node) => node.id === id))
     .filter((n): n is GraphNode => Boolean(n));
 
+  const tabNodes = tabNodeIds
+    .map((id: string) => nodes.find((node) => node.id === id))
+    .filter((n): n is GraphNode => Boolean(n));
+
   const queryLoadingState = {
     workspaces: workspacesQuery.isLoading,
     currentWorkspace: workspacesQuery.isLoading,
@@ -114,6 +121,7 @@ export const useWorkspaceQueries = ({
     nodes,
     selectedNode,
     selectedNodes,
+    tabNodes,
     queryLoadingState,
     currentWorkspaceId,
     workspacesHydrated: workspacesQuery.isSuccess,

@@ -8,7 +8,7 @@ const POINTER_OFFSET = 14;
 
 /**
  * The chip that follows the pointer while a Data Block is dragged from the
- * Project Graph (Chao, 15 Nov 2026). It names the block and says where a
+ * Project Graph or the Data Blocks list (Chao, 15 Nov 2026). It names the block and says where a
  * release would put it. It ignores the pointer, so the box underneath is
  * still found.
  * Rendered by: WorkspaceShell, beside the carried-stack follower.
@@ -20,10 +20,12 @@ export function DataBlockDragLayer() {
   const blocked = resolution.kind === 'target' && Boolean(resolution.blockedReason);
   const hint =
     resolution.kind === 'target'
-      ? (resolution.blockedReason ?? `Add to ${resolution.title}`)
+      ? (resolution.blockedReason ?? resolution.hint ?? `Add to ${resolution.title}`)
       : resolution.kind === 'choose-box'
         ? 'Drop on a highlighted box'
-        : 'Drag onto a tool’s Data Blocks box';
+        : drag.source === 'graph'
+          ? 'Drag onto a tool’s Data Blocks box, or onto the Data Editor'
+          : 'Drag onto a tool’s Data Blocks box';
 
   return createPortal(
     <div

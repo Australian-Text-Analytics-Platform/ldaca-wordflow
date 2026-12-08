@@ -74,6 +74,10 @@ interface WorkspaceSelectionTab {
   id: string;
   label: string;
   isActive: boolean;
+  /** Whether the tab stays when its Data Block is not selected. */
+  isPinned: boolean;
+  /** Whether the Data Block is selected; unpinning an unselected one closes its tab. */
+  isSelected: boolean;
 }
 
 export interface WorkspaceSelectionTabsState {
@@ -84,6 +88,8 @@ export interface WorkspaceSelectionTabsState {
   onTabChange: (nodeId: string) => void;
   onTabClose: (nodeId: string) => void;
   onTabReorder: (orderedNodeIds: string[]) => void;
+  /** Pins or unpins a tab. */
+  onTabTogglePin: (nodeId: string) => void;
   /** Renames the Data Block behind a tab (double-click the active tab, issue 206). */
   onTabRename?: (nodeId: string, name: string) => Promise<unknown>;
 }
@@ -186,9 +192,11 @@ const toolColumns = (tool: DataEditorTool, nodeData: NodeDataResponse): string[]
 
 export const useWorkspaceDataTable = (): WorkspaceDataTableViewModel => {
   const { currentWorkspaceId } = useWorkspaceData();
-  const { activeNodeId, selectedNode, selectedNodes, selectedNodeIds } = useWorkspaceSelection();
+  const { activeNodeId, selectedNode, selectedNodeIds, tabNodes, tabNodeIds, pinnedNodeIds } =
+    useWorkspaceSelection();
   const {
     castColumn,
+    filterNode,
     renameColumn,
     deleteColumn,
     deleteColumns,
@@ -200,16 +208,17 @@ export const useWorkspaceDataTable = (): WorkspaceDataTableViewModel => {
     activateNode,
     reorderSelectedNodes,
     removeNode,
+    togglePinnedNode,
   } = useWorkspaceActions();
 
-  const multiSelectedNodes = selectedNodes.filter(Boolean);
   // The tab strip also carries the Data Editor title and renaming, so it
-  // shows from one selected block up (issue 206).
-  const shouldShowTabs = selectedNodeIds.length > 0;
+  // shows from one tab up (issue 206). A tab is a selected Data Block or a
+  // pinned one.
+  const shouldShowTabs = tabNodeIds.length > 0;
 
   const nodeById = (() => {
-    const map = new Map<string, (typeof multiSelectedNodes)[number]>();
-    multiSelectedNodes.forEach((node) => {
+    const map = new Map<string, (typeof tabNodes)[number]>();
+    tabNodes.forEach((node) => {
       if (node.id) {
         map.set(node.id, node);
       }
@@ -217,26 +226,26 @@ export const useWorkspaceDataTable = (): WorkspaceDataTableViewModel => {
     return map;
   })();
 
-  const displayTabIds = shouldShowTabs ? selectedNodeIds : [];
+  const displayTabIds = tabNodeIds;
 
   const activeTabIndex = displayTabIds.findIndex((id) => id === activeNodeId);
   const tabPosition = activeTabIndex >= 0 ? activeTabIndex + 1 : displayTabIds.length > 0 ? 1 : 0;
 
   /**
-   * Promotes a selected node tab to the active node.
+   * Shows a tab's Data Block.
    * Called by: `WorkspaceSelectionTabs` when a user activates a tab.
-   * Why: tab activation changes the active pointer without changing membership
-   * or order.
+   * Why: tab activation changes the active pointer without changing the tabs,
+   * their order or the selection.
    */
   const handleTabChange = (nodeId: string) => {
-    if (!nodeId || nodeId === activeNodeId || !selectedNodeIds.includes(nodeId)) {
+    if (!nodeId || nodeId === activeNodeId || !tabNodeIds.includes(nodeId)) {
       return;
     }
     activateNode(nodeId);
   };
 
   /**
-   * Removes a node from the multi-selection tab strip.
+   * Closes a tab: its Data Block is deselected and unpinned.
    * Called by: `WorkspaceSelectionTabs` close controls.
    * Why: the selection store owns active fallback when either an active or
    * non-active tab closes.
@@ -464,7 +473,7 @@ export const useWorkspaceDataTable = (): WorkspaceDataTableViewModel => {
           nodeName: toolState.nodeName,
           onKeepEditing: () => {
             const selection = useSelectionStore.getState();
-            if (selection.selectedNodeIds.includes(toolNodeId)) {
+            if (selection.tabNodeIds.includes(toolNodeId)) {
               selection.activateNode(toolNodeId);
             } else {
               selection.replaceSelectedNodes(
@@ -480,7 +489,7 @@ export const useWorkspaceDataTable = (): WorkspaceDataTableViewModel => {
   const header: WorkspaceDataTableHeaderInfo = {
     nodeLabel: resolveNodeDisplayLabel(selectedNode) ?? 'Unknown Data Block',
     tabPosition,
-    totalTabs: selectedNodeIds.length,
+    totalTabs: tabNodeIds.length,
     isEmptyTable: nodeData.rows.length === 0,
     canUndo: selectedNode?.can_undo ?? false,
     canRedo: selectedNode?.can_redo ?? false,
@@ -524,14 +533,21 @@ export const useWorkspaceDataTable = (): WorkspaceDataTableViewModel => {
 
   const tabs: WorkspaceSelectionTabsState = {
     shouldShowTabs,
-    tabs: displayTabIds.map((id) =>
-      buildTabDescriptor(id, resolveNodeDisplayLabel(nodeById.get(id)) ?? id, id === activeNodeId),
-    ),
+    tabs: displayTabIds.map((id) => ({
+      ...buildTabDescriptor(
+        id,
+        resolveNodeDisplayLabel(nodeById.get(id)) ?? id,
+        id === activeNodeId,
+      ),
+      isPinned: pinnedNodeIds.includes(id),
+      isSelected: selectedNodeIds.includes(id),
+    })),
     tabPosition,
-    totalTabs: selectedNodeIds.length,
+    totalTabs: tabNodeIds.length,
     onTabChange: handleTabChange,
     onTabClose: handleTabClose,
     onTabReorder: handleTabReorder,
+    onTabTogglePin: togglePinnedNode,
     onTabRename: (nodeId: string, name: string) => renameNode(nodeId, name),
   };
 
@@ -579,10 +595,17 @@ export const useWorkspaceDataTable = (): WorkspaceDataTableViewModel => {
       if (emptied && rows) {
         const label = castTypeLabel(targetType);
         const share = Math.max(1, Math.round((emptied / rows) * 100));
+        // Converted into a new column, the values are empty there and the
+        // column itself keeps them.
+        const newColumn = extras?.output_column ?? null;
+        const now =
+          newColumn === null
+            ? `${emptied === 1 ? 'is' : 'are'} now empty`
+            : `${emptied === 1 ? 'is' : 'are'} empty in "${newColumn}"`;
         const title =
           emptied === 1
-            ? `1 value in "${column}" could not be converted to ${label} and is now empty.`
-            : `${emptied.toLocaleString()} of ${rows.toLocaleString()} values in "${column}" (${String(share)}%) could not be converted to ${label} and are now empty.`;
+            ? `1 value in "${column}" could not be converted to ${label} and ${now}.`
+            : `${emptied.toLocaleString()} of ${rows.toLocaleString()} values in "${column}" (${String(share)}%) could not be converted to ${label} and ${now}.`;
         // The page only matches the row while the table is not sorted.
         const page = nodeTableRequest.sort_by
           ? ''
@@ -591,8 +614,12 @@ export const useWorkspaceDataTable = (): WorkspaceDataTableViewModel => {
           firstRow !== null
             ? `The first is row ${firstRow.toLocaleString()}${page}${firstValue !== null ? `: "${firstValue}"` : ''}. `
             : '';
+        const undoes =
+          newColumn === null
+            ? `Undo restores ${emptied === 1 ? 'it' : 'them'}.`
+            : `"${column}" is unchanged. Undo removes the new column.`;
         toast.warning(title, {
-          description: `${where}Undo restores ${emptied === 1 ? 'it' : 'them'}.`,
+          description: `${where}${undoes}`,
           duration: 15_000,
           action: {
             label: 'Undo',
@@ -610,6 +637,28 @@ export const useWorkspaceDataTable = (): WorkspaceDataTableViewModel => {
       nodeTableRequest.page_size,
       nodeTableRequest.sort_by,
     ],
+  );
+
+  /**
+   * Puts the rows whose column holds one of the values in a Derived Data
+   * Block, as every row filter does, named after the block and the column.
+   */
+  const selectedNodeLabel = resolveNodeDisplayLabel(selectedNode);
+  const handleAddRowsWithValues = useCallback(
+    async (column: string, values: string[]) => {
+      if (!selectedNodeIdForCallbacks) throw new Error('No Data Block selected');
+      // A Data Block's name can't hold path separators or "..".
+      const name = `${selectedNodeLabel ?? 'Data Block'}_${column}_not_converted`
+        .replace(/[\\/]/g, '_')
+        .replace(/\.{2,}/g, '.');
+      const created = await filterNode(selectedNodeIdForCallbacks, {
+        conditions: [{ column, operator: 'in', value: values }],
+        logic: 'and',
+        name,
+      });
+      return created.name;
+    },
+    [selectedNodeIdForCallbacks, selectedNodeLabel, filterNode],
   );
 
   /** Renames a column on the active Data Block. */
@@ -659,6 +708,7 @@ export const useWorkspaceDataTable = (): WorkspaceDataTableViewModel => {
     nodeId: selectedNode?.id,
     documentColumn: selectedNode?.document ?? undefined,
     onCast: selectedNodeIdForCallbacks ? handleCast : undefined,
+    onAddRowsWithValues: selectedNodeIdForCallbacks ? handleAddRowsWithValues : undefined,
     onRenameColumn: selectedNodeIdForCallbacks ? handleRenameColumn : undefined,
     onDeleteColumn: selectedNodeIdForCallbacks ? handleDeleteColumn : undefined,
     onRefreshSchema: selectedNodeIdForCallbacks ? handleRefreshSchema : undefined,

@@ -34,6 +34,43 @@ describe('resolveAnnotationProviderConfiguration', () => {
     );
   });
 
+  it('starts a fresh tab with the provider last used, the Project before the person', () => {
+    const [first, second, third] = configurations.map((configuration) => configuration.id);
+    const resolve = (lastUsedIds: (string | undefined)[]) =>
+      resolveAnnotationProviderConfiguration(configurations, null, null, lastUsedIds)?.id;
+
+    expect(resolve([third, second])).toBe(third);
+    // A Project that has not used a provider yet starts with the person's.
+    expect(resolve([undefined, second])).toBe(second);
+    // A provider that was deleted is passed over.
+    expect(resolve(['deleted-id', second])).toBe(second);
+    expect(resolve(['deleted-id', undefined])).toBe(first);
+  });
+
+  it('passes over a last-used provider that has lost its key', () => {
+    expect(
+      resolveAnnotationProviderConfiguration(
+        [configurations[0]!, { ...configurations[1]!, has_api_key: false }],
+        null,
+        null,
+        [configurations[1]!.id],
+      )?.id,
+    ).toBe(configurations[0]!.id);
+  });
+
+  it('keeps a saved selection whatever was used last elsewhere', () => {
+    expect(
+      resolveAnnotationProviderConfiguration(configurations, configurations[0]!.id, 'openrouter', [
+        configurations[2]!.id,
+      ])?.id,
+    ).toBe(configurations[0]!.id);
+    expect(
+      resolveAnnotationProviderConfiguration(configurations, 'deleted-id', 'openrouter', [
+        configurations[2]!.id,
+      ]),
+    ).toBeNull();
+  });
+
   it('clears a deleted configuration instead of switching to another account', () => {
     expect(
       resolveAnnotationProviderConfiguration(

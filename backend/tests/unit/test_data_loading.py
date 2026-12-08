@@ -102,6 +102,58 @@ def test_authoritative_inference_resolves_multiple_late_mixed_columns(
     ]
 
 
+def test_a_column_with_no_values_is_read_as_text(tmp_path: Path) -> None:
+    """An all-empty column has no type of its own; it is text, not "other"."""
+    path = tmp_path / "empty-column.parquet"
+    pl.DataFrame(
+        {
+            "name": ["A01a", "A01b"],
+            "annotation_of": [None, None],
+            "tags": [[], None],
+            "size": [1, 2],
+        }
+    ).write_parquet(path)
+
+    loaded = materialize_data_file(path)
+    assert loaded.schema["annotation_of"] == pl.Null
+    assert loaded.schema["tags"] == pl.List(pl.Null)
+
+    normalized, changes = normalize_dtypes(loaded)
+
+    assert normalized.schema == {
+        "name": pl.String,
+        "annotation_of": pl.String,
+        "tags": pl.List(pl.String),
+        "size": pl.Int64,
+    }
+    # Still empty: nothing is made up.
+    assert normalized["annotation_of"].to_list() == [None, None]
+    assert normalized["tags"].to_list() == [[], None]
+    assert [
+        (change["column"], change["from_dtype"], change["to_dtype"])
+        for change in changes
+    ] == [
+        ("annotation_of", "Null", "String"),
+        ("tags", "List(Null)", "List(String)"),
+    ]
+    # Nobody would notice either change, so the reasons say so: the import
+    # notice lists only changes that can be seen.
+    assert all("a change you won't see" in change["reason"] for change in changes)
+
+
+def test_a_json_field_that_is_always_null_is_read_as_text(tmp_path: Path) -> None:
+    path = tmp_path / "nulls.json"
+    path.write_text(
+        json.dumps([{"id": 1, "note": None}, {"id": 2, "note": None}]),
+        encoding="utf-8",
+    )
+
+    normalized, _ = normalize_dtypes(materialize_data_file(path))
+
+    assert normalized.schema == {"id": pl.Int64, "note": pl.String}
+    assert normalized["note"].to_list() == [None, None]
+
+
 @pytest.mark.parametrize("extension", ["csv", "tsv"])
 def test_delimited_preview_loader_preserves_raw_lexemes(
     tmp_path: Path,

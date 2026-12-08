@@ -48,8 +48,19 @@ export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
       selectedNodes: ws.selectedNodes,
       activeNodeId: ws.activeNodeId,
       selectedNodeIds: ws.selectedNodeIds,
+      tabNodes: ws.tabNodes,
+      tabNodeIds: ws.tabNodeIds,
+      pinnedNodeIds: ws.pinnedNodeIds,
     }),
-    [ws.selectedNode, ws.selectedNodes, ws.activeNodeId, ws.selectedNodeIds],
+    [
+      ws.selectedNode,
+      ws.selectedNodes,
+      ws.activeNodeId,
+      ws.selectedNodeIds,
+      ws.tabNodes,
+      ws.tabNodeIds,
+      ws.pinnedNodeIds,
+    ],
   );
 
   const statusValue = useMemo(

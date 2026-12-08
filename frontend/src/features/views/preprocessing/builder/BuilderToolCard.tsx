@@ -21,6 +21,8 @@ export interface BuilderToolCardProps {
   helpKey: string;
   helpLabel: string;
   tooltip: string;
+  /** Shown at the right of the title row, such as a tool's Advanced switch (issue 543). */
+  headerAction?: ReactNode;
   renderNodeInputsPanel?: () => ReactNode;
   workspaceId: string | null;
   sourceNodeId: string | null;
@@ -60,6 +62,7 @@ export function BuilderToolCard({
   helpKey,
   helpLabel,
   tooltip,
+  headerAction,
   renderNodeInputsPanel,
   workspaceId,
   sourceNodeId,
@@ -121,11 +124,14 @@ export function BuilderToolCard({
     <div className="space-y-4">
       <Card>
         <CardHeader className="space-y-0 pb-4">
-          <CardTitle className="flex items-center gap-2">
-            {icon}
-            {title}
-            <HelpIcon targetKey={helpKey} label={helpLabel} tooltip={tooltip} />
-          </CardTitle>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <CardTitle className="flex items-center gap-2">
+              {icon}
+              {title}
+              <HelpIcon targetKey={helpKey} label={helpLabel} tooltip={tooltip} />
+            </CardTitle>
+            {headerAction}
+          </div>
           {subtitle ? <p className="pt-1 text-body text-description">{subtitle}</p> : null}
         </CardHeader>
         <CardContent className="space-y-4 pt-0">

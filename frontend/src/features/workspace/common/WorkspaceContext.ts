@@ -17,6 +17,11 @@ export interface WorkspaceSelectionSlice {
   selectedNodes: WorkspaceInternal['selectedNodes'];
   activeNodeId: WorkspaceInternal['activeNodeId'];
   selectedNodeIds: WorkspaceInternal['selectedNodeIds'];
+  /** The Data Editor's tabs, in order: the selected Data Blocks and the pinned ones. */
+  tabNodes: WorkspaceInternal['tabNodes'];
+  tabNodeIds: WorkspaceInternal['tabNodeIds'];
+  /** Tabs that stay when their Data Block is not selected. */
+  pinnedNodeIds: WorkspaceInternal['pinnedNodeIds'];
 }
 
 export interface WorkspaceStatusSlice {

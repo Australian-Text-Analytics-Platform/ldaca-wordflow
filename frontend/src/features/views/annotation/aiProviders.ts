@@ -54,15 +54,23 @@ export function canAnnotate(
 /** Resolve a saved selection without silently switching a tab to another account.
  *
  * A missing persisted UUID means its configuration was deleted, so callers clear
- * that tab. Only a genuinely fresh tab may choose the first usable connection.
+ * that tab. Only a genuinely fresh tab may choose a connection: the first of
+ * `lastUsedIds` (the Project's, then the person's) that is still usable, or
+ * else the first usable one in the list.
  */
 export function resolveAnnotationProviderConfiguration(
   configurations: AnnotationProviderConfigurationResource[],
   selectedId: string | null,
   selectedType: AnnotationProviderType | null,
+  lastUsedIds: readonly (string | null | undefined)[] = [],
 ): AnnotationProviderConfigurationResource | null {
   const selected = configurations.find((configuration) => configuration.id === selectedId);
   if (selected) return selected;
   if (selectedId || selectedType) return null;
-  return configurations.find((configuration) => canListModels(configuration)) ?? null;
+  const usable = configurations.filter((configuration) => canListModels(configuration));
+  for (const id of lastUsedIds) {
+    const lastUsed = usable.find((configuration) => configuration.id === id);
+    if (lastUsed) return lastUsed;
+  }
+  return usable[0] ?? null;
 }

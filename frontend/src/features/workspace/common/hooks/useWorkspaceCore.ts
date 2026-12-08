@@ -12,12 +12,18 @@ const useSelectionSlice = () =>
     useShallow((state) => ({
       activeNodeId: state.activeNodeId,
       selectedNodeIds: state.selectedNodeIds,
+      pinnedNodeIds: state.pinnedNodeIds,
+      tabNodeIds: state.tabNodeIds,
       activateNode: state.activateNode,
       reorderSelectedNodes: state.reorderSelectedNodes,
       removeNode: state.removeNode,
       replaceSelectedNodes: state.replaceSelectedNodes,
       toggleNode: state.toggleNode,
       clearSelection: state.clearSelection,
+      togglePinnedNode: state.togglePinnedNode,
+      openPinnedNode: state.openPinnedNode,
+      pruneNodes: state.pruneNodes,
+      resetSelection: state.resetSelection,
     })),
   );
 
@@ -36,12 +42,18 @@ export const useWorkspaceCore = () => {
   const {
     activeNodeId,
     selectedNodeIds,
+    pinnedNodeIds,
+    tabNodeIds,
     activateNode,
     reorderSelectedNodes,
     removeNode,
     replaceSelectedNodes,
     toggleNode,
     clearSelection,
+    togglePinnedNode,
+    openPinnedNode,
+    pruneNodes,
+    resetSelection,
   } = useSelectionSlice();
 
   return {
@@ -49,11 +61,17 @@ export const useWorkspaceCore = () => {
     userId: user?.id ?? '__anonymous__',
     activeNodeId,
     selectedNodeIds,
+    pinnedNodeIds,
+    tabNodeIds,
     activateNode,
     reorderSelectedNodes,
     removeNode,
     replaceSelectedNodes,
     toggleNode,
     clearSelection,
+    togglePinnedNode,
+    openPinnedNode,
+    pruneNodes,
+    resetSelection,
   } as const;
 };

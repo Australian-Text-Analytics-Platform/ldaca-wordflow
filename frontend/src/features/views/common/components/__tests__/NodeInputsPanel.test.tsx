@@ -92,7 +92,7 @@ describe('NodeInputsPanel', () => {
           clientY: 0,
           target: document.body,
         } as unknown as React.PointerEvent,
-        { nodeId: 'node-9', name: 'Corpus Z' },
+        { nodeId: 'node-9', name: 'Corpus Z', source: 'graph' },
       );
       const move = new MouseEvent('pointermove', { clientX: 40, clientY: 0 });
       Object.defineProperty(move, 'pointerId', { value: 1 });

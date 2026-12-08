@@ -40,6 +40,7 @@ import { useWorkspaceDataTable } from '../useWorkspaceDataTable';
 const activateNode = vi.fn();
 const reorderSelectedNodes = vi.fn();
 const removeNode = vi.fn();
+const togglePinnedNode = vi.fn();
 
 const makeArrowPage = (
   columns: { name: string; field: Field }[] = [
@@ -74,6 +75,7 @@ describe('useWorkspaceDataTable', () => {
     activateNode.mockReset();
     reorderSelectedNodes.mockReset();
     removeNode.mockReset();
+    togglePinnedNode.mockReset();
     queryWorkspaceSqlTableMock.mockReset();
     queryWorkspaceSqlTableMock.mockResolvedValue(makeArrowPage());
     useWorkspaceDataMock.mockReturnValue({
@@ -89,12 +91,16 @@ describe('useWorkspaceDataTable', () => {
       selectedNode: selectedNodes[1],
       selectedNodes,
       selectedNodeIds: selectedNodes.map((node) => node.id),
+      tabNodes: selectedNodes,
+      tabNodeIds: selectedNodes.map((node) => node.id),
+      pinnedNodeIds: [],
     });
     useWorkspaceStatusMock.mockReturnValue({ isLoading: { nodeData: false } });
     useWorkspaceActionsMock.mockReturnValue({
       activateNode,
       reorderSelectedNodes,
       removeNode,
+      togglePinnedNode,
       castColumn: vi.fn(),
       renameColumn: vi.fn(),
       deleteColumn: vi.fn(),
@@ -125,6 +131,42 @@ describe('useWorkspaceDataTable', () => {
     expect(activateNode).toHaveBeenCalledWith('node-c');
     expect(removeNode).toHaveBeenCalledWith('node-a');
     expect(reorderSelectedNodes).toHaveBeenCalledWith(['node-c', 'node-b', 'node-a']);
+  });
+
+  it('shows a pinned tab for a Data Block that is not selected, and can show it', () => {
+    const nodes = [
+      { id: 'node-a', name: 'A', shape: [100, 1] },
+      { id: 'node-b', name: 'B', shape: [1_000, 1] },
+    ];
+    useWorkspaceSelectionMock.mockReturnValue({
+      activeNodeId: 'node-a',
+      selectedNode: nodes[0],
+      selectedNodes: [nodes[0]],
+      selectedNodeIds: ['node-a'],
+      tabNodes: nodes,
+      tabNodeIds: ['node-a', 'node-b'],
+      pinnedNodeIds: ['node-b'],
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const { result } = renderHook(() => useWorkspaceDataTable(), {
+      wrapper: createWrapper(queryClient),
+    });
+
+    expect(result.current.tabs.shouldShowTabs).toBe(true);
+    expect(result.current.tabs.totalTabs).toBe(2);
+    expect(result.current.tabs.tabs).toEqual([
+      { id: 'node-a', label: 'A', isActive: true, isPinned: false, isSelected: true },
+      { id: 'node-b', label: 'B', isActive: false, isPinned: true, isSelected: false },
+    ]);
+
+    act(() => {
+      result.current.tabs.onTabChange('node-b');
+      result.current.tabs.onTabTogglePin('node-a');
+    });
+    expect(activateNode).toHaveBeenCalledWith('node-b');
+    expect(togglePinnedNode).toHaveBeenCalledWith('node-a');
   });
 
   it('uses one complete request object for the query key and SDK request', async () => {
@@ -291,6 +333,53 @@ describe('useWorkspaceDataTable', () => {
     expect(toastWarningMock).toHaveBeenCalledTimes(1);
   });
 
+  it('says where the values are empty when a type change wrote a new column', async () => {
+    const castColumn = vi.fn().mockResolvedValue({
+      node: {},
+      emptied: 1,
+      rows: 40,
+      firstRow: 3,
+      firstValue: 'soon',
+    });
+    useWorkspaceActionsMock.mockReturnValue({ ...useWorkspaceActionsMock(), castColumn });
+    toastWarningMock.mockReset();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useWorkspaceDataTable(), {
+      wrapper: createWrapper(queryClient),
+    });
+
+    await act(async () => {
+      await result.current.table.onCast?.('when', 'date', { output_column: 'when_date' });
+    });
+    const [message, options] = toastWarningMock.mock.calls[0]!;
+    expect(message).toBe(
+      '1 value in "when" could not be converted to date and is empty in "when_date".',
+    );
+    expect(options.description).toMatch(
+      /^The first is row 3 \(page \d+\): "soon"\. "when" is unchanged\. Undo removes the new column\.$/,
+    );
+  });
+
+  it('puts rows holding given values in a Data Block named after the block and column', async () => {
+    const filterNode = vi.fn().mockResolvedValue({ id: 'new', name: 'made by the server' });
+    useWorkspaceActionsMock.mockReturnValue({ ...useWorkspaceActionsMock(), filterNode });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useWorkspaceDataTable(), {
+      wrapper: createWrapper(queryClient),
+    });
+
+    let name: string | undefined;
+    await act(async () => {
+      name = await result.current.table.onAddRowsWithValues?.('a/b', ['n/a', 'soon']);
+    });
+    expect(name).toBe('made by the server');
+    const [nodeId, request] = filterNode.mock.calls[0]!;
+    expect(nodeId).toBe('node-b');
+    expect(request.conditions).toEqual([{ column: 'a/b', operator: 'in', value: ['n/a', 'soon'] }]);
+    // A Data Block's name can't hold a path separator.
+    expect(request.name).toMatch(/_a_b_not_converted$/);
+  });
+
   it('uses the selected Data Block shape as the exact Data View row count', () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -314,6 +403,9 @@ describe('useWorkspaceDataTable', () => {
       selectedNode,
       selectedNodes: [selectedNode],
       selectedNodeIds: [selectedNode.id],
+      tabNodes: [selectedNode],
+      tabNodeIds: [selectedNode.id],
+      pinnedNodeIds: [],
     });
     queryWorkspaceSqlTableMock.mockResolvedValue(makeArrowPage(undefined, undefined, true));
 
@@ -388,6 +480,9 @@ describe('useWorkspaceDataTable', () => {
       selectedNode: nextNode,
       selectedNodes: [nextNode],
       selectedNodeIds: [nextNode.id],
+      tabNodes: [nextNode],
+      tabNodeIds: [nextNode.id],
+      pinnedNodeIds: [],
     });
     rerender();
 

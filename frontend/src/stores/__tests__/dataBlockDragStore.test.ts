@@ -12,7 +12,7 @@ import {
   useDataBlockDragStore,
 } from '../dataBlockDragStore';
 
-const block = { nodeId: 'node-1', name: 'tweets' };
+const block = { nodeId: 'node-1', name: 'tweets', source: 'graph' as const };
 let underPointer: Element | null = null;
 const cleanups: (() => void)[] = [];
 
@@ -22,7 +22,7 @@ const pointer = (type: string, x: number, y: number) => {
   window.dispatchEvent(event);
 };
 
-const press = (target: Element = document.body) => {
+const press = (target: Element = document.body, source: 'graph' | 'list' = 'graph') => {
   startDataBlockDragGesture(
     {
       button: 0,
@@ -32,12 +32,20 @@ const press = (target: Element = document.body) => {
       clientY: 0,
       target,
     } as unknown as ReactPointerEvent,
-    block,
+    { ...block, source },
   );
 };
 
 /** An inputs box on screen, registered as a drop target. */
-const addBox = (id: string, options: { blockedReason?: string } = {}) => {
+const addBox = (
+  id: string,
+  options: {
+    blockedReason?: string;
+    hint?: string;
+    source?: 'graph' | 'list';
+    standalone?: boolean;
+  } = {},
+) => {
   const zone = document.querySelector(`[${DROP_ZONE_ATTRIBUTE}]`);
   const box = document.createElement('div');
   box.setAttribute(DROP_TARGET_ATTRIBUTE, id);
@@ -151,5 +159,56 @@ describe('dragging a Data Block from the graph (Chao, 15 Nov 2026)', () => {
     press(button);
     pointer('pointermove', 20, 0);
     expect(useDataBlockDragStore.getState().drag).toBeNull();
+  });
+
+  describe('a target outside the tool, such as the Data Editor (Chao, 4 Dec 2026)', () => {
+    /** The Data Editor: beside the tool, and only for drags from the graph. */
+    const addDataEditor = () => {
+      const editor = addBox('data-editor', {
+        hint: 'Open as a pinned tab',
+        source: 'graph',
+        standalone: true,
+      });
+      document.body.append(editor.box);
+      return editor;
+    };
+
+    it('takes a block dragged from the graph, and says what a release does', () => {
+      const { box, add } = addDataEditor();
+      underPointer = box;
+      press();
+      pointer('pointermove', 20, 0);
+      expect(useDataBlockDragStore.getState().drag).toMatchObject({
+        source: 'graph',
+        resolution: { kind: 'target', id: 'data-editor', hint: 'Open as a pinned tab' },
+      });
+      pointer('pointerup', 20, 0);
+      expect(add).toHaveBeenCalledWith('node-1');
+    });
+
+    it('leaves a block dragged from the Data Blocks list alone', () => {
+      const { box, add } = addDataEditor();
+      underPointer = box;
+      press(document.body, 'list');
+      pointer('pointermove', 20, 0);
+      expect(useDataBlockDragStore.getState().drag).toMatchObject({
+        source: 'list',
+        resolution: { kind: 'none' },
+      });
+      pointer('pointerup', 20, 0);
+      expect(add).not.toHaveBeenCalled();
+    });
+
+    it('is never the box a release elsewhere on the tool goes to', () => {
+      const editor = addDataEditor();
+      const first = addBox('a');
+      underPointer = document.getElementById('elsewhere');
+      press();
+      pointer('pointermove', 20, 0);
+      pointer('pointerup', 20, 0);
+      expect(first.add).toHaveBeenCalledWith('node-1');
+      expect(editor.add).not.toHaveBeenCalled();
+      expect(toastMocks.info).not.toHaveBeenCalled();
+    });
   });
 });

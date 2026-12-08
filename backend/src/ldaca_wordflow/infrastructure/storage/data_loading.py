@@ -891,6 +891,36 @@ def normalize_dtypes(
                     ),
                 }
             )
+        elif dtype == pl.Null:
+            # A column with no value in any row has no type of its own, and
+            # the Data Editor could only call it "other". Read as text, an
+            # empty column can be filled, converted and joined like any other.
+            casts.append(pl.col(col).cast(pl.String).alias(col))
+            changes.append(
+                {
+                    "column": col,
+                    "from_dtype": "Null",
+                    "to_dtype": "String",
+                    "reason": (
+                        "every cell is empty, so Wordflow reads the column as "
+                        "text (a change you won't see)"
+                    ),
+                }
+            )
+        elif isinstance(dtype, pl.List) and dtype.inner == pl.Null:
+            # The same for lists that are all empty or missing.
+            casts.append(pl.col(col).cast(pl.List(pl.String)).alias(col))
+            changes.append(
+                {
+                    "column": col,
+                    "from_dtype": str(dtype),
+                    "to_dtype": str(pl.List(pl.String)),
+                    "reason": (
+                        "every list is empty, so Wordflow reads the column as "
+                        "lists of text (a change you won't see)"
+                    ),
+                }
+            )
 
     if casts:
         df = df.with_columns(casts)

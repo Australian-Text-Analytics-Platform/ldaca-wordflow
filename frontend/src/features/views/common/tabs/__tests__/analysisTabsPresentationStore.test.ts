@@ -4,6 +4,7 @@ import {
   ANALYSIS_TABS_PRESENTATION_STORAGE_KEY,
   analysisTabSettingsKey,
   analysisTabsPresentationKey,
+  lastAiProviderKey,
   migrateAnalysisTabsPresentationV3,
   projectAiModelsKey,
   useAnalysisTabsPresentationStore,
@@ -16,6 +17,8 @@ describe('analysisTabsPresentationStore', () => {
       activeTabIds: {},
       tabSettings: {},
       projectAiModels: {},
+      projectAiProviders: {},
+      lastAiProviders: {},
     });
     localStorage.removeItem(ANALYSIS_TABS_PRESENTATION_STORAGE_KEY);
     localStorage.removeItem('ldaca-analysis-tab-presentation-v3');
@@ -100,8 +103,12 @@ describe('analysisTabsPresentationStore', () => {
     rememberTabSetting('user-2', 'workspace-1', 'tab-1', 'contextLength', '24');
 
     expect(useAnalysisTabsPresentationStore.getState().tabSettings).toEqual({
-      [analysisTabSettingsKey('user-1', 'workspace-1', 'tab-1')]: { contextLength: '12' },
-      [analysisTabSettingsKey('user-2', 'workspace-1', 'tab-1')]: { contextLength: '24' },
+      [analysisTabSettingsKey('user-1', 'workspace-1', 'tab-1')]: {
+        contextLength: '12',
+      },
+      [analysisTabSettingsKey('user-2', 'workspace-1', 'tab-1')]: {
+        contextLength: '24',
+      },
     });
   });
 
@@ -114,13 +121,45 @@ describe('analysisTabsPresentationStore', () => {
     rememberProjectAiModel('user-1', null, 'research', 'ignored');
 
     expect(useAnalysisTabsPresentationStore.getState().projectAiModels).toEqual({
-      [projectAiModelsKey('user-1', 'workspace-1')]: { research: 'gpt-oss-120b' },
+      [projectAiModelsKey('user-1', 'workspace-1')]: {
+        research: 'gpt-oss-120b',
+      },
       [projectAiModelsKey('user-1', 'workspace-2')]: { research: 'llama-4' },
     });
 
     pruneWorkspaces('user-1', ['workspace-2']);
     expect(useAnalysisTabsPresentationStore.getState().projectAiModels).toEqual({
       [projectAiModelsKey('user-1', 'workspace-2')]: { research: 'llama-4' },
+    });
+  });
+
+  it('remembers the provider last used per Project and per user, and forgets deleted Projects', () => {
+    const { rememberAiProvider, pruneWorkspaces } = useAnalysisTabsPresentationStore.getState();
+    rememberAiProvider('user-1', 'workspace-1', 'research');
+    rememberAiProvider('user-1', 'workspace-2', 'openai');
+    rememberAiProvider('user-1', 'workspace-1', 'anthropic');
+    rememberAiProvider('user-2', 'workspace-1', 'research');
+    rememberAiProvider('user-1', 'workspace-1', '');
+
+    expect(useAnalysisTabsPresentationStore.getState().projectAiProviders).toEqual({
+      [projectAiModelsKey('user-1', 'workspace-1')]: 'anthropic',
+      [projectAiModelsKey('user-1', 'workspace-2')]: 'openai',
+      [projectAiModelsKey('user-2', 'workspace-1')]: 'research',
+    });
+    expect(useAnalysisTabsPresentationStore.getState().lastAiProviders).toEqual({
+      [lastAiProviderKey('user-1')]: 'anthropic',
+      [lastAiProviderKey('user-2')]: 'research',
+    });
+
+    pruneWorkspaces('user-1', ['workspace-2']);
+    expect(useAnalysisTabsPresentationStore.getState().projectAiProviders).toEqual({
+      [projectAiModelsKey('user-1', 'workspace-2')]: 'openai',
+      [projectAiModelsKey('user-2', 'workspace-1')]: 'research',
+    });
+    // The person's own last provider outlives the Project it was used in.
+    expect(useAnalysisTabsPresentationStore.getState().lastAiProviders).toEqual({
+      [lastAiProviderKey('user-1')]: 'anthropic',
+      [lastAiProviderKey('user-2')]: 'research',
     });
   });
 });

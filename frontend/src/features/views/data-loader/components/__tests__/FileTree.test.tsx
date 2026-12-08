@@ -12,7 +12,7 @@ describe('FileTree project routing', () => {
     vi.restoreAllMocks();
   });
 
-  it('keeps the responsive Add action disabled when no project is selected', () => {
+  it('keeps the responsive Add action usable when no project is selected', () => {
     const onAddFile = vi.fn();
     render(
       <FileTree
@@ -33,9 +33,13 @@ describe('FileTree project routing', () => {
     );
 
     const addButton = screen.getByRole('button', { name: 'Add' });
-    expect(addButton).toBeDisabled();
+    // With no Project open, Add holds the file until one opens (fileAddDragStore).
+    expect(addButton).toBeEnabled();
     expect(addButton).toHaveAttribute('data-guidance', 'add-data-block');
-    expect(addButton).toHaveAttribute('title', 'Open a Project to add this file as a Data Block');
+    expect(addButton).toHaveAttribute(
+      'title',
+      'Add this file as a Data Block once you create or open a Project',
+    );
     expect(screen.getByText('Add')).toHaveClass('hidden', '@min-[640px]/file-row:inline');
     expect(screen.getByTestId('file-row-records.csv').children[2]).toHaveClass(
       '@container/file-row',
@@ -48,8 +52,9 @@ describe('FileTree project routing', () => {
     expect(screen.getByTestId('file-details-separator')).toHaveTextContent('|');
     expect(screen.getByTestId('file-size')).toHaveTextContent('10 B');
     expect(screen.getByTestId('file-name-viewport')).not.toHaveAttribute('title');
+    // The Data Loader holds the file until a Project opens.
     fireEvent.click(addButton);
-    expect(onAddFile).not.toHaveBeenCalled();
+    expect(onAddFile).toHaveBeenCalledWith('records.csv');
   });
 
   it('opens, selects and clears a folder a finished import asks to show (issue 235)', async () => {
@@ -192,7 +197,7 @@ describe('FileTree project routing', () => {
     );
     expect(
       screen.getByRole('button', { name: 'Add folder speeches as a Data Block' }),
-    ).toBeDisabled();
+    ).toBeEnabled();
 
     rerender(<FileTree {...props} hasWorkspaceSelected workspaceId="workspace-1" />);
     fireEvent.click(screen.getByRole('button', { name: 'Add folder speeches as a Data Block' }));

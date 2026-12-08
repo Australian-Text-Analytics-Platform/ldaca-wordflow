@@ -6,7 +6,14 @@ import uuid
 from collections.abc import Callable
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    field_validator,
+    model_validator,
+)
 
 from ...shared.json_data import JsonData
 from ..annotation import AnnotationProvider
@@ -225,16 +232,51 @@ class ConcatDerivation(_StrictModel):
     deduplicate: bool = False
 
 
+type JoinKey = str | list[str]
+
+
+def join_key_columns(value: JoinKey | None) -> list[str]:
+    """The columns of one side's join key, in pair order."""
+
+    if value is None:
+        return []
+    return [value] if isinstance(value, str) else list(value)
+
+
 class JoinDerivation(_StrictModel):
+    """A join on one pair of columns, or on several (issue 541).
+
+    One pair is a column name on each side, the shape every earlier version
+    wrote and reads. Several pairs are two lists of the same length, paired
+    by position: ``left_on[i]`` matches ``right_on[i]``. A list of one is
+    stored as its name, so a join on one pair is always saved the old way and
+    only a Project that holds a join on several pairs needs this version.
+    """
+
     kind: Literal["join"] = "join"
-    left_on: str | None = None
-    right_on: str | None = None
+    left_on: JoinKey | None = None
+    right_on: JoinKey | None = None
     how: Literal["inner", "left", "right", "full", "semi", "anti", "cross"] = "inner"
+
+    @field_validator("left_on", "right_on", mode="before")
+    @classmethod
+    def store_one_pair_as_a_name(cls, value: object) -> object:
+        if isinstance(value, list) and len(value) == 1:
+            return value[0]
+        return value
 
     @model_validator(mode="after")
     def validate_keys(self) -> JoinDerivation:
-        if self.how != "cross" and (not self.left_on or not self.right_on):
+        left = join_key_columns(self.left_on)
+        right = join_key_columns(self.right_on)
+        if self.how != "cross" and (not left or not right):
             raise ValueError("left_on and right_on are required for non-cross joins")
+        if len(left) != len(right):
+            raise ValueError("left_on and right_on must name the same number of columns")
+        if not all(left) or not all(right):
+            raise ValueError("a join column name cannot be empty")
+        if len(set(left)) != len(left) or len(set(right)) != len(right):
+            raise ValueError("a column can be used in one pair only")
         return self
 
 
@@ -679,6 +721,7 @@ __all__ = [
     "FilterScalar",
     "FilterValue",
     "JoinDerivation",
+    "JoinKey",
     "LiteralExpression",
     "NodeProvenance",
     "NodeReference",
@@ -696,6 +739,7 @@ __all__ = [
     "compose_provenance",
     "derivation_operation_from_model",
     "describe_provenance",
+    "join_key_columns",
     "node_reference",
     "referenced_node_ids",
     "validate_node_provenance",

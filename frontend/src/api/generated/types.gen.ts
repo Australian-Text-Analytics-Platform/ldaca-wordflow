@@ -1337,6 +1337,11 @@ export type CastExpressionOutput = {
  * CastNodeEditRequest
  *
  * Cast one column on the target Data Block.
+ *
+ * With ``output_column`` the converted values go into a new column right of
+ * the source, which stays as it is, so values that do not convert can still
+ * be read and fixed (Chao, 25 Nov 2026). Like every Data Block Edit it adds
+ * a column and never changes rows (ADR 0031).
  */
 export type CastNodeEditRequest = {
     /**
@@ -1383,6 +1388,10 @@ export type CastNodeEditRequest = {
      * Kind
      */
     kind?: 'cast';
+    /**
+     * Output Column
+     */
+    output_column?: string | null;
     /**
      * Strict
      */
@@ -2418,9 +2427,13 @@ export type ConversionCheckResource = {
      */
     failed: number;
     /**
-     * Failures
+     * Failed Distinct
      */
-    failures: Array<ConversionFailure>;
+    failed_distinct: number;
+    /**
+     * Failed Values
+     */
+    failed_values: Array<ConversionFailedValue>;
     /**
      * Non Empty
      */
@@ -2436,17 +2449,27 @@ export type ConversionCheckResource = {
 };
 
 /**
- * ConversionFailure
+ * ConversionFailedValue
+ *
+ * One distinct value that does not convert, and how many rows hold it.
  */
-export type ConversionFailure = {
+export type ConversionFailedValue = {
     /**
-     * Row
+     * Count
      */
-    row: number;
+    count: number;
+    /**
+     * First Row
+     */
+    first_row: number;
+    /**
+     * Shortened
+     */
+    shortened?: boolean;
     /**
      * Value
      */
-    value: string | null;
+    value: string;
 };
 
 /**
@@ -3917,6 +3940,14 @@ export type InvalidAnalysisIntegrity = {
 
 /**
  * JoinDerivation
+ *
+ * A join on one pair of columns, or on several (issue 541).
+ *
+ * One pair is a column name on each side, the shape every earlier version
+ * wrote and reads. Several pairs are two lists of the same length, paired
+ * by position: ``left_on[i]`` matches ``right_on[i]``. A list of one is
+ * stored as its name, so a join on one pair is always saved the old way and
+ * only a Project that holds a join on several pairs needs this version.
  */
 export type JoinDerivation = {
     /**
@@ -3927,15 +3958,11 @@ export type JoinDerivation = {
      * Kind
      */
     kind?: 'join';
-    /**
-     * Left On
-     */
-    left_on?: string | null;
-    /**
-     * Right On
-     */
-    right_on?: string | null;
+    left_on?: JoinKey | null;
+    right_on?: JoinKey | null;
 };
+
+export type JoinKey = string | Array<string>;
 
 /**
  * JoinNodeCreateRequest
@@ -3955,10 +3982,7 @@ export type JoinNodeCreateRequest = {
      * Left Node Id
      */
     left_node_id: string;
-    /**
-     * Left On
-     */
-    left_on?: string | null;
+    left_on?: JoinKey | null;
     /**
      * Name
      */
@@ -3967,10 +3991,7 @@ export type JoinNodeCreateRequest = {
      * Right Node Id
      */
     right_node_id: string;
-    /**
-     * Right On
-     */
-    right_on?: string | null;
+    right_on?: JoinKey | null;
 };
 
 export type JsonDataInput = string | number | number | boolean | Array<JsonDataInput> | {

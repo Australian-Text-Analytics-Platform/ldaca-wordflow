@@ -106,6 +106,7 @@ import {
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { useAiDefaultModels } from '@/features/preferences/useAiDefaultModels';
 import {
+  lastAiProviderKey,
   projectAiModelsKey,
   useAnalysisTabsPresentationStore,
 } from '@/features/views/common/tabs/analysisTabsPresentationStore';
@@ -158,7 +159,12 @@ interface ManualReview {
 
 type CreateColumnDialogState =
   | { kind: 'annotation'; nodeId: string; columns: string[] }
-  | { kind: 'correction'; nodeId: string; annotationColumn: string; columns: string[] };
+  | {
+      kind: 'correction';
+      nodeId: string;
+      annotationColumn: string;
+      columns: string[];
+    };
 
 /**
  * Preview and Review keep the codes the AI was given, since its labels were
@@ -354,6 +360,15 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
   const rememberProjectAiModel = useAnalysisTabsPresentationStore(
     (state) => state.rememberProjectAiModel,
   );
+  // The provider a new tab starts with: the one last chosen or run in this
+  // Project, or else in any Project on this device.
+  const projectAiProvider = useAnalysisTabsPresentationStore(
+    (state) => state.projectAiProviders[projectAiModelsKey(userId, currentWorkspaceId)],
+  );
+  const lastAiProvider = useAnalysisTabsPresentationStore(
+    (state) => state.lastAiProviders[lastAiProviderKey(userId)],
+  );
+  const rememberAiProvider = useAnalysisTabsPresentationStore((state) => state.rememberAiProvider);
   const providerModels = useMemo(
     () =>
       layerProviderModels(
@@ -367,13 +382,21 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
 
   useEffect(() => {
     if (selectedAiProvider) return;
-    // Wait for the server's providers, so a saved selection of one is kept
-    // and a new tab selects the first, and for the person's default models.
-    if (serverAiProviders === undefined || personAiDefaultModels === undefined) return;
+    // Wait for the whole provider list, so a saved selection is kept and a
+    // new tab can start with the provider last used, and for the person's
+    // default models.
+    if (
+      serverAiProviders === undefined ||
+      personAiDefaultModels === undefined ||
+      providerCredentials.isLoading
+    ) {
+      return;
+    }
     const fallback = resolveAnnotationProviderConfiguration(
       providerCredentials.annotationProviders,
       aiProviderConfigurationId,
       aiProviderType,
+      [projectAiProvider, lastAiProvider],
     );
     if (fallback) {
       selectAiProvider(fallback.id, fallback.provider, providerModels[fallback.id] ?? '');
@@ -384,7 +407,10 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     aiProviderConfigurationId,
     aiProviderType,
     clearAiProvider,
+    lastAiProvider,
+    projectAiProvider,
     providerCredentials.annotationProviders,
+    providerCredentials.isLoading,
     personAiDefaultModels,
     providerModels,
     selectAiProvider,
@@ -494,7 +520,10 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
         placeholder="Select annotation column"
         disabled={controlsLocked}
         options={[
-          { value: CREATE_ANNOTATION_COLUMN_ACTION, label: 'Start new annotation' },
+          {
+            value: CREATE_ANNOTATION_COLUMN_ACTION,
+            label: 'Start new annotation',
+          },
           ...selectedColumnOption,
           ...columns.map((column) => ({
             value: column,
@@ -562,7 +591,10 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
           field: columnFields.get(column),
         }))}
         onValueChange={(next) => {
-          setExampleAnnotationColumns((current) => ({ ...current, [nodeId]: next }));
+          setExampleAnnotationColumns((current) => ({
+            ...current,
+            [nodeId]: next,
+          }));
         }}
       />
     );
@@ -749,7 +781,12 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
   ) => {
     setNewColumnName('');
     setCreateColumnError(null);
-    setCreateColumnDialog({ kind: 'correction', nodeId, annotationColumn, columns });
+    setCreateColumnDialog({
+      kind: 'correction',
+      nodeId,
+      annotationColumn,
+      columns,
+    });
   };
 
   const [exampleFresh, setExampleFresh] = useState(false);
@@ -813,7 +850,10 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
         CLASS_DESCRIPTION_SELECTOR_ID,
         nodeInputsFromSelections([{ nodeId: created.id, column: 'class' }]),
       );
-      setDescriptionColumns((current) => ({ ...current, [created.id]: 'description' }));
+      setDescriptionColumns((current) => ({
+        ...current,
+        [created.id]: 'description',
+      }));
       toast.success('Created an empty Codebook Data Block.');
     } catch (error) {
       toastError(error, "Couldn't create the Codebook Data Block.");
@@ -1124,6 +1164,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
       currentAiRequest.provider_configuration_id,
       currentAiRequest.model,
     );
+    rememberAiProvider(userId, currentWorkspaceId, currentAiRequest.provider_configuration_id);
     await runAnalysis<Analysis>({
       action: 'preview',
       prepare: ensureNodeColors,
@@ -1171,6 +1212,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     ) {
       return;
     }
+    rememberAiProvider(userId, currentWorkspaceId, selectedAiProvider.id);
     await runAnalysis<Analysis>({
       action: 'run_all',
       prepare: ensureNodeColors,
@@ -1274,7 +1316,13 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
   ]);
 
   return (
-    <ToolModeContext value={{ advanced: toolMode.advanced, setAdvanced, viewId: toolMode.viewId }}>
+    <ToolModeContext
+      value={{
+        advanced: toolMode.advanced,
+        setAdvanced,
+        viewId: toolMode.viewId,
+      }}
+    >
       <section aria-label="Annotation Setup" className="flex min-h-0 flex-1 flex-col">
         <AnalysisSplitLayout
           viewId="annotation"
@@ -1513,6 +1561,8 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
                           selectedConfigurationId={aiProviderConfigurationId}
                           onProviderChange={(configuration, model) => {
                             selectAiProvider(configuration.id, configuration.provider, model);
+                            // The next new tab starts with this provider.
+                            rememberAiProvider(userId, currentWorkspaceId, configuration.id);
                           }}
                           onModelChange={setAiModel}
                           onModelCommit={(configurationId, model) => {
