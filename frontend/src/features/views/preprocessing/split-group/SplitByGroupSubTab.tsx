@@ -1,6 +1,6 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { type DragEvent, type ReactNode, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, Combine, Plus, Split, X } from 'lucide-react';
+import { ChevronDown, Combine, GripVertical, Plus, Split, X } from 'lucide-react';
 import HelpIcon from '@/components/help/HelpIcon';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -46,7 +46,9 @@ import {
   NO_GROUP_COLUMN_REASON,
   SPLIT_BY_HELP,
   SUGGESTED_GROUPS,
+  type GroupName,
   type ValueMerge,
+  canCombineGroups,
   combineValueGroups,
   dateBinCut,
   equalRangeCount,
@@ -62,11 +64,16 @@ import {
   groupPairCountSql,
   groupsByValues,
   mergeGroups,
+  nameGroups,
+  mergeScope,
+  madeUnder,
+  withMadeUnder,
   momentFromMicros,
   numberIntervalCount,
   parseMoment,
   rangeSql,
   removeValueFromGroup,
+  renameGroup,
   renameValueGroup,
   roundDateStart,
   roundNumberStart,
@@ -132,8 +139,10 @@ interface ColumnDraft {
   binCount: string;
   /** Minutes of elapsed time per Data Block; null while suggested. */
   stepMinutes: string | null;
-  /** Values of a text or true/false column combined into one group each (Advanced). */
+  /** Groups of the column combined into one each: values, or neighbouring ranges. */
   merges: ValueMerge[];
+  /** Names typed for groups of the column that are not combined. */
+  names: GroupName[];
 }
 
 const newDraft = (column = ''): ColumnDraft => ({
@@ -149,6 +158,7 @@ const newDraft = (column = ''): ColumnDraft => ({
   binCount: '5',
   stepMinutes: null,
   merges: [],
+  names: [],
 });
 
 /**
@@ -232,9 +242,8 @@ type ColumnRange = ReturnType<typeof useColumnRange>;
  * column's range) and the grouping they give.
  *
  * In Basic (`advanced` false) a typed start is not used: ranges begin at the
- * round start, and the typed one comes back with Advanced. The same goes for
- * combined values: in Basic every value is its own group. `limit` is the most
- * groups a suggested length may give.
+ * round start, and the typed one comes back with Advanced. Combined groups
+ * apply in both. `limit` is the most groups a suggested length may give.
  */
 function columnModel(range: ColumnRange, draft: ColumnDraft, advanced: boolean, limit: number) {
   const { column, kind, low, high, rangeKnown, rangeRead, firstMoment, lastMoment, hasTime } =
@@ -350,8 +359,11 @@ function columnModel(range: ColumnRange, draft: ColumnDraft, advanced: boolean, 
     grouping,
     most,
     suggesting,
-    // Values combined into one group each (issue 545).
-    merges: advanced && grouping?.kind === 'values' ? draft.merges : [],
+    // The groups combined into one each (issue 545), in Basic and Advanced:
+    // those made under this grouping.
+    merges: madeUnder(draft.merges, grouping),
+    // The names typed for groups that are not combined, under this grouping.
+    names: madeUnder(draft.names, grouping),
     // Numbers.
     low,
     high,
@@ -392,19 +404,26 @@ const suggestionLimit = (other: number | null): number =>
     : Math.max(1, Math.min(SUGGESTED_GROUPS, Math.floor(MAX_GROUPS / other)));
 
 /** A column's grouping as the count SQL and the groups take it; null until usable. */
-const columnSpec = (model: GroupColumn): GroupColumnSpec | null =>
+const columnSpec = (model: GroupColumn, twoColumns: boolean): GroupColumnSpec | null =>
   model.column && model.grouping
     ? {
         column: model.column,
         grouping: model.grouping,
         isCategory: model.isCategory,
-        merges: model.merges,
+        // Beside a second column only values are combined and named, in the
+        // chips above the list; combined and named ranges wait for the list
+        // of one column's groups.
+        merges: twoColumns && model.grouping.kind !== 'values' ? [] : model.merges,
+        names: twoColumns && model.grouping.kind !== 'values' ? [] : model.names,
       }
     : null;
 
-/** A column's own groups from its counted rows, with its combined values as one group each. */
+/** A column's own groups from its counted rows: combined ones as one group each, and under the names typed. */
 const columnGroups = (spec: GroupColumnSpec, rows: readonly Record<string, unknown>[]): Group[] =>
-  mergeGroups(spec.column, toGroups(spec.column, spec.grouping, rows), spec.merges ?? []);
+  nameGroups(
+    mergeGroups(spec.column, toGroups(spec.column, spec.grouping, rows), spec.merges ?? []),
+    spec.names ?? [],
+  );
 
 /** Where a date column's ranges start, in the words its groups are named in. */
 function dateStartLabel(model: GroupColumn): string {
@@ -709,262 +728,425 @@ function GroupColumnControls({
   return null;
 }
 
+/** What a combined group is made of, in the singular: "value" or "range". */
+const partNoun = (group: Group): string => (group.joined === 'ranges' ? 'range' : 'value');
+
 /**
- * The values of a text or true/false column as chips (issue 545, Advanced):
- * one chip dragged onto another makes one group of the two, and a chip's menu
- * does the same from the keyboard. A combined group is a box that holds a
- * small chip for each of its values, on as many rows as they need, so that it
- * looks combined however long the values' names are. A value's × takes that
- * one value out; the box's menu also renames the group and splits it back
- * into its values. The group of empty cells has no chip: it is not combined.
- * Rendered by: SplitByGroupSubTab, under the column's picker.
+ * Combining and naming a column's groups (issue 545): the state of a drag and
+ * of a name being typed, and what a group can be combined with. One group
+ * dragged onto another makes one group of the two; a group's menu does the
+ * same from the keyboard. Values combine with any other value, and a range of
+ * dates, numbers or elapsed time only with the range next to it. The group of
+ * empty cells is not combined. Any group can be given a name.
+ * Used by: GroupRows (the list of groups) and ValueChips (a column's values
+ * beside a second column).
+ */
+function useCombining({
+  groups,
+  merges,
+  names,
+  scope,
+  onChange,
+  onNames,
+}: {
+  /** The column's own groups, combined ones included. */
+  groups: readonly Group[];
+  merges: readonly ValueMerge[];
+  /** The names typed for groups that are not combined. */
+  names: readonly GroupName[];
+  /** What new combinations and names hold for (`mergeScope`). */
+  scope: string;
+  onChange: (merges: ValueMerge[]) => void;
+  onNames: (names: GroupName[]) => void;
+}) {
+  // The group being dragged and the group it is over.
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  // The group being renamed, and the name as typed so far.
+  const [renaming, setRenaming] = useState<{ key: string; name: string } | null>(null);
+  // The group whose Rename was chosen: its name is typed once its menu has
+  // closed, so that the closing menu does not take the focus back.
+  const renameAfterClose = useRef<{ key: string; name: string } | null>(null);
+
+  const endDrag = () => {
+    setDragged(null);
+    setOver(null);
+  };
+  /** Names `group`; an empty name is the one it has from its values or its range. */
+  const name = (group: Group, typed: string) => {
+    if (group.members) onChange(renameValueGroup(merges, group.key, typed));
+    else onNames(renameGroup(names, group.key, typed, scope));
+  };
+  return {
+    groups,
+    dragged,
+    over,
+    renaming,
+    setRenaming,
+    /** Rename was chosen in the group's menu: its name is typed when the menu has closed. */
+    renameOnClose: (group: Group) => {
+      renameAfterClose.current = { key: group.key, name: group.label };
+    },
+    /** Starts the renaming a closing menu asked for; false when it asked for none. */
+    startAskedRename: (): boolean => {
+      const asked = renameAfterClose.current;
+      if (!asked) return false;
+      renameAfterClose.current = null;
+      setRenaming(asked);
+      return true;
+    },
+    /** The groups `group` can be combined with. */
+    targetsOf: (group: Group): Group[] =>
+      groups.filter((other) => canCombineGroups(groups, group.key, other.key)),
+    combine: (source: string, target: string) => {
+      onChange(combineValueGroups(merges, source, target, scope));
+    },
+    takeOut: (group: Group, member: string) => {
+      onChange(removeValueFromGroup(merges, group.key, member));
+    },
+    split: (group: Group) => {
+      onChange(splitValueGroup(merges, group.key));
+    },
+    /** Takes the typed name away: the group is named by its values or its range again. */
+    revertName: (group: Group) => {
+      name(group, '');
+    },
+    finishRenaming: (group: Group) => {
+      if (!renaming) return;
+      // The name it has without a typed one is no name of its own.
+      const unnamed = group.named ? (group.own ?? '') : group.label;
+      name(group, renaming.name.trim() === unnamed ? '' : renaming.name);
+      setRenaming(null);
+    },
+    /** The drag-and-drop handlers of one group's chip or row. */
+    dragProps: (group: Group) => ({
+      // Not while its name is typed: a drag would start from the text.
+      draggable: renaming?.key !== group.key,
+      onDragStart: (event: DragEvent<HTMLElement>) => {
+        event.dataTransfer.setData('text/plain', group.label);
+        event.dataTransfer.effectAllowed = 'move';
+        setDragged(group.key);
+      },
+      onDragEnd: endDrag,
+      onDragOver: (event: DragEvent<HTMLElement>) => {
+        // Only a group it can be combined with can be dropped here.
+        if (dragged === null || !canCombineGroups(groups, dragged, group.key)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        if (over !== group.key) setOver(group.key);
+      },
+      onDragLeave: (event: DragEvent<HTMLElement>) => {
+        // Moving onto one of its own parts is not leaving it.
+        if (
+          event.relatedTarget instanceof Node &&
+          event.currentTarget.contains(event.relatedTarget)
+        )
+          return;
+        if (over === group.key) setOver(null);
+      },
+      onDrop: (event: DragEvent<HTMLElement>) => {
+        if (dragged === null || !canCombineGroups(groups, dragged, group.key)) return;
+        event.preventDefault();
+        onChange(combineValueGroups(merges, dragged, group.key, scope));
+        endDrag();
+      },
+    }),
+  };
+}
+
+type Combining = ReturnType<typeof useCombining>;
+
+/** The members of a combined group that can be taken out: any value, or a range at either end. */
+const removableMembers = (group: Group): { key: string; label: string }[] => {
+  const members = group.members ?? [];
+  if (group.joined !== 'ranges' || members.length <= 2) return members;
+  const first = members[0];
+  const last = members.at(-1);
+  return first && last ? [first, last] : members;
+};
+
+/**
+ * The menu of one group: what it can be combined with, for a combined group
+ * taking one part out, then a name of its own and, under one, the way back
+ * to the name it had; a combined group is also split back here.
+ */
+function GroupMenu({ group, combining }: { group: Group; combining: Combining }) {
+  const targets = combining.targetsOf(group);
+  const noun = partNoun(group);
+  const [open, setOpen] = useState(false);
+  // Safari sends no "pointer down" for the first press after a drag (WebKit
+  // bug 202287), and the menu opens on that event: after one group is dragged
+  // onto another, the first click on a menu would do nothing. A click that
+  // came without a "pointer down" opens the menu itself.
+  const pressed = useRef(false);
+  const hint = group.members
+    ? `Combine, take a ${noun} out, rename or split`
+    : targets.length > 0
+      ? 'Combine with another, or rename'
+      : 'Rename';
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <HintTooltip text={hint}>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={`Options for ${group.label}`}
+            className="shrink-0 rounded-full p-0.5 text-description hover:bg-list-hover hover:text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-focus"
+            onPointerDown={() => {
+              pressed.current = true;
+            }}
+            onClick={() => {
+              if (!pressed.current) setOpen(true);
+              pressed.current = false;
+            }}
+          >
+            <ChevronDown aria-hidden="true" className="size-3.5" />
+          </button>
+        </DropdownMenuTrigger>
+      </HintTooltip>
+      <DropdownMenuContent
+        align="start"
+        // As tall as the window has room for, which the menu itself sees to:
+        // a fixed height cut the last line of a combined group's menu in half.
+        className="max-w-96"
+        onCloseAutoFocus={(event) => {
+          // The name's box takes the focus, not the menu's button.
+          if (combining.startAskedRename()) event.preventDefault();
+        }}
+      >
+        {targets.length > 0 ? <DropdownMenuLabel>Combine with…</DropdownMenuLabel> : null}
+        {targets.map((other) => (
+          <DropdownMenuItem
+            key={other.key}
+            onSelect={() => {
+              combining.combine(group.key, other.key);
+            }}
+          >
+            <span className="truncate">{other.label}</span>
+          </DropdownMenuItem>
+        ))}
+        {group.members ? (
+          <>
+            {targets.length > 0 ? <DropdownMenuSeparator /> : null}
+            <DropdownMenuLabel>Take out…</DropdownMenuLabel>
+            {removableMembers(group).map((member) => (
+              <DropdownMenuItem
+                key={member.key}
+                onSelect={() => {
+                  combining.takeOut(group, member.key);
+                }}
+              >
+                <span className="truncate">{member.label}</span>
+              </DropdownMenuItem>
+            ))}
+          </>
+        ) : null}
+        {targets.length > 0 || group.members ? <DropdownMenuSeparator /> : null}
+        <DropdownMenuItem
+          onSelect={() => {
+            combining.renameOnClose(group);
+          }}
+        >
+          Rename
+        </DropdownMenuItem>
+        {group.named ? (
+          <DropdownMenuItem
+            onSelect={() => {
+              combining.revertName(group);
+            }}
+          >
+            Revert to original name
+          </DropdownMenuItem>
+        ) : null}
+        {group.members ? (
+          <DropdownMenuItem
+            onSelect={() => {
+              combining.split(group);
+            }}
+          >
+            Split back into its {noun}s
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * What one group shows where it can be combined and named: its name and its
+ * menu and, around them, what it is made of.
+ *
+ * A combined group leads with a combine icon and says how many values or
+ * ranges it holds; combined values then have a small chip each, with an ×
+ * that takes that value out, on as many rows as they need. Under a typed
+ * name, a group that is one value or one range (a longer range too) has a
+ * chip that says which, after the menu.
+ *
+ * A double click on the name, or Rename in the menu, makes the name a text
+ * box that starts with the name it has, selected: typing replaces it, and the
+ * group's own name left there, or nothing, is no typed name.
+ */
+function GroupParts({
+  group,
+  combining,
+  wide = false,
+}: {
+  group: Group;
+  combining: Combining;
+  /** On a line of its own, where a name with nothing after it has the line's width. */
+  wide?: boolean;
+}) {
+  const members = group.members ?? [];
+  // A name followed by chips leaves them room.
+  const alone = wide && !group.members && group.own === undefined;
+  const noun = partNoun(group);
+  const isRenaming = combining.renaming?.key === group.key;
+  return (
+    <>
+      <span className="inline-flex max-w-full min-w-0 items-center gap-1">
+        {group.members ? (
+          <Combine aria-hidden="true" className="size-3.5 shrink-0 text-description" />
+        ) : null}
+        {isRenaming ? (
+          <Input
+            aria-label={group.members ? 'Name of the combined group' : 'Name of the group'}
+            autoFocus
+            value={combining.renaming?.name ?? ''}
+            placeholder="Name of the group"
+            className="h-6 w-56"
+            onFocus={(event) => {
+              event.target.select();
+            }}
+            onChange={(event) => {
+              combining.setRenaming({ key: group.key, name: event.target.value });
+            }}
+            onBlur={() => {
+              combining.finishRenaming(group);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') combining.finishRenaming(group);
+              if (event.key === 'Escape') combining.setRenaming(null);
+            }}
+          />
+        ) : (
+          <span
+            data-testid="group-name"
+            className={cn('truncate', alone ? 'min-w-0' : 'max-w-64', group.named && 'font-medium')}
+            title={group.label}
+            // The mouse's way to rename; the menu's Rename is the keyboard's.
+            onDoubleClick={() => {
+              combining.setRenaming({ key: group.key, name: group.label });
+            }}
+          >
+            {group.label}
+          </span>
+        )}
+        {group.members && !isRenaming ? (
+          <span
+            className="shrink-0 text-description text-label-secondary"
+            title={members.map((member) => member.label).join(', ')}
+          >
+            {String(members.length)} {noun}s
+          </span>
+        ) : null}
+        <GroupMenu group={group} combining={combining} />
+      </span>
+      {group.joined === 'values'
+        ? members.map((member) => (
+            <span
+              key={member.key}
+              data-testid="value-chip-member"
+              className="inline-flex max-w-full items-center gap-0.5 rounded-full border border-surface-border bg-editor py-px pr-0.5 pl-2"
+            >
+              <span className="max-w-64 truncate" title={member.label}>
+                {member.label}
+              </span>
+              <HintTooltip text="Take this value out of the group">
+                <button
+                  type="button"
+                  aria-label={`Take ${member.label} out of the group`}
+                  className="shrink-0 rounded-full p-0.5 text-description hover:bg-list-hover hover:text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-focus"
+                  onClick={() => {
+                    combining.takeOut(group, member.key);
+                  }}
+                >
+                  <X aria-hidden="true" className="size-3" />
+                </button>
+              </HintTooltip>
+            </span>
+          ))
+        : null}
+      {group.own !== undefined ? (
+        <span
+          data-testid="group-own"
+          className="inline-flex max-w-full items-center rounded-full border border-surface-border bg-editor px-2 py-px"
+        >
+          <span className="max-w-64 truncate" title={group.own}>
+            {group.own}
+          </span>
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * The values of a text, category or true/false column as chips, where the
+ * list of groups cannot be used to combine them: beside a second column, the
+ * list shows combinations of the two columns' groups (issue 544). One chip
+ * dragged onto another makes one group of the two, shown as a box that holds
+ * a chip for each of its values; a value under a typed name is a box too,
+ * with the value in it.
+ * Rendered by: SplitByGroupSubTab, under each column's picker when there are two.
  */
 function ValueChips({
   column,
   groups,
   merges,
+  names,
   onChange,
+  onNames,
 }: {
   column: string;
   /** The column's own groups, combined values included. */
   groups: readonly Group[];
   merges: readonly ValueMerge[];
+  names: readonly GroupName[];
   onChange: (merges: ValueMerge[]) => void;
+  onNames: (names: GroupName[]) => void;
 }) {
-  // The chip being dragged and the chip it is over.
-  const [dragged, setDragged] = useState<string | null>(null);
-  const [over, setOver] = useState<string | null>(null);
-  // The combined chip being renamed, and the name as typed so far.
-  const [renaming, setRenaming] = useState<{ key: string; name: string } | null>(null);
-  // The chip whose Rename was chosen: its name is typed once its menu has
-  // closed, so that the closing menu does not take the focus back.
-  const renameAfterClose = useRef<{ key: string; name: string } | null>(null);
-
+  const combining = useCombining({ groups, merges, names, scope: 'values', onChange, onNames });
   const chips = groups.filter((group) => group.key !== EMPTY_GROUP_KEY);
   const anyCombined = chips.some((chip) => chip.members);
   // One value alone has nothing to be combined with.
   if (chips.length < 2 && !anyCombined) return null;
 
-  /** The name a combined group has until one is typed. */
-  const valuesName = (chip: Group) =>
-    (chip.members ?? []).map((member) => member.label).join(' + ');
-  const endDrag = () => {
-    setDragged(null);
-    setOver(null);
-  };
-  const finishRenaming = () => {
-    if (!renaming) return;
-    const chip = chips.find((item) => item.key === renaming.key);
-    // Its values' own names are the name it has without one.
-    const name = chip && renaming.name.trim() === valuesName(chip) ? '' : renaming.name;
-    onChange(renameValueGroup(merges, renaming.key, name));
-    setRenaming(null);
-  };
-
   return (
     <div role="group" aria-label={`Values of ${column}`} className="space-y-1">
       <div className="flex flex-wrap items-start gap-1.5">
         {chips.map((chip) => {
-          const members = chip.members;
-          const isRenaming = renaming?.key === chip.key;
-          const menu = (
-            <DropdownMenu>
-              <HintTooltip
-                text={
-                  members ? 'Combine, take a value out, rename or split' : 'Combine with another'
-                }
-              >
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={`Options for ${chip.label}`}
-                    className="shrink-0 rounded-full p-0.5 text-description hover:bg-list-hover hover:text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-focus"
-                  >
-                    <ChevronDown aria-hidden="true" className="size-3.5" />
-                  </button>
-                </DropdownMenuTrigger>
-              </HintTooltip>
-              <DropdownMenuContent
-                align="start"
-                className="max-h-72 max-w-96 overflow-y-auto"
-                onCloseAutoFocus={(event) => {
-                  if (!renameAfterClose.current) return;
-                  event.preventDefault();
-                  setRenaming(renameAfterClose.current);
-                  renameAfterClose.current = null;
-                }}
-              >
-                <DropdownMenuLabel>Combine with…</DropdownMenuLabel>
-                {chips
-                  .filter((other) => other.key !== chip.key)
-                  .map((other) => (
-                    <DropdownMenuItem
-                      key={other.key}
-                      onSelect={() => {
-                        onChange(combineValueGroups(merges, chip.key, other.key));
-                      }}
-                    >
-                      <span className="truncate">{other.label}</span>
-                    </DropdownMenuItem>
-                  ))}
-                {members ? (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuLabel>Take out…</DropdownMenuLabel>
-                    {members.map((member) => (
-                      <DropdownMenuItem
-                        key={member.key}
-                        onSelect={() => {
-                          onChange(removeValueFromGroup(merges, chip.key, member.key));
-                        }}
-                      >
-                        <span className="truncate">{member.label}</span>
-                      </DropdownMenuItem>
-                    ))}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        // A name is typed over; a group named by its values starts empty.
-                        renameAfterClose.current = {
-                          key: chip.key,
-                          name: chip.label === valuesName(chip) ? '' : chip.label,
-                        };
-                      }}
-                    >
-                      Rename
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        onChange(splitValueGroup(merges, chip.key));
-                      }}
-                    >
-                      Split back into its values
-                    </DropdownMenuItem>
-                  </>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          );
-          const named = members !== undefined && chip.label !== valuesName(chip);
+          // A box for what holds chips of its own: combined values, or a
+          // value under a typed name.
+          const box = Boolean(chip.members) || chip.own !== undefined;
           return (
             <div
               key={chip.key}
               data-testid="value-chip"
-              // A combined group is announced by its name, with its values inside.
-              role={members ? 'group' : undefined}
-              aria-label={members ? chip.label : undefined}
-              // Not while its name is typed: a drag would start from the text.
-              draggable={!isRenaming}
-              onDragStart={(event) => {
-                event.dataTransfer.setData('text/plain', chip.label);
-                event.dataTransfer.effectAllowed = 'move';
-                setDragged(chip.key);
-              }}
-              onDragEnd={endDrag}
-              onDragOver={(event) => {
-                // Only another chip of this column can be dropped here.
-                if (dragged === null || dragged === chip.key) return;
-                event.preventDefault();
-                event.dataTransfer.dropEffect = 'move';
-                if (over !== chip.key) setOver(chip.key);
-              }}
-              onDragLeave={(event) => {
-                // Moving onto one of the chip's own parts is not leaving it.
-                if (
-                  event.relatedTarget instanceof Node &&
-                  event.currentTarget.contains(event.relatedTarget)
-                )
-                  return;
-                if (over === chip.key) setOver(null);
-              }}
-              onDrop={(event) => {
-                if (dragged === null || dragged === chip.key) return;
-                event.preventDefault();
-                onChange(combineValueGroups(merges, dragged, chip.key));
-                endDrag();
-              }}
+              // A box is announced by its name, with its values inside.
+              role={box ? 'group' : undefined}
+              aria-label={box ? chip.label : undefined}
+              {...combining.dragProps(chip)}
               className={cn(
                 'inline-flex max-w-full cursor-grab items-center border text-body',
-                members
-                  ? 'flex-wrap gap-1 rounded-lg border-info bg-info-background px-2 py-1'
+                box
+                  ? 'flex-wrap gap-1 rounded-lg px-2 py-1'
                   : 'gap-0.5 rounded-full border-surface-border bg-editor py-0.5 pr-1 pl-2.5',
-                dragged === chip.key && 'opacity-60',
-                over === chip.key && 'border-focus ring-1 ring-focus',
+                box && (chip.members ? 'border-info bg-info-background' : 'border-surface-border'),
+                combining.dragged === chip.key && 'opacity-60',
+                combining.over === chip.key && 'border-focus ring-1 ring-focus',
               )}
             >
-              {members ? (
-                <>
-                  {/* The group's own part: its name, how many values, and its menu. */}
-                  <span className="inline-flex max-w-full items-center gap-1">
-                    {isRenaming ? (
-                      <Input
-                        aria-label="Name of the combined group"
-                        autoFocus
-                        value={renaming.name}
-                        placeholder="Name of the group"
-                        className="h-6 w-56"
-                        onFocus={(event) => {
-                          event.target.select();
-                        }}
-                        onChange={(event) => {
-                          setRenaming({ key: chip.key, name: event.target.value });
-                        }}
-                        onBlur={finishRenaming}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') finishRenaming();
-                          if (event.key === 'Escape') setRenaming(null);
-                        }}
-                      />
-                    ) : (
-                      <>
-                        <Combine
-                          aria-hidden="true"
-                          className="size-3.5 shrink-0 text-description"
-                        />
-                        {named ? (
-                          <span className="max-w-64 truncate font-medium" title={chip.label}>
-                            {chip.label}
-                          </span>
-                        ) : null}
-                        <span className="shrink-0 text-description text-label-secondary">
-                          {String(members.length)} values
-                        </span>
-                      </>
-                    )}
-                    {menu}
-                  </span>
-                  {members.map((member) => (
-                    <span
-                      key={member.key}
-                      data-testid="value-chip-member"
-                      className="inline-flex max-w-full items-center gap-0.5 rounded-full border border-surface-border bg-editor py-px pr-0.5 pl-2"
-                    >
-                      <span className="max-w-64 truncate" title={member.label}>
-                        {member.label}
-                      </span>
-                      <HintTooltip text="Take this value out of the group">
-                        <button
-                          type="button"
-                          aria-label={`Take ${member.label} out of the group`}
-                          className="shrink-0 rounded-full p-0.5 text-description hover:bg-list-hover hover:text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-focus"
-                          onClick={() => {
-                            onChange(removeValueFromGroup(merges, chip.key, member.key));
-                          }}
-                        >
-                          <X aria-hidden="true" className="size-3" />
-                        </button>
-                      </HintTooltip>
-                    </span>
-                  ))}
-                </>
-              ) : (
-                <>
-                  <span className="max-w-64 truncate" title={chip.label}>
-                    {chip.label}
-                  </span>
-                  {menu}
-                </>
-              )}
+              <GroupParts group={chip} combining={combining} />
             </div>
           );
         })}
@@ -972,8 +1154,131 @@ function ValueChips({
       <p role="note" className="text-label-secondary text-description">
         To make one group of several values, drag one onto another, or use the menu beside a value.
         {anyCombined ? ' The × beside a value in a group takes that value out.' : null}
+        {' Double-click a name to change it.'}
       </p>
     </div>
+  );
+}
+
+/**
+ * The list of groups (issue 149): a tick box, the group and its number of
+ * rows on each line. With `edit`, the lines are also where groups are
+ * combined and named (issue 545): a line dragged onto another makes one group
+ * of the two, a double click on a name changes it, and each line has the menu
+ * that does both from the keyboard. A combined or named group's line shows
+ * what it is made of. Without it the lines are only ticked: beside a second
+ * column they are combinations of two columns' groups, which are combined and
+ * named above the list, one column at a time.
+ * Rendered by: SplitByGroupSubTab.
+ */
+function GroupRows({
+  groups,
+  unticked,
+  onTick,
+  edit,
+}: {
+  groups: readonly Group[];
+  unticked: ReadonlySet<string>;
+  onTick: (key: string, ticked: boolean) => void;
+  edit: {
+    merges: readonly ValueMerge[];
+    names: readonly GroupName[];
+    scope: string;
+    onChange: (merges: ValueMerge[]) => void;
+    onNames: (names: GroupName[]) => void;
+  } | null;
+}) {
+  const combining = useCombining({
+    groups,
+    merges: edit?.merges ?? [],
+    names: edit?.names ?? [],
+    scope: edit?.scope ?? 'values',
+    onChange: (merges) => edit?.onChange(merges),
+    onNames: (names) => edit?.onNames(names),
+  });
+  // Something to combine: two groups besides the group of empty cells.
+  const combinable =
+    edit !== null &&
+    (groups.filter((group) => group.key !== EMPTY_GROUP_KEY).length > 1 ||
+      groups.some((group) => group.members));
+  const ranges = combinable && edit.scope !== 'values';
+  const anyCombinedValues = groups.some((group) => group.joined === 'values');
+
+  return (
+    <>
+      <ul className="max-h-72 divide-y divide-surface-border overflow-y-auto rounded-md border border-surface-border">
+        {groups.map((group) => {
+          const movable = combinable && group.key !== EMPTY_GROUP_KEY;
+          const tick = (
+            <Checkbox
+              // Where the name can be changed it is no label that ticks, so
+              // the box is named here; elsewhere by the label around it.
+              aria-label={edit ? group.label : undefined}
+              checked={!unticked.has(group.key)}
+              onCheckedChange={(checked) => {
+                onTick(group.key, checked === true);
+              }}
+            />
+          );
+          return (
+            <li
+              key={group.key}
+              data-group={group.label}
+              {...(movable ? combining.dragProps(group) : {})}
+              className={cn(
+                'flex items-center gap-2 px-2 py-1 text-body',
+                movable && 'cursor-grab',
+                group.members && 'bg-info-background',
+                combining.dragged === group.key && 'opacity-60',
+                combining.over === group.key && 'bg-list-hover ring-1 ring-focus ring-inset',
+              )}
+            >
+              {movable ? (
+                <GripVertical
+                  aria-hidden="true"
+                  className="-mx-1 size-3.5 shrink-0 text-description"
+                />
+              ) : combinable ? (
+                // The group of empty cells is not dragged: its tick box stays in line.
+                <span aria-hidden="true" className="-mx-1 size-3.5 shrink-0" />
+              ) : null}
+              {edit ? (
+                <>
+                  {tick}
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+                    <GroupParts group={group} combining={combining} wide />
+                  </div>
+                </>
+              ) : (
+                <label className="flex min-w-0 items-center gap-2">
+                  {tick}
+                  <span className="min-w-0 truncate" title={group.label}>
+                    {group.label}
+                  </span>
+                </label>
+              )}
+              <span
+                data-testid="group-rows"
+                className="ml-auto shrink-0 text-label-secondary text-description"
+              >
+                {group.rows.toLocaleString()} row{group.rows === 1 ? '' : 's'}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {edit ? (
+        <p data-testid="combine-hint" className="text-label-secondary text-description">
+          {combinable
+            ? ranges
+              ? 'To make one longer range, drag a range onto the one next to it, or use the menu beside a range. '
+              : 'To make one group of several values, drag one onto another, or use the menu beside a value. '
+            : null}
+          {anyCombinedValues ? 'The × beside a value in a group takes that value out. ' : null}
+          Double-click a name to change it.
+        </p>
+      ) : null}
+    </>
   );
 }
 
@@ -983,11 +1288,16 @@ function ValueChips({
  *
  * Basic and Advanced (issue 543): Basic asks for the column and a length or
  * size, which the tool suggests from the data; Advanced adds where the ranges
- * start, a second column (issue 544), whose groups are combined with the
- * first's: one Data Block per combination that has rows, and values combined
- * into one group (issue 545). The mode is kept on this device. Basic never
- * uses a setting it hides: what was set under Advanced comes back when it is
- * turned on again.
+ * start, and a second column (issue 544), whose groups are combined with the
+ * first's: one Data Block per combination that has rows. The mode is kept on
+ * this device. Basic never uses a setting it hides: what was set under
+ * Advanced comes back when it is turned on again.
+ *
+ * Groups combined into one (issue 545), in both modes: the list of groups is
+ * where one group is dragged onto another, values with any value and a range
+ * with the range next to it. Beside a second column the list holds
+ * combinations of the two columns' groups, so values are combined in chips
+ * under their column and ranges are not combined.
  */
 export function SplitByGroupSubTab({
   input,
@@ -1085,7 +1395,8 @@ export function SplitByGroupSubTab({
   // suggestion follows how many there are: the group of empty cells counts,
   // and combined values count once.
   const lead = follower === 'first' && secondAlone ? secondAlone : firstAlone;
-  const leadSpec = columnSpec(lead);
+  const twoColumns = Boolean(shownSecond?.column);
+  const leadSpec = columnSpec(lead, twoColumns);
   const leadCounts = useBuilderSql(workspaceId, nodeId, countSql(leadSpec));
   const leadGroups =
     leadSpec && leadCounts.data ? columnGroups(leadSpec, leadCounts.data.rows) : [];
@@ -1096,7 +1407,7 @@ export function SplitByGroupSubTab({
       : follower === 'second' && shownSecond
         ? columnModel(secondRange, shownSecond, advanced, limit)
         : secondAlone;
-  const otherSpec = other ? columnSpec(other) : null;
+  const otherSpec = other ? columnSpec(other, twoColumns) : null;
   const otherCounts = useBuilderSql(workspaceId, nodeId, countSql(otherSpec));
   const otherGroups =
     otherSpec && otherCounts.data ? columnGroups(otherSpec, otherCounts.data.rows) : [];
@@ -1112,6 +1423,7 @@ export function SplitByGroupSubTab({
   const firstGroups = firstLeads ? leadGroups : otherGroups;
   const secondGroups = firstLeads ? otherGroups : leadGroups;
   const combined = Boolean(second?.column);
+  const firstGrouping = first.grouping;
 
   // The combinations that have rows, counted in one query.
   const pairCounts = useBuilderSql(
@@ -1146,7 +1458,10 @@ export function SplitByGroupSubTab({
   ].flatMap((part) => {
     const ranges = part.model.grouping ? equalRangeCount(part.model.grouping) : null;
     if (ranges === null || !part.counted) return [];
-    const listed = part.groups.filter((group) => group.key !== EMPTY_GROUP_KEY).length;
+    // Ranges combined into one count as the ranges they are made of.
+    const listed = part.groups
+      .filter((group) => group.key !== EMPTY_GROUP_KEY)
+      .reduce((sum, group) => sum + (group.members?.length ?? 1), 0);
     return ranges > listed ? [{ column: part.model.column, ranges, empty: ranges - listed }] : [];
   });
   // The second picker offers every column but the first's.
@@ -1257,13 +1572,17 @@ export function SplitByGroupSubTab({
             resetTicks();
           }}
         />
-        {advanced && first.grouping?.kind === 'values' ? (
+        {combined && first.grouping?.kind === 'values' ? (
           <ValueChips
             column={column}
             groups={firstGroups}
             merges={first.merges}
+            names={first.names}
             onChange={(merges) => {
               setDraft({ ...draft, merges });
+            }}
+            onNames={(names) => {
+              setDraft({ ...draft, names });
             }}
           />
         ) : null}
@@ -1311,8 +1630,12 @@ export function SplitByGroupSubTab({
                 column={second.column}
                 groups={secondGroups}
                 merges={second.merges}
+                names={second.names}
                 onChange={(merges) => {
                   setSecondDraft({ ...shownSecond, merges });
+                }}
+                onNames={(names) => {
+                  setSecondDraft({ ...shownSecond, names });
                 }}
               />
             ) : null}
@@ -1357,29 +1680,40 @@ export function SplitByGroupSubTab({
                 </button>
               </div>
             </div>
-            <ul className="max-h-72 divide-y divide-surface-border overflow-y-auto rounded-md border border-surface-border">
-              {groups.map((group) => (
-                <li key={group.key}>
-                  <label className="flex items-center gap-2 px-2 py-1 text-body">
-                    <Checkbox
-                      checked={!unticked.has(group.key)}
-                      onCheckedChange={(checked) => {
-                        const next = new Set(unticked);
-                        if (checked === true) next.delete(group.key);
-                        else next.add(group.key);
-                        setUnticked(next);
-                      }}
-                    />
-                    <span className="min-w-0 flex-1 truncate" title={group.label}>
-                      {group.label}
-                    </span>
-                    <span className="text-label-secondary text-description">
-                      {group.rows.toLocaleString()} row{group.rows === 1 ? '' : 's'}
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
+            <GroupRows
+              groups={groups}
+              unticked={unticked}
+              onTick={(key, isTicked) => {
+                const next = new Set(unticked);
+                if (isTicked) next.delete(key);
+                else next.add(key);
+                setUnticked(next);
+              }}
+              // One column's groups are combined and named in the list
+              // itself. Beside a second column the list holds combinations of
+              // the two. What was made under another grouping is kept for it.
+              edit={
+                combined || !firstGrouping
+                  ? null
+                  : {
+                      merges: first.merges,
+                      names: first.names,
+                      scope: mergeScope(firstGrouping),
+                      onChange: (merges) => {
+                        setDraft({
+                          ...draft,
+                          merges: withMadeUnder(draft.merges, firstGrouping, merges),
+                        });
+                      },
+                      onNames: (names) => {
+                        setDraft({
+                          ...draft,
+                          names: withMadeUnder(draft.names, firstGrouping, names),
+                        });
+                      },
+                    }
+              }
+            />
             {emptyRanges.map((part) => (
               <p key={part.column} role="note" className="text-label-secondary text-description">
                 {part.empty === 1

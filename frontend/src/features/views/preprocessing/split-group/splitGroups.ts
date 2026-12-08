@@ -148,7 +148,23 @@ export interface Group {
   label: string;
   rows: number;
   conditions: FilterConditionInput[];
-  /** The values a combined group is made of (issue 545): each one's group key and name. */
+  /**
+   * A range's name in two parts, for naming several neighbouring ranges
+   * combined into one: where it starts (null for the dates before the start)
+   * and where it ends, "under 20" or "1999".
+   */
+  ends?: { from: string | null; to: string };
+  /** Set on a combined group: whether it is made of values or of neighbouring ranges. */
+  joined?: 'values' | 'ranges';
+  /** Set on a group that was given a name of its own, combined or not. */
+  named?: boolean;
+  /**
+   * Under a typed name, what the group is: the value or range it was named
+   * for, or the range a named longer range covers. Combined values have none:
+   * their values are in `members`.
+   */
+  own?: string;
+  /** The groups a combined group is made of (issue 545): each one's key and name. */
   members?: { key: string; label: string }[];
 }
 
@@ -588,23 +604,63 @@ export function groupCountSql(
 }
 
 /**
- * Values of one column combined into one group (issue 545): in Advanced, one
- * value's chip dragged onto another's.
+ * Groups of one column combined into one (issue 545): one group dragged onto
+ * another. Values combine freely; ranges of dates, numbers or elapsed time
+ * only with the range next to them, into one longer range.
  */
 export interface ValueMerge {
   id: string;
-  /** A typed name; empty while the group is named by its values, joined with " + ". */
+  /** A typed name; empty while the group is named by what it combines. */
   name: string;
-  /** The keys of the value groups it combines. */
+  /** The keys of the groups it combines. */
   keys: string[];
+  /**
+   * The grouping it was made under (`mergeScope`). Ranges are numbered from
+   * their start and size, so a combination of ranges holds only while those
+   * stay as they were. Without one it combines values.
+   */
+  scope?: string;
 }
 
-/** One column of a split: its name, how it is grouped, and the values combined. */
+/** What a combination of a column's groups holds for: the grouping itself, or any grouping by values. */
+export const mergeScope = (grouping: Grouping): string =>
+  grouping.kind === 'values' ? 'values' : JSON.stringify(grouping);
+
+/**
+ * A name typed for one group of a column that is not combined (issue 545):
+ * the group's key, and the grouping it was typed under (`mergeScope`), since
+ * "r:0" is another range under another length. A combined group's name is in
+ * its `ValueMerge`.
+ */
+export interface GroupName {
+  key: string;
+  name: string;
+  scope?: string;
+}
+
+/** The combinations or names made under `grouping`; the others wait for theirs to come back. */
+export const madeUnder = <T extends { scope?: string }>(
+  items: readonly T[],
+  grouping: Grouping | null,
+): T[] =>
+  grouping === null
+    ? []
+    : items.filter((item) => (item.scope ?? 'values') === mergeScope(grouping));
+
+/** `all` with `made` in place of what it held for `grouping`; what was made under another is kept. */
+export const withMadeUnder = <T extends { scope?: string }>(
+  all: readonly T[],
+  grouping: Grouping,
+  made: readonly T[],
+): T[] => [...all.filter((item) => (item.scope ?? 'values') !== mergeScope(grouping)), ...made];
+
+/** One column of a split: its name, how it is grouped, the groups combined and the names typed. */
 export interface GroupColumnSpec {
   column: string;
   grouping: Grouping;
   isCategory?: boolean;
   merges?: readonly ValueMerge[];
+  names?: readonly GroupName[];
 }
 
 /** The names the two group expressions of a pair have in its count; no Data Block column has them. */
@@ -784,6 +840,7 @@ function dateIntervalGroup(
       return {
         key: 'r:before',
         label: `Before ${monthLabel(span.start, wholeYears)}`,
+        ends: { from: null, to: `before ${monthLabel(span.start, wholeYears)}` },
         rows,
         conditions: [{ column, operator: 'lt', value: isoMonthStart(span.start) }],
       };
@@ -803,6 +860,7 @@ function dateIntervalGroup(
       label:
         spanLabel(monthLabel(first, wholeYears), monthLabel(last, wholeYears)) +
         shortMark(named, full, wholeYears ? 'year' : 'month'),
+      ends: { from: monthLabel(first, wholeYears), to: monthLabel(last, wholeYears) },
       rows,
       conditions: [
         { column, operator: 'gte', value: isoMonthStart(low) },
@@ -813,9 +871,14 @@ function dateIntervalGroup(
   const byDay = grouping.unit === 'weeks' || grouping.unit === 'days';
   if (index < 0) {
     const start = span.start * MS_PER_MINUTE;
+    const startLabel =
+      byDay && start % (MINUTES_PER_DAY * MS_PER_MINUTE) === 0
+        ? formatDay(start)
+        : formatMinute(start);
     return {
       key: 'r:before',
-      label: `Before ${byDay && start % (MINUTES_PER_DAY * MS_PER_MINUTE) === 0 ? formatDay(start) : formatMinute(start)}`,
+      label: `Before ${startLabel}`,
+      ends: { from: null, to: `before ${startLabel}` },
       rows,
       conditions: [{ column, operator: 'lt', value: isoMinute(span.start) }],
     };
@@ -831,11 +894,17 @@ function dateIntervalGroup(
     Math.max(low, dataStart === null ? low : Math.floor(dataStart / MS_PER_MINUTE)),
   );
   let label: string;
+  // Ranges named by days end on a day; the others on a minute.
+  let ends = {
+    from: formatMinute(first * MS_PER_MINUTE),
+    to: formatMinute(last * MS_PER_MINUTE),
+  };
   if (byDay && low % MINUTES_PER_DAY === 0) {
     // Weeks and days are named by days: a week the data cuts short says how
     // many days of it there are, "2026-11-05 to 2026-11-08 (4 days)".
     const days = Math.floor(last / MINUTES_PER_DAY) - Math.floor(first / MINUTES_PER_DAY) + 1;
     label = dayRangeLabel(first, last) + shortMark(days, span.length / MINUTES_PER_DAY, 'day');
+    ends = { from: formatDay(first * MS_PER_MINUTE), to: formatDay(last * MS_PER_MINUTE) };
   } else if (grouping.size === 1) {
     // One hour or one minute is named by its start alone: "2024-01-05 09:00".
     label = formatMinute(low * MS_PER_MINUTE);
@@ -847,6 +916,7 @@ function dateIntervalGroup(
   return {
     key: `r:${String(index)}`,
     label,
+    ends,
     rows,
     conditions: [
       { column, operator: 'gte', value: isoMinute(low) },
@@ -900,6 +970,7 @@ export function toGroups(
       groups.push({
         key: `e:${text}`,
         label: `${formatElapsed(low)} to under ${formatElapsed(high)}`,
+        ends: { from: formatElapsed(low), to: `under ${formatElapsed(high)}` },
         rows: count,
         conditions: [
           { column, operator: 'gte', value: formatElapsed(low) },
@@ -923,6 +994,15 @@ export function toGroups(
         label: dateBins.byDay
           ? dayRangeLabel(low, high - MINUTES_PER_DAY)
           : minuteRangeLabel(low, high - 1),
+        ends: dateBins.byDay
+          ? {
+              from: formatDay(low * MS_PER_MINUTE),
+              to: formatDay((high - MINUTES_PER_DAY) * MS_PER_MINUTE),
+            }
+          : {
+              from: formatMinute(low * MS_PER_MINUTE),
+              to: formatMinute((high - 1) * MS_PER_MINUTE),
+            },
         rows: count,
         conditions: [
           { column, operator: 'gte', value: isoMinute(low) },
@@ -949,14 +1029,16 @@ export function toGroups(
       const high = closesRange ? grouping.high : next;
       const width = next - low;
       const from = formatNumber(low, width);
+      // "0 to under 5", "5 to 10": the last range is named up to the highest
+      // value, and a range of one whole number by that number.
+      const to =
+        closesRange || (bins.whole && width === 1)
+          ? formatNumber(closesRange ? high : low, width)
+          : `under ${formatNumber(high, width)}`;
       groups.push({
         key,
-        // "0 to under 5", "5 to 10": the last range is named up to the
-        // highest value, and a range of one whole number by that number.
-        label:
-          closesRange || (bins.whole && width === 1)
-            ? spanLabel(from, formatNumber(closesRange ? high : low, width))
-            : `${from} to under ${formatNumber(high, width)}`,
+        label: spanLabel(from, to),
+        ends: { from, to },
         rows: count,
         conditions: [
           { column, operator: 'gte', value: low },
@@ -981,11 +1063,11 @@ export function toGroups(
       min !== undefined && Number.isFinite(min) && min > low && min < high
         ? formatNumber(min, size)
         : formatNumber(low, size);
+    const to = endsAtMax ? formatNumber(max, size) : `under ${formatNumber(high, size)}`;
     groups.push({
       key,
-      label: endsAtMax
-        ? spanLabel(from, formatNumber(max, size))
-        : `${from} to under ${formatNumber(high, size)}`,
+      label: spanLabel(from, to),
+      ends: { from, to },
       rows: count,
       conditions: [
         { column, operator: 'gte', value: low },
@@ -1009,11 +1091,30 @@ function valueOf(group: Group): string | null {
 }
 
 /**
- * A column's groups with its combined values as one group each (issue 545):
- * named by its values joined with " + " until it is given a name, with their
- * rows added up, listed where the first of them was, and selected by Filter's
- * "is one of". A combination with fewer than two of its values in the data is
- * left as it is.
+ * The name of neighbouring ranges combined into one: from where the first
+ * starts to where the last ends, "1990 to 1999", "18 to under 40", "Up to
+ * 1994" with the dates before the start. A time on the day the range starts
+ * is written without the day again.
+ */
+function combinedRangeLabel(first: Group, last: Group): string {
+  const from = first.ends ? first.ends.from : first.label;
+  let to = last.ends?.to ?? last.label;
+  if (from === null) return `Up to ${to}`;
+  if (/^\d{4}-\d{2}-\d{2} \d/.test(from) && to.startsWith(from.slice(0, 11))) to = to.slice(11);
+  return spanLabel(from, to);
+}
+
+/**
+ * A column's groups with its combinations as one group each (issue 545),
+ * listed where the first of them was, with their rows added up.
+ *
+ * Combined values are named by the values joined with " + " until the group
+ * is given a name, and selected by Filter's "is one of". Combined ranges are
+ * one longer range: named from the start of the first to the end of the last,
+ * and selected from the one to the other. Ranges combine only with their
+ * neighbours in the list, since a range with a gap in it is not one Filter.
+ * A combination with fewer than two of its groups in the data, or of ranges
+ * that are not neighbours, is left as it is.
  */
 export function mergeGroups(
   column: string,
@@ -1023,49 +1124,126 @@ export function mergeGroups(
   if (merges.length === 0) return [...groups];
   const merged: Group[] = [];
   const done = new Set<string>();
-  for (const group of groups) {
+  for (const [position, group] of groups.entries()) {
     const merge =
-      valueOf(group) === null ? undefined : merges.find((item) => item.keys.includes(group.key));
+      group.key === EMPTY_GROUP_KEY
+        ? undefined
+        : merges.find((item) => item.keys.includes(group.key));
     const members = merge
-      ? groups.filter((item) => merge.keys.includes(item.key) && valueOf(item) !== null)
+      ? groups.filter((item) => merge.keys.includes(item.key) && item.key !== EMPTY_GROUP_KEY)
       : [];
-    if (!merge || members.length < 2) {
+    const first = members[0];
+    const last = members.at(-1);
+    if (!merge || !first || !last || members.length < 2) {
+      merged.push(group);
+      continue;
+    }
+    const byValue = members.every((member) => valueOf(member) !== null);
+    // Ranges are met in the list's order, so the first member is this group.
+    const neighbours = members.every((member, index) => groups[position + index] === member);
+    if (!byValue && !neighbours && !done.has(merge.id)) {
       merged.push(group);
       continue;
     }
     if (done.has(merge.id)) continue;
     done.add(merge.id);
+    const lower = first.conditions.find((condition) => condition.operator === 'gte');
+    const upper = last.conditions.find(
+      (condition) => condition.operator === 'lt' || condition.operator === 'lte',
+    );
     merged.push({
       key: mergeKey(merge.id),
-      label: merge.name.trim() || members.map((member) => member.label).join(' + '),
+      label:
+        merge.name.trim() ||
+        (byValue
+          ? members.map((member) => member.label).join(' + ')
+          : combinedRangeLabel(first, last)),
       rows: members.reduce((sum, member) => sum + member.rows, 0),
-      conditions: [{ column, operator: 'in', value: members.map((member) => valueOf(member)) }],
+      conditions: byValue
+        ? [{ column, operator: 'in', value: members.map((member) => valueOf(member)) }]
+        : [...(lower ? [lower] : []), ...(upper ? [upper] : [])],
       members: members.map((member) => ({ key: member.key, label: member.label })),
+      joined: byValue ? 'values' : 'ranges',
+      ...(merge.name.trim() ? { named: true } : {}),
+      // A named longer range still says which range it is.
+      ...(merge.name.trim() && !byValue ? { own: combinedRangeLabel(first, last) } : {}),
     });
   }
   return merged;
 }
 
 /**
+ * The groups with the names typed for them (issue 545): a named group keeps
+ * its key and its Filter, and is listed and its Data Block named by the typed
+ * name. Applied after `mergeGroups`: a combined group has its own name, and a
+ * value inside one is shown as the value it is.
+ */
+export function nameGroups(groups: readonly Group[], names: readonly GroupName[]): Group[] {
+  if (names.length === 0) return [...groups];
+  return groups.map((group) => {
+    const typed = names.find((item) => item.key === group.key)?.name.trim();
+    return typed ? { ...group, label: typed, named: true, own: group.label } : group;
+  });
+}
+
+/**
+ * The names after the group `key` is named `name` under `scope`; an empty
+ * name gives the group its own name again.
+ */
+export function renameGroup(
+  names: readonly GroupName[],
+  key: string,
+  name: string,
+  scope = 'values',
+): GroupName[] {
+  const rest = names.filter((item) => item.key !== key);
+  const typed = name.trim();
+  return typed ? [...rest, { key, name: typed, ...(scope === 'values' ? {} : { scope }) }] : rest;
+}
+
+/**
+ * Whether the group `source` of a column's `groups` can be combined with the
+ * group `target`: values with any other value, a range only with the range
+ * next to it in the list. The group of empty cells is never combined.
+ */
+export function canCombineGroups(
+  groups: readonly Group[],
+  source: string,
+  target: string,
+): boolean {
+  const a = groups.findIndex((group) => group.key === source);
+  const b = groups.findIndex((group) => group.key === target);
+  if (a < 0 || b < 0 || a === b) return false;
+  if (source === EMPTY_GROUP_KEY || target === EMPTY_GROUP_KEY) return false;
+  const byValue = (group: Group | undefined): boolean =>
+    group !== undefined && (group.joined === 'values' || valueOf(group) !== null);
+  if (byValue(groups[a]) || byValue(groups[b])) return byValue(groups[a]) && byValue(groups[b]);
+  return Math.abs(a - b) === 1;
+}
+
+/**
  * The combinations after the group `source` is combined with the group
- * `target` (issue 545): two values make a new combination, a value joins a
- * combination, and two combinations become one that keeps the target's name.
- * The group of empty cells is not combined.
+ * `target` (issue 545): two groups make a new combination under `scope`, a
+ * group joins a combination, and two combinations become one that keeps the
+ * target's name. The group of empty cells is not combined. Whether two ranges
+ * are neighbours is for the caller to check, with `canCombineGroups`.
  */
 export function combineValueGroups(
   merges: readonly ValueMerge[],
   source: string,
   target: string,
+  scope = 'values',
 ): ValueMerge[] {
   const from = merges.find((merge) => mergeKey(merge.id) === source);
   const into = merges.find((merge) => mergeKey(merge.id) === target);
-  const isValue = (key: string) => key.startsWith('v:');
-  if (source === target || (!from && !isValue(source)) || (!into && !isValue(target))) {
+  // A group of its own: not the empty cells, and not a combination that is gone.
+  const isOwnGroup = (key: string) => key !== EMPTY_GROUP_KEY && !key.startsWith('m:');
+  if (source === target || (!from && !isOwnGroup(source)) || (!into && !isOwnGroup(target))) {
     return [...merges];
   }
   const moved = from ? from.keys : [source];
   const taken = into ? moved : [target, ...moved];
-  // A value is in one combination at a time.
+  // A group is in one combination at a time.
   const rest = merges
     .filter((merge) => merge !== from && merge !== into)
     .map((merge) => ({ ...merge, keys: merge.keys.filter((key) => !taken.includes(key)) }))
@@ -1077,7 +1255,15 @@ export function combineValueGroups(
     ];
   }
   const nextId = merges.reduce((highest, merge) => Math.max(highest, Number(merge.id) || 0), 0) + 1;
-  return [...rest, { id: from?.id ?? String(nextId), name: from?.name ?? '', keys: taken }];
+  return [
+    ...rest,
+    {
+      id: from?.id ?? String(nextId),
+      name: from?.name ?? '',
+      keys: taken,
+      ...(scope === 'values' ? {} : { scope }),
+    },
+  ];
 }
 
 /** The combinations with the combined group `key` named `name`; an empty name is its values again. */
@@ -1140,9 +1326,11 @@ export function toPairGroups(
     n: unknown,
   ): Group | undefined => {
     const own = toGroups(spec.column, spec.grouping, [{ value, n }])[0];
-    const merge = own ? spec.merges?.find((item) => item.keys.includes(own.key)) : undefined;
-    const merged = merge ? groups.find((group) => group.key === mergeKey(merge.id)) : undefined;
-    return own && merged ? { ...merged, rows: own.rows } : own;
+    if (!own) return undefined;
+    const merge = spec.merges?.find((item) => item.keys.includes(own.key));
+    // As the column lists it: combined, or under a typed name.
+    const listed = groups.find((group) => group.key === (merge ? mergeKey(merge.id) : own.key));
+    return listed ? { ...listed, rows: own.rows } : own;
   };
   const pairs: { group: Group; a: string; b: string }[] = [];
   for (const row of rows) {

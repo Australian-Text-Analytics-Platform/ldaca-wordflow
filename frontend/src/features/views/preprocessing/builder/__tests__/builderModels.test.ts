@@ -2,11 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { buildDedupeBodies } from '../../dedupe/dedupeModel';
 import { buildSegmentBody } from '../../segment/segmentModel';
 import {
+  canCombineGroups,
   combineValueGroups,
   type DateBinsGrouping,
   type DateIntervalGrouping,
   type GroupColumnSpec,
   mergeGroups,
+  mergeScope,
+  madeUnder,
+  nameGroups,
+  renameGroup,
+  withMadeUnder,
   removeValueFromGroup,
   renameValueGroup,
   splitValueGroup,
@@ -801,6 +807,7 @@ describe('Data Builder request models (issues 148 to 151)', () => {
           { key: 'v:Liberal', label: 'Liberal' },
           { key: 'v:Nationals', label: 'Nationals' },
         ],
+        joined: 'values',
       },
       groups[3],
       groups[4],
@@ -880,6 +887,254 @@ describe('Data Builder request models (issues 148 to 151)', () => {
     expect(
       mergeGroups('party', groups, [{ id: '1', name: 'Old', keys: ['v:Labor', 'v:Democrats'] }]),
     ).toEqual(groups);
+  });
+
+  it('combines neighbouring ranges into one longer range (issue 545)', () => {
+    const everyFiveYears: DateIntervalGrouping = {
+      kind: 'dateInterval',
+      start: Date.UTC(1990, 0, 1),
+      size: 5,
+      unit: 'years',
+    };
+    const scope = mergeScope(everyFiveYears);
+    const groups = toGroups('date', everyFiveYears, [
+      { value: -1, n: 7 },
+      { value: 0, n: 4 },
+      { value: 2, n: 1 },
+      { value: null, n: 2 },
+    ]);
+    expect(groups.map((group) => group.key)).toEqual(['r:before', 'r:0', 'r:2', '__null__']);
+
+    // A range combines with the range next to it in the list, whichever is
+    // dragged; not with one further away, itself, or the group of empty cells.
+    expect(canCombineGroups(groups, 'r:0', 'r:2')).toBe(true);
+    expect(canCombineGroups(groups, 'r:2', 'r:0')).toBe(true);
+    expect(canCombineGroups(groups, 'r:before', 'r:0')).toBe(true);
+    expect(canCombineGroups(groups, 'r:before', 'r:2')).toBe(false);
+    expect(canCombineGroups(groups, 'r:0', 'r:0')).toBe(false);
+    expect(canCombineGroups(groups, 'r:2', '__null__')).toBe(false);
+    expect(canCombineGroups(groups, 'r:2', 'r:9')).toBe(false);
+
+    // The combination is kept for these ranges: it holds what they are cut by.
+    let merges = combineValueGroups([], 'r:2', 'r:0', scope);
+    expect(merges).toEqual([{ id: '1', name: '', keys: ['r:0', 'r:2'], scope }]);
+    // One longer range where the first was: named from the start of the first
+    // to the end of the last, selected from the one to the other. The five
+    // years between them, which have no rows, are part of it.
+    expect(mergeGroups('date', groups, merges)).toEqual([
+      groups[0],
+      {
+        key: 'm:1',
+        label: '1990 to 2004',
+        rows: 5,
+        conditions: [
+          { column: 'date', operator: 'gte', value: '1990-01-01T00:00:00Z' },
+          { column: 'date', operator: 'lt', value: '2005-01-01T00:00:00Z' },
+        ],
+        members: [
+          { key: 'r:0', label: '1990 to 1994' },
+          { key: 'r:2', label: '2000 to 2004' },
+        ],
+        joined: 'ranges',
+      },
+      groups[3],
+    ]);
+    // A longer range combines with its own neighbours.
+    const longer = mergeGroups('date', groups, merges);
+    expect(canCombineGroups(longer, 'r:before', 'm:1')).toBe(true);
+    expect(canCombineGroups(longer, 'm:1', '__null__')).toBe(false);
+
+    // With the dates before the start it has no first date to be named from.
+    merges = combineValueGroups(merges, 'r:before', 'm:1', scope);
+    expect(mergeGroups('date', groups, merges)[0]).toMatchObject({
+      label: 'Up to 2004',
+      rows: 12,
+      conditions: [{ column: 'date', operator: 'lt', value: '2005-01-01T00:00:00Z' }],
+    });
+    // A typed name takes the place of the range's name.
+    expect(mergeGroups('date', groups, renameValueGroup(merges, 'm:1', 'Early'))[0]).toMatchObject({
+      label: 'Early',
+      named: true,
+      joined: 'ranges',
+    });
+    // The range at one end taken out: the rest is a shorter range.
+    expect(
+      mergeGroups('date', groups, removeValueFromGroup(merges, 'm:1', 'r:2')).map(
+        (group) => group.label,
+      ),
+    ).toEqual(['Up to 1994', '2000 to 2004', '(empty)']);
+
+    // Ranges that are not neighbours are not one Filter: they stay as they are.
+    expect(
+      mergeGroups('date', groups, [{ id: '1', name: '', keys: ['r:before', 'r:2'], scope }]),
+    ).toEqual(groups);
+
+    // Hours of one day are named without the day again; across midnight, with it.
+    const sixHours: DateIntervalGrouping = {
+      kind: 'dateInterval',
+      start: Date.UTC(2024, 0, 5, 6),
+      size: 6,
+      unit: 'hours',
+    };
+    const hours = toGroups('posted', sixHours, [
+      { value: 0, n: 4 },
+      { value: 1, n: 1 },
+      { value: 3, n: 2 },
+    ]);
+    const joinedHours = (keys: string[]) =>
+      mergeGroups('posted', hours, [{ id: '1', name: '', keys, scope: mergeScope(sixHours) }]).find(
+        (group) => group.members,
+      );
+    expect(joinedHours(['r:0', 'r:1'])).toMatchObject({
+      label: '2024-01-05 06:00 to 17:59',
+      conditions: [
+        { column: 'posted', operator: 'gte', value: '2024-01-05T06:00:00Z' },
+        { column: 'posted', operator: 'lt', value: '2024-01-05T18:00:00Z' },
+      ],
+    });
+    expect(joinedHours(['r:1', 'r:3'])?.label).toBe('2024-01-05 12:00 to 2024-01-06 05:59');
+
+    // Number ranges: the last equal range keeps the highest value.
+    const fifths = { kind: 'bins', count: 5, low: 1901, high: 2001, whole: true } as const;
+    const years = toGroups('year', fifths, [
+      { value: 0, n: 5 },
+      { value: 2, n: 2 },
+      { value: 4, n: 1 },
+    ]);
+    expect(mergeGroups('year', years, [{ id: '1', name: '', keys: ['n:2', 'n:4'] }])).toMatchObject(
+      [
+        { label: '1901 to under 1921' },
+        {
+          label: '1941 to 2001',
+          rows: 3,
+          conditions: [
+            { column: 'year', operator: 'gte', value: 1941 },
+            { column: 'year', operator: 'lte', value: 2001 },
+          ],
+        },
+      ],
+    );
+
+    // Values are not combined with ranges, and values need not be neighbours.
+    const parties = toGroups('party', { kind: 'values' }, [
+      { value: 'Labor', n: 9 },
+      { value: 'Liberal', n: 7 },
+      { value: 'Greens', n: 2 },
+    ]);
+    expect(canCombineGroups(parties, 'v:Labor', 'v:Greens')).toBe(true);
+    expect(canCombineGroups([...parties, ...years], 'v:Labor', 'n:0')).toBe(false);
+  });
+
+  it('keeps a combination for the groups it was made of (issue 545)', () => {
+    const fiveYears: DateIntervalGrouping = {
+      kind: 'dateInterval',
+      start: Date.UTC(1990, 0, 1),
+      size: 5,
+      unit: 'years',
+    };
+    const decades: DateIntervalGrouping = { ...fiveYears, size: 10 };
+    // Combined values hold whatever else is set; combined ranges hold for the
+    // ranges they were made of, since "r:0" is another range under another length.
+    expect(mergeScope({ kind: 'values' })).toBe('values');
+    expect(mergeScope(fiveYears)).not.toBe(mergeScope(decades));
+    expect(mergeScope(fiveYears)).toBe(mergeScope({ ...fiveYears }));
+
+    const merges = [
+      { id: '1', name: '', keys: ['v:Liberal', 'v:Nationals'] },
+      { id: '2', name: '', keys: ['r:0', 'r:1'], scope: mergeScope(fiveYears) },
+    ];
+    expect(madeUnder(merges, { kind: 'values' })).toEqual([merges[0]]);
+    expect(madeUnder(merges, fiveYears)).toEqual([merges[1]]);
+    expect(madeUnder(merges, decades)).toEqual([]);
+    // Nothing is grouped yet.
+    expect(madeUnder(merges, null)).toEqual([]);
+    // A change under one grouping leaves what was made under another.
+    const tenYears = { id: '1', name: '', keys: ['r:1', 'r:2'], scope: mergeScope(decades) };
+    expect(withMadeUnder(merges, decades, [tenYears])).toEqual([...merges, tenYears]);
+    expect(withMadeUnder(merges, fiveYears, [])).toEqual([merges[0]]);
+  });
+
+  it('names a group that is not combined (issue 545)', () => {
+    const groups = toGroups('party', { kind: 'values' }, [
+      { value: 'Labor', n: 9 },
+      { value: 'Liberal', n: 7 },
+      { value: 'Nationals', n: 3 },
+      { value: null, n: 1 },
+    ]);
+    // The typed name is what the group is listed and its Data Block named by;
+    // its key and Filter stay, and `own` says which value it is.
+    let names = renameGroup([], 'v:Liberal', ' Libs ');
+    expect(names).toEqual([{ key: 'v:Liberal', name: 'Libs' }]);
+    expect(nameGroups(groups, names)).toEqual([
+      groups[0],
+      { ...groups[1], label: 'Libs', named: true, own: 'Liberal' },
+      groups[2],
+      groups[3],
+    ]);
+    expect(nameGroups(groups, [])).toEqual(groups);
+    // The group of empty cells can be named too. Another name replaces the first.
+    names = renameGroup(renameGroup(names, '__null__', 'No party'), 'v:Liberal', 'LIB');
+    expect(nameGroups(groups, names).map((group) => group.label)).toEqual([
+      'Labor',
+      'LIB',
+      'Nationals',
+      'No party',
+    ]);
+    // An empty name is the group's own name again.
+    expect(renameGroup(names, 'v:Liberal', ' ')).toEqual([{ key: '__null__', name: 'No party' }]);
+
+    // Inside a combined group a value is the value it is, and the combined
+    // group has the name in its own `ValueMerge`.
+    const merges = [{ id: '1', name: '', keys: ['v:Liberal', 'v:Nationals'] }];
+    expect(
+      nameGroups(mergeGroups('party', groups, merges), names).map((group) => group.label),
+    ).toEqual(['Labor', 'Liberal + Nationals', 'No party']);
+
+    // A range's name holds for the ranges it was typed under.
+    const fiveYears: DateIntervalGrouping = {
+      kind: 'dateInterval',
+      start: Date.UTC(1990, 0, 1),
+      size: 5,
+      unit: 'years',
+    };
+    const scope = mergeScope(fiveYears);
+    expect(renameGroup([], 'r:0', 'Early', scope)).toEqual([{ key: 'r:0', name: 'Early', scope }]);
+    // A named longer range still says which range it is.
+    const ranges = toGroups('date', fiveYears, [
+      { value: 0, n: 4 },
+      { value: 1, n: 1 },
+    ]);
+    expect(
+      mergeGroups('date', ranges, [{ id: '1', name: 'Nineties', keys: ['r:0', 'r:1'], scope }])[0],
+    ).toMatchObject({ label: 'Nineties', named: true, own: '1990 to 1999' });
+    // Combined values need none: their values are listed.
+    expect(
+      mergeGroups('party', groups, [
+        { id: '1', name: 'Coalition', keys: ['v:Liberal', 'v:Nationals'] },
+      ])[1],
+    ).not.toHaveProperty('own');
+
+    // Beside a second column the combinations are named after it.
+    const party: GroupColumnSpec = { column: 'party', grouping: { kind: 'values' }, names };
+    const year: GroupColumnSpec = {
+      column: 'year',
+      grouping: { kind: 'interval', start: 2000, size: 10, min: 2000, max: 2019 },
+    };
+    const pairs = toPairGroups(
+      party,
+      year,
+      [
+        { wf_group_1: 'Liberal', wf_group_2: 0, n: 4 },
+        { wf_group_1: null, wf_group_2: 0, n: 1 },
+      ],
+      nameGroups(groups, names),
+      toGroups('year', year.grouping, [{ value: 0, n: 5 }]),
+    );
+    expect(pairs.map((group) => [group.label, group.rows])).toEqual([
+      ['LIB, 2000 to under 2010', 4],
+      ['No party, 2000 to under 2010', 1],
+    ]);
+    expect(pairs[0]?.conditions[0]).toEqual({ column: 'party', operator: 'eq', value: 'Liberal' });
   });
 
   it('combines values beside a second column (issues 544 and 545)', () => {

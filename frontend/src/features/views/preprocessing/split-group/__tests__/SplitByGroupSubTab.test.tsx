@@ -368,10 +368,12 @@ describe('Group: ranges of dates and numbers, Basic and Advanced (issue 543)', (
   const advancedSwitch = () => screen.getByRole('switch', { name: 'Advanced settings' });
   // Each group as "label: rows".
   const groupLabels = () =>
-    screen.getAllByRole('listitem').map((item) => {
-      const label = within(item).getByTitle(/./).textContent;
-      return `${label}: ${item.textContent.slice(label.length)}`;
-    });
+    screen
+      .getAllByRole('listitem')
+      .map(
+        (item) =>
+          `${item.dataset.group ?? ''}: ${within(item).getByTestId('group-rows').textContent}`,
+      );
   const unitNames = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.click(screen.getByRole('combobox', { name: 'Range length unit' }));
     const names = screen.getAllByRole('option').map((option) => option.textContent);
@@ -602,6 +604,177 @@ describe('Group: ranges of dates and numbers, Basic and Advanced (issue 543)', (
     );
   });
 
+  /** The line of one group in the list of groups. */
+  const row = (label: string) => {
+    const found = screen.getAllByRole('listitem').find((item) => item.dataset.group === label);
+    if (!found) throw new Error(`No group ${label}`);
+    return found;
+  };
+  const rowNames = () => screen.getAllByRole('listitem').map((item) => item.dataset.group);
+  const dataTransfer = { setData: vi.fn(), effectAllowed: 'none', dropEffect: 'none' };
+  /** Drags the line of `from` onto the line of `onto`. */
+  const drag = (from: string, onto: string) => {
+    fireEvent.dragStart(row(from), { dataTransfer });
+    fireEvent.dragOver(row(onto), { dataTransfer });
+    fireEvent.drop(row(onto), { dataTransfer });
+    fireEvent.dragEnd(screen.getAllByRole('listitem')[0] as HTMLElement, { dataTransfer });
+  };
+  const menuOf = async (user: ReturnType<typeof userEvent.setup>, label: string) => {
+    await user.click(screen.getByRole('button', { name: `Options for ${label}` }));
+    return (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
+  };
+  const fiveRangesOfYear = async (user: ReturnType<typeof userEvent.setup>) => {
+    await openColumn(user, 'year');
+    const count = screen.getByRole('spinbutton', { name: 'Number of ranges' });
+    await user.clear(count);
+    await user.type(count, '5');
+  };
+
+  it('combines a range with the range next to it into one longer range (issue 545)', async () => {
+    const user = userEvent.setup();
+    await fiveRangesOfYear(user);
+    expect(advancedSwitch()).not.toBeChecked();
+    expect(screen.getByTestId('combine-hint')).toHaveTextContent(
+      'To make one longer range, drag a range onto the one next to it, or use the menu beside a range.',
+    );
+
+    // Only the range next to it: the first and the last have one between them.
+    drag('1982 to 2001', '1901 to under 1921');
+    expect(rowNames()).toEqual(['1901 to under 1921', '1941 to under 1962', '1982 to 2001']);
+    expect(await menuOf(user, '1901 to under 1921')).toEqual(['1941 to under 1962', 'Rename']);
+    await user.keyboard('{Escape}');
+    expect(await menuOf(user, '1941 to under 1962')).toEqual([
+      '1901 to under 1921',
+      '1982 to 2001',
+      'Rename',
+    ]);
+    await user.keyboard('{Escape}');
+
+    // The ranges with no rows between two listed ranges are part of the
+    // longer range: it runs from the start of the one to the end of the other.
+    drag('1941 to under 1962', '1901 to under 1921');
+    expect(groupLabels()).toEqual(['1901 to under 1962: 7 rows', '1982 to 2001: 1 row']);
+    expect(row('1901 to under 1962')).toHaveTextContent('2 ranges');
+    // One longer range has no chips for its parts.
+    expect(screen.queryByTestId('value-chip-member')).not.toBeInTheDocument();
+    // The ranges with no rows are still counted from the five asked for.
+    expect(screen.getAllByRole('note')[1]).toHaveTextContent(
+      '2 of the 5 ranges of year have no rows, so they are not listed.',
+    );
+
+    // It is one Filter, from the start of the first to the end of the last.
+    createDerivedNode.mockClear();
+    await user.click(screen.getByRole('button', { name: 'Add 2 to Project' }));
+    await vi.waitFor(() => {
+      expect(createDerivedNode).toHaveBeenCalledTimes(2);
+    });
+    expect(createDerivedNode).toHaveBeenNthCalledWith(1, {
+      kind: 'filter',
+      source_node_id: 'node-1',
+      conditions: [
+        { column: 'year', operator: 'gte', value: 1901 },
+        { column: 'year', operator: 'lt', value: 1962 },
+      ],
+      logic: 'and',
+      name: 'speeches · 1901 to under 1962',
+    });
+  });
+
+  it('takes a range out from either end, renames and splits a longer range (issue 545)', async () => {
+    const user = userEvent.setup();
+    await fiveRangesOfYear(user);
+    drag('1941 to under 1962', '1901 to under 1921');
+    // The last range joins from the menu, and its end is the longer range's end.
+    await user.click(screen.getByRole('button', { name: 'Options for 1982 to 2001' }));
+    await user.click(await screen.findByRole('menuitem', { name: '1901 to under 1962' }));
+    expect(groupLabels()).toEqual(['1901 to 2001: 8 rows']);
+    expect(row('1901 to 2001')).toHaveTextContent('3 ranges');
+
+    // Only a range at either end can be taken out: one from the middle would
+    // leave a gap.
+    expect(await menuOf(user, '1901 to 2001')).toEqual([
+      '1901 to under 1921',
+      '1982 to 2001',
+      'Rename',
+      'Split back into its ranges',
+    ]);
+    await user.click(screen.getByRole('menuitem', { name: '1901 to under 1921' }));
+    expect(groupLabels()).toEqual(['1901 to under 1921: 5 rows', '1941 to 2001: 3 rows']);
+
+    // A typed name takes the place of the range's own name; a double click
+    // on the name is the mouse's way to it.
+    await user.dblClick(within(row('1941 to 2001')).getByTestId('group-name'));
+    expect(screen.getByRole('textbox', { name: 'Name of the combined group' })).toHaveValue(
+      '1941 to 2001',
+    );
+    await user.keyboard('After the war{Enter}');
+    expect(groupLabels()).toEqual(['1901 to under 1921: 5 rows', 'After the war: 3 rows']);
+    expect(row('After the war')).toHaveTextContent('2 ranges');
+    // Under a typed name, a chip after the menu still says which range it is.
+    expect(within(row('After the war')).getByTestId('group-own')).toHaveTextContent('1941 to 2001');
+    // The menu has the way back to the range's own name.
+    expect(await menuOf(user, 'After the war')).toEqual([
+      '1901 to under 1921',
+      '1941 to under 1962',
+      '1982 to 2001',
+      'Rename',
+      'Revert to original name',
+      'Split back into its ranges',
+    ]);
+    await user.click(screen.getByRole('menuitem', { name: 'Revert to original name' }));
+    expect(rowNames()).toEqual(['1901 to under 1921', '1941 to 2001']);
+    expect(screen.queryByTestId('group-own')).not.toBeInTheDocument();
+    await user.dblClick(within(row('1941 to 2001')).getByTestId('group-name'));
+    await user.keyboard('After the war{Enter}');
+
+    await user.click(screen.getByRole('button', { name: 'Options for After the war' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Split back into its ranges' }));
+    expect(rowNames()).toEqual(['1901 to under 1921', '1941 to under 1962', '1982 to 2001']);
+  });
+
+  it('keeps a longer range for the ranges it was made of only (issue 545)', async () => {
+    const user = userEvent.setup();
+    await fiveRangesOfYear(user);
+    drag('1941 to under 1962', '1901 to under 1921');
+    expect(rowNames()).toEqual(['1901 to under 1962', '1982 to 2001']);
+    // A range that is not combined is named in the same way, and its chip
+    // says which range it is.
+    await user.dblClick(within(row('1982 to 2001')).getByTestId('group-name'));
+    expect(screen.getByRole('textbox', { name: 'Name of the group' })).toHaveValue('1982 to 2001');
+    await user.keyboard('Late{Enter}');
+    expect(groupLabels()).toEqual(['1901 to under 1962: 7 rows', 'Late: 1 row']);
+    expect(within(row('Late')).getByTestId('group-own')).toHaveTextContent('1982 to 2001');
+
+    // Other ranges are other groups: nothing is combined or named in them.
+    const size = screen.getByRole('spinbutton', { name: 'Range size' });
+    await user.clear(size);
+    await user.type(size, '10');
+    expect(groupLabels()).toEqual(['1901 to under 1910: 5 rows', '2000 to 2001: 1 row']);
+
+    // The same five ranges again have the longer range again, in Advanced too.
+    const count = screen.getByRole('spinbutton', { name: 'Number of ranges' });
+    await user.clear(count);
+    await user.type(count, '5');
+    expect(rowNames()).toEqual(['1901 to under 1962', 'Late']);
+    await user.click(advancedSwitch());
+    expect(rowNames()).toEqual(['1901 to under 1962', 'Late']);
+  });
+
+  it('combines ranges of dates, named by their first and last days (issue 545)', async () => {
+    const user = userEvent.setup();
+    await openColumn(user, 'date');
+    const count = screen.getByRole('spinbutton', { name: 'Number of time ranges' });
+    await user.clear(count);
+    await user.type(count, '3');
+    expect(rowNames()).toEqual(['1996-03-12 to 2006-02-05', '2016-01-03 to 2025-11-28']);
+
+    drag('2016-01-03 to 2025-11-28', '1996-03-12 to 2006-02-05');
+    expect(groupLabels()).toEqual(['1996-03-12 to 2025-11-28: 14 rows']);
+    expect(screen.getAllByRole('note')[1]).toHaveTextContent(
+      '1 of the 3 ranges of date has no rows, so it is not listed.',
+    );
+  });
+
   it('opens a number column on a suggested size from a round start', async () => {
     const user = userEvent.setup();
     await openColumn(user, 'year');
@@ -706,10 +879,12 @@ describe('Group: a second column in Advanced (issue 544)', () => {
     await user.click(await screen.findByRole('option', { name }));
   };
   const groupLabels = () =>
-    screen.getAllByRole('listitem').map((item) => {
-      const label = within(item).getByTitle(/./).textContent;
-      return `${label}: ${item.textContent.slice(label.length)}`;
-    });
+    screen
+      .getAllByRole('listitem')
+      .map(
+        (item) =>
+          `${item.dataset.group ?? ''}: ${within(item).getByTestId('group-rows').textContent}`,
+      );
   const andBy = () => within(screen.getByRole('group', { name: 'and by' }));
 
   it('combines the groups of two columns, each with its own controls', async () => {
@@ -831,6 +1006,48 @@ describe('Group: a second column in Advanced (issue 544)', () => {
     expect(screen.getByRole('spinbutton', { name: 'Start year' })).toHaveValue(1995);
   });
 
+  it('combines no ranges beside a second column (issue 545)', async () => {
+    const user = userEvent.setup();
+    renderTool(columns);
+    await chooseColumn(user, 'Split by column', 'date');
+    // Alone, the two ranges of five years are combined in the list.
+    expect(groupLabels()).toEqual(['1996 to 1999 (4 years): 30 rows', '2025 (1 year): 4 rows']);
+    await user.click(screen.getByRole('button', { name: 'Options for 2025 (1 year)' }));
+    await user.click(await screen.findByRole('menuitem', { name: '1996 to 1999 (4 years)' }));
+    expect(groupLabels()).toEqual(['1996 to 2025: 34 rows']);
+
+    await user.click(advancedSwitch());
+    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    pairRows = [
+      { wf_group_1: 0, wf_group_2: 'Labor', n: 4 },
+      { wf_group_1: 6, wf_group_2: 'Labor', n: 1 },
+    ];
+    await chooseColumn(user, 'and by column', 'party (8 values)');
+    // Five years at a time again, as alone.
+    const length = screen.getByRole('spinbutton', { name: 'Range length' });
+    await user.clear(length);
+    await user.type(length, '5');
+    expect(screen.getByRole('spinbutton', { name: 'Start year' })).toHaveValue(1995);
+
+    // The list holds combinations of the two columns: its lines are not
+    // dragged, and the ranges are each their own group.
+    expect(groupLabels()).toEqual([
+      '1996 to 1999 (4 years), Labor: 4 rows',
+      '2025 (1 year), Labor: 1 row',
+    ]);
+    expect(screen.queryByTestId('combine-hint')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')[0]).not.toHaveAttribute('draggable');
+    expect(
+      screen.queryByRole('button', { name: 'Options for 1996 to 1999 (4 years), Labor' }),
+    ).not.toBeInTheDocument();
+    // The second column's values have their chips above the list.
+    expect(screen.getByRole('group', { name: 'Values of party' })).toBeInTheDocument();
+
+    // Without the second column the longer range is back.
+    await user.click(screen.getByRole('button', { name: 'Remove the second column' }));
+    expect(groupLabels()).toEqual(['1996 to 2025: 34 rows']);
+  });
+
   it('says what was counted when the combinations are more than 50', async () => {
     const user = userEvent.setup();
     renderTool(columns);
@@ -896,7 +1113,7 @@ describe('Group: a second column in Advanced (issue 544)', () => {
   });
 });
 
-describe('Group: values combined into one group in Advanced (issue 545)', () => {
+describe('Group: groups combined into one, in the list of groups (issue 545)', () => {
   // What the pair count answers; each test can change it.
   let pairRows: Record<string, unknown>[] = [];
 
@@ -937,29 +1154,32 @@ describe('Group: values combined into one group in Advanced (issue 545)', () => 
     await user.click(await screen.findByRole('option', { name }));
   };
   const groupLabels = () =>
-    screen.getAllByRole('listitem').map((item) => {
-      const label = within(item).getByTitle(/./).textContent;
-      return `${label}: ${item.textContent.slice(label.length)}`;
-    });
+    screen
+      .getAllByRole('listitem')
+      .map(
+        (item) =>
+          `${item.dataset.group ?? ''}: ${within(item).getByTestId('group-rows').textContent}`,
+      );
   /** A chip's name: a combined group is a box named by its label, with its values inside. */
   const chipName = (item: HTMLElement) => item.getAttribute('aria-label') ?? item.textContent;
+  /** The chips of a column's values, shown beside a second column. */
   const chips = (column: string) =>
     within(screen.getByRole('group', { name: `Values of ${column}` }))
       .getAllByTestId('value-chip')
       .map(chipName);
-  const chip = (column: string, label: string) => {
-    const found = within(screen.getByRole('group', { name: `Values of ${column}` }))
-      .getAllByTestId('value-chip')
-      .find((item) => chipName(item) === label);
-    if (!found) throw new Error(`No chip ${label}`);
+  /** The line of one group in the list of groups. */
+  const row = (label: string) => {
+    const found = screen.getAllByRole('listitem').find((item) => item.dataset.group === label);
+    if (!found) throw new Error(`No group ${label}`);
     return found;
   };
-  /** The values shown inside a combined chip. */
-  const membersOf = (column: string, label: string) =>
-    within(chip(column, label))
+  const rowNames = () => screen.getAllByRole('listitem').map((item) => item.dataset.group);
+  /** The values shown on a combined group's line. */
+  const membersOf = (label: string) =>
+    within(row(label))
       .getAllByTestId('value-chip-member')
       .map((member) => member.textContent);
-  /** Combines `value` with `other` from the keyboard route: the chip's menu. */
+  /** Combines `value` with `other` from the keyboard route: the group's menu. */
   const combine = async (
     user: ReturnType<typeof userEvent.setup>,
     value: string,
@@ -969,37 +1189,61 @@ describe('Group: values combined into one group in Advanced (issue 545)', () => 
     expect(await screen.findByText('Combine with…')).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: other }));
   };
+  const dataTransfer = { setData: vi.fn(), effectAllowed: 'none', dropEffect: 'none' };
+  /** Drags the line of `from` onto the line of `onto`. */
+  const drag = (from: string, onto: string) => {
+    fireEvent.dragStart(row(from), { dataTransfer });
+    fireEvent.dragOver(row(onto), { dataTransfer });
+    fireEvent.drop(row(onto), { dataTransfer });
+    fireEvent.dragEnd(screen.getAllByRole('listitem')[0] as HTMLElement, { dataTransfer });
+  };
 
-  it('shows the values as chips in Advanced, and combines two from a chip menu', async () => {
+  it('combines two values from a line menu, in Basic, with no separate chips', async () => {
     const user = userEvent.setup();
     renderTool(columns);
     await chooseColumn(user, 'Split by column', 'party (5 values)');
-    // Basic has no chips.
-    expect(screen.queryByRole('group', { name: 'Values of party' })).not.toBeInTheDocument();
 
-    await user.click(advancedSwitch());
-    // One chip per value; the group of empty cells has none.
-    expect(chips('party')).toEqual(['Labor', 'Liberal', 'Nationals', 'Greens']);
-    // The menu offers every other value, and nothing else for a single value.
+    // The list is where groups are combined: there is no strip of chips.
+    expect(advancedSwitch()).not.toBeChecked();
+    expect(screen.queryByRole('group', { name: 'Values of party' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('combine-hint')).toHaveTextContent(
+      'To make one group of several values, drag one onto another, or use the menu beside a value.',
+    );
+    // The group of empty cells is not combined or dragged: its menu only renames.
+    await user.click(screen.getByRole('button', { name: 'Options for (empty)' }));
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
+      'Rename',
+    ]);
+    expect(screen.queryByText('Combine with…')).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(row('(empty)')).not.toHaveAttribute('draggable');
+    // The menu offers every other value, and a name.
     await user.click(screen.getByRole('button', { name: 'Options for Nationals' }));
     expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
       'Labor',
       'Liberal',
       'Greens',
+      'Rename',
     ]);
     await user.click(screen.getByRole('menuitem', { name: 'Liberal' }));
 
-    expect(chips('party')).toEqual(['Labor', 'Liberal + Nationals', 'Greens']);
-    // The combined chip is a box that holds a chip for each of its values,
-    // so it reads as a combination however long the names are.
-    expect(membersOf('party', 'Liberal + Nationals')).toEqual(['Liberal', 'Nationals']);
-    expect(chip('party', 'Liberal + Nationals')).toHaveTextContent('2 values');
     expect(groupLabels()).toEqual([
       'Labor: 40 rows',
       'Liberal + Nationals: 50 rows',
       'Greens: 10 rows',
       '(empty): 5 rows',
     ]);
+    // The combined group's line holds a chip for each of its values, so it
+    // reads as a combination however long the names are.
+    expect(membersOf('Liberal + Nationals')).toEqual(['Liberal', 'Nationals']);
+    expect(row('Liberal + Nationals')).toHaveTextContent('2 values');
+    expect(screen.getByTestId('combine-hint')).toHaveTextContent(
+      'The × beside a value in a group takes that value out.',
+    );
+    // Its tick box is named by the group and unticks it.
+    await user.click(screen.getByRole('checkbox', { name: 'Liberal + Nationals' }));
+    expect(screen.getByRole('button', { name: 'Add 3 to Project' })).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Liberal + Nationals' }));
 
     // The combined group is one Filter with "is one of".
     await user.click(screen.getByRole('button', { name: 'Add 4 to Project' }));
@@ -1015,54 +1259,72 @@ describe('Group: values combined into one group in Advanced (issue 545)', () => 
     });
   });
 
-  it('combines a chip dropped onto another', async () => {
+  it('combines a line dropped onto another', async () => {
     const user = userEvent.setup();
     renderTool(columns);
     await chooseColumn(user, 'Split by column', 'party (5 values)');
-    await user.click(advancedSwitch());
 
-    const dataTransfer = { setData: vi.fn(), effectAllowed: 'none', dropEffect: 'none' };
-    fireEvent.dragStart(chip('party', 'Greens'), { dataTransfer });
-    fireEvent.dragOver(chip('party', 'Labor'), { dataTransfer });
-    fireEvent.drop(chip('party', 'Labor'), { dataTransfer });
-    fireEvent.dragEnd(chip('party', 'Liberal'), { dataTransfer });
-
+    drag('Greens', 'Labor');
     // Named in the column's order, and listed where Labor was.
-    expect(chips('party')).toEqual(['Labor + Greens', 'Liberal', 'Nationals']);
+    expect(rowNames()).toEqual(['Labor + Greens', 'Liberal', 'Nationals', '(empty)']);
     expect(groupLabels()[0]).toBe('Labor + Greens: 50 rows');
 
-    // A third value dropped onto the combined chip joins it.
-    fireEvent.dragStart(chip('party', 'Nationals'), { dataTransfer });
-    fireEvent.dragOver(chip('party', 'Labor + Greens'), { dataTransfer });
-    fireEvent.drop(chip('party', 'Labor + Greens'), { dataTransfer });
-    expect(chips('party')).toEqual(['Labor + Nationals + Greens', 'Liberal']);
+    // A third value dropped onto the combined group joins it.
+    drag('Nationals', 'Labor + Greens');
+    expect(rowNames()).toEqual(['Labor + Nationals + Greens', 'Liberal', '(empty)']);
 
-    // A chip dropped on itself, or a drop with nothing dragged, changes nothing.
-    fireEvent.dragStart(chip('party', 'Liberal'), { dataTransfer });
-    fireEvent.drop(chip('party', 'Liberal'), { dataTransfer });
-    fireEvent.dragEnd(chip('party', 'Liberal'), { dataTransfer });
-    fireEvent.drop(chip('party', 'Liberal'), { dataTransfer });
-    expect(chips('party')).toEqual(['Labor + Nationals + Greens', 'Liberal']);
+    // A line dropped on itself or on the group of empty cells, and a drop
+    // with nothing dragged, change nothing.
+    drag('Liberal', 'Liberal');
+    drag('Liberal', '(empty)');
+    fireEvent.drop(row('Liberal'), { dataTransfer });
+    expect(rowNames()).toEqual(['Labor + Nationals + Greens', 'Liberal', '(empty)']);
   });
 
-  it('renames a combined chip and splits it back', async () => {
+  it('opens a menu on a click that came without a pointer press, as in Safari after a drag', async () => {
     const user = userEvent.setup();
     renderTool(columns);
     await chooseColumn(user, 'Split by column', 'party (5 values)');
-    await user.click(advancedSwitch());
+    drag('Greens', 'Labor');
+
+    // Safari sends "mouse down" and "click" for the first press after a drag,
+    // and no "pointer down", which is what opens the menu (WebKit bug 202287).
+    fireEvent.click(screen.getByRole('button', { name: 'Options for Labor + Greens' }));
+    expect(await screen.findByRole('menuitem', { name: 'Rename' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    // An ordinary click opens it once, and does not close it again.
+    await user.click(screen.getByRole('button', { name: 'Options for Labor + Greens' }));
+    expect(await screen.findByRole('menuitem', { name: 'Rename' })).toBeInTheDocument();
+  });
+
+  it('renames a combined group and splits it back', async () => {
+    const user = userEvent.setup();
+    renderTool(columns);
+    await chooseColumn(user, 'Split by column', 'party (5 values)');
     await combine(user, 'Nationals', 'Liberal');
+
+    // The line leads with the name the group has from its values, before the
+    // number of values.
+    expect(within(row('Liberal + Nationals')).getByTestId('group-name')).toHaveTextContent(
+      'Liberal + Nationals',
+    );
+    expect(row('Liberal + Nationals')).toHaveTextContent(/^Liberal \+ Nationals2 values/);
+    expect(screen.getByTestId('combine-hint')).toHaveTextContent(
+      'Double-click a name to change it.',
+    );
 
     await user.click(screen.getByRole('button', { name: 'Options for Liberal + Nationals' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
-    // A group named by its values has no name to edit yet: the box starts empty.
+    // The box starts with the name the group has, selected: typing replaces it.
     const name = screen.getByRole('textbox', { name: 'Name of the combined group' });
-    expect(name).toHaveValue('');
-    await user.type(name, 'Coalition{Enter}');
-    expect(chips('party')).toEqual(['Labor', 'Coalition', 'Greens']);
+    expect(name).toHaveValue('Liberal + Nationals');
+    expect(name).toHaveFocus();
+    await user.keyboard('Coalition{Enter}');
+    expect(rowNames()).toEqual(['Labor', 'Coalition', 'Greens', '(empty)']);
     expect(groupLabels()[1]).toBe('Coalition: 50 rows');
-    // The chip shows its name and still shows which values it holds.
-    expect(within(chip('party', 'Coalition')).getByText('Coalition')).toBeInTheDocument();
-    expect(membersOf('party', 'Coalition')).toEqual(['Liberal', 'Nationals']);
+    // The line shows its name and still shows which values it holds.
+    expect(within(row('Coalition')).getByTestId('group-name')).toHaveTextContent('Coalition');
+    expect(membersOf('Coalition')).toEqual(['Liberal', 'Nationals']);
 
     // A typed name is there to edit, and Escape leaves it as it was.
     await user.click(screen.getByRole('button', { name: 'Options for Coalition' }));
@@ -1074,48 +1336,51 @@ describe('Group: values combined into one group in Advanced (issue 545)', () => 
       screen.getByRole('textbox', { name: 'Name of the combined group' }),
       'x{Escape}',
     );
-    expect(chips('party')).toEqual(['Labor', 'Coalition', 'Greens']);
+    expect(rowNames()).toEqual(['Labor', 'Coalition', 'Greens', '(empty)']);
 
     // An emptied name gives the group its values' names again.
     await user.click(screen.getByRole('button', { name: 'Options for Coalition' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
     await user.clear(screen.getByRole('textbox', { name: 'Name of the combined group' }));
     await user.keyboard('{Enter}');
-    expect(chips('party')).toEqual(['Labor', 'Liberal + Nationals', 'Greens']);
-    await user.click(screen.getByRole('button', { name: 'Options for Liberal + Nationals' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
-    await user.type(
-      screen.getByRole('textbox', { name: 'Name of the combined group' }),
-      'Coalition{Enter}',
-    );
+    expect(rowNames()).toEqual(['Labor', 'Liberal + Nationals', 'Greens', '(empty)']);
 
-    await user.click(screen.getByRole('button', { name: 'Options for Coalition' }));
+    // A double click on the name renames it too. The name it has from its
+    // values, left as it is, is no name of its own: it still follows them.
+    await user.dblClick(within(row('Liberal + Nationals')).getByTestId('group-name'));
+    expect(screen.getByRole('textbox', { name: 'Name of the combined group' })).toHaveValue(
+      'Liberal + Nationals',
+    );
+    await user.keyboard('{Enter}');
+    await combine(user, 'Greens', 'Liberal + Nationals');
+    expect(rowNames()).toEqual(['Labor', 'Liberal + Nationals + Greens', '(empty)']);
+    await user.dblClick(within(row('Liberal + Nationals + Greens')).getByTestId('group-name'));
+    await user.keyboard('Others{Enter}');
+    expect(rowNames()).toEqual(['Labor', 'Others', '(empty)']);
+
+    await user.click(screen.getByRole('button', { name: 'Options for Others' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Split back into its values' }));
-    expect(chips('party')).toEqual(['Labor', 'Liberal', 'Nationals', 'Greens']);
-    expect(groupLabels()).toHaveLength(5);
+    expect(rowNames()).toEqual(['Labor', 'Liberal', 'Nationals', 'Greens', '(empty)']);
   });
 
-  it('takes one value out of a combined chip, by its × or from the menu', async () => {
+  it('takes one value out of a combined group, by its × or from the menu', async () => {
     const user = userEvent.setup();
     renderTool(columns);
     await chooseColumn(user, 'Split by column', 'party (5 values)');
-    await user.click(advancedSwitch());
     await combine(user, 'Nationals', 'Liberal');
     await combine(user, 'Greens', 'Liberal + Nationals');
     await user.click(
       screen.getByRole('button', { name: 'Options for Liberal + Nationals + Greens' }),
     );
     await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
-    const name = screen.getByRole('textbox', { name: 'Name of the combined group' });
-    await user.clear(name);
-    await user.type(name, 'Others{Enter}');
-    expect(chips('party')).toEqual(['Labor', 'Others']);
-    expect(membersOf('party', 'Others')).toEqual(['Liberal', 'Nationals', 'Greens']);
+    expect(screen.getByRole('textbox', { name: 'Name of the combined group' })).toHaveFocus();
+    await user.keyboard('Others{Enter}');
+    expect(rowNames()).toEqual(['Labor', 'Others', '(empty)']);
+    expect(membersOf('Others')).toEqual(['Liberal', 'Nationals', 'Greens']);
 
     // The × of one value takes only that value out; the rest keep their name.
     await user.click(screen.getByRole('button', { name: 'Take Nationals out of the group' }));
-    expect(chips('party')).toEqual(['Labor', 'Others', 'Nationals']);
-    expect(membersOf('party', 'Others')).toEqual(['Liberal', 'Greens']);
+    expect(membersOf('Others')).toEqual(['Liberal', 'Greens']);
     expect(groupLabels()).toEqual([
       'Labor: 40 rows',
       'Others: 40 rows',
@@ -1133,33 +1398,89 @@ describe('Group: values combined into one group in Advanced (issue 545)', () => 
       'Liberal',
       'Greens',
       'Rename',
+      'Revert to original name',
       'Split back into its values',
     ]);
     await user.click(screen.getByRole('menuitem', { name: 'Greens' }));
-    expect(chips('party')).toEqual(['Labor', 'Liberal', 'Nationals', 'Greens']);
-    expect(groupLabels()).toHaveLength(5);
+    expect(rowNames()).toEqual(['Labor', 'Liberal', 'Nationals', 'Greens', '(empty)']);
   });
 
-  it('gives every value its own group in Basic, and the combinations back in Advanced', async () => {
+  it('names a group that is not combined, and shows the value it is', async () => {
     const user = userEvent.setup();
     renderTool(columns);
     await chooseColumn(user, 'Split by column', 'party (5 values)');
-    await user.click(advancedSwitch());
+
+    // A double click on the name of any line: the box starts with the name.
+    await user.dblClick(within(row('Liberal')).getByTestId('group-name'));
+    expect(screen.getByRole('textbox', { name: 'Name of the group' })).toHaveValue('Liberal');
+    await user.keyboard('Libs{Enter}');
+    expect(groupLabels()[1]).toBe('Libs: 30 rows');
+    // The value it is follows the name and the menu, as a chip with no ×.
+    expect(within(row('Libs')).getByTestId('group-own')).toHaveTextContent('Liberal');
+    expect(row('Libs')).toHaveTextContent(/^LibsLiberal30 rows$/);
+    expect(
+      screen.queryByRole('button', { name: 'Take Liberal out of the group' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Libs' })).toBeChecked();
+
+    // The group of empty cells is named from its menu, the keyboard's way.
+    await user.click(screen.getByRole('button', { name: 'Options for (empty)' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
+    expect(screen.getByRole('textbox', { name: 'Name of the group' })).toHaveFocus();
+    await user.keyboard('No party{Enter}');
+    expect(rowNames()).toEqual(['Labor', 'Libs', 'Nationals', 'Greens', 'No party']);
+    expect(within(row('No party')).getByTestId('group-own')).toHaveTextContent('(empty)');
+
+    // Combined, it is the value it is; split back, it has its name again.
+    drag('Libs', 'Nationals');
+    expect(rowNames()).toEqual(['Labor', 'Liberal + Nationals', 'Greens', 'No party']);
+    expect(membersOf('Liberal + Nationals')).toEqual(['Liberal', 'Nationals']);
+    await user.click(screen.getByRole('button', { name: 'Options for Liberal + Nationals' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Split back into its values' }));
+    expect(rowNames()).toEqual(['Labor', 'Libs', 'Nationals', 'Greens', 'No party']);
+
+    // Under a typed name the menu has the way back to the group's own.
+    await user.click(screen.getByRole('button', { name: 'Options for No party' }));
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
+      'Rename',
+      'Revert to original name',
+    ]);
+    await user.click(screen.getByRole('menuitem', { name: 'Revert to original name' }));
+    expect(rowNames()).toEqual(['Labor', 'Libs', 'Nationals', 'Greens', '(empty)']);
+    expect(within(row('(empty)')).queryByTestId('group-own')).not.toBeInTheDocument();
+    // So has an emptied box, and the group's own name typed again.
+    await user.dblClick(within(row('Nationals')).getByTestId('group-name'));
+    await user.keyboard('Nats{Enter}');
+    await user.dblClick(within(row('Nats')).getByTestId('group-name'));
+    await user.keyboard('{Backspace}{Enter}');
+    expect(rowNames()).toEqual(['Labor', 'Libs', 'Nationals', 'Greens', '(empty)']);
+
+    // The Data Block has the typed name, and is the same Filter.
+    await user.click(screen.getByRole('button', { name: 'Add 5 to Project' }));
+    await vi.waitFor(() => {
+      expect(createDerivedNode).toHaveBeenCalledTimes(5);
+    });
+    expect(createDerivedNode).toHaveBeenNthCalledWith(2, {
+      kind: 'filter',
+      source_node_id: 'node-1',
+      conditions: [{ column: 'party', operator: 'eq', value: 'Liberal' }],
+      logic: 'and',
+      name: 'speeches · Libs',
+    });
+  });
+
+  it('keeps the combinations in Basic and in Advanced', async () => {
+    const user = userEvent.setup();
+    renderTool(columns);
+    await chooseColumn(user, 'Split by column', 'party (5 values)');
     await combine(user, 'Nationals', 'Liberal');
     expect(groupLabels()).toHaveLength(4);
 
+    // Advanced shows the same list, with the same group combined.
     await user.click(advancedSwitch());
     expect(screen.queryByRole('group', { name: 'Values of party' })).not.toBeInTheDocument();
-    expect(groupLabels()).toEqual([
-      'Labor: 40 rows',
-      'Liberal: 30 rows',
-      'Nationals: 20 rows',
-      'Greens: 10 rows',
-      '(empty): 5 rows',
-    ]);
-
+    expect(groupLabels()[1]).toBe('Liberal + Nationals: 50 rows');
     await user.click(advancedSwitch());
-    expect(chips('party')).toEqual(['Labor', 'Liberal + Nationals', 'Greens']);
     expect(groupLabels()[1]).toBe('Liberal + Nationals: 50 rows');
   });
 
@@ -1184,6 +1505,22 @@ describe('Group: values combined into one group in Advanced (issue 545)', () => 
       'Nationals, true: 1 row',
       'Nationals, false: 4 rows',
     ]);
+
+    // A value is named in its chip, and the combinations are named after it.
+    await user.dblClick(
+      within(screen.getByRole('group', { name: 'Values of party' })).getAllByTestId(
+        'group-name',
+      )[0] as HTMLElement,
+    );
+    await user.keyboard('ALP{Enter}');
+    expect(chips('party')).toEqual(['ALP', 'Liberal', 'Nationals', 'Greens']);
+    expect(
+      within(screen.getByRole('group', { name: 'ALP' })).getByTestId('group-own'),
+    ).toHaveTextContent('Labor');
+    expect(groupLabels()[0]).toBe('ALP, true: 3 rows');
+    await user.click(screen.getByRole('button', { name: 'Options for ALP' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Revert to original name' }));
+    expect(groupLabels()[0]).toBe('Labor, true: 3 rows');
 
     await combine(user, 'Nationals', 'Liberal');
     expect(groupLabels()).toEqual([
