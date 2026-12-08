@@ -892,14 +892,35 @@ describe('Group: a second column in Advanced (issue 544)', () => {
     renderTool(columns);
     await chooseColumn(user, 'Split by column', 'party (8 values)');
     // Basic has one column.
-    expect(screen.queryByRole('button', { name: 'Add a second column' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add another column' })).not.toBeInTheDocument();
     expect(groupLabels()).toHaveLength(8);
 
     await user.click(advancedSwitch());
-    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    // The button is on the Split by row, on the right of the picker: the
+    // column it adds is shown on the right.
+    const splitByRow = screen.getByRole('group', { name: 'Split by' });
+    expect(
+      screen
+        .getByRole('combobox', { name: 'Split by column' })
+        .compareDocumentPosition(
+          within(splitByRow).getByRole('button', { name: 'Add another column' }),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // One column has the tool's width.
+    expect(screen.getByTestId('group-columns')).not.toHaveClass('@4xl/group-columns:grid-cols-2');
+    await user.click(screen.getByRole('button', { name: 'Add another column' }));
+    // The two columns are side by side where the tool is wide enough, and
+    // one above the other where it is not.
+    expect(screen.getByTestId('group-columns')).toHaveClass('@4xl/group-columns:grid-cols-2');
+    expect(screen.getByTestId('group-columns')).toContainElement(
+      screen.getByRole('group', { name: 'Split by' }),
+    );
+    expect(screen.getByTestId('group-columns')).toContainElement(
+      screen.getByRole('group', { name: 'and by' }),
+    );
     // Nothing changes until the second column is chosen.
     expect(groupLabels()).toHaveLength(8);
-    expect(screen.queryByRole('button', { name: 'Add a second column' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add another column' })).not.toBeInTheDocument();
     // The second picker offers every column but the first's.
     await user.click(andBy().getByRole('combobox', { name: 'and by column' }));
     expect(screen.queryByRole('option', { name: /^party/ })).not.toBeInTheDocument();
@@ -919,7 +940,7 @@ describe('Group: a second column in Advanced (issue 544)', () => {
     expect(andBy().getByRole('combobox', { name: 'Range length unit' })).toHaveTextContent('years');
     expect(andBy().getByRole('spinbutton', { name: 'Start year' })).toHaveValue(1990);
     expect(
-      andBy().getByText('One Data Block per combination of the two that has rows.'),
+      screen.getByText('One Data Block per combination of the two that has rows.'),
     ).toBeInTheDocument();
     // Only combinations with rows, in the first column's order, then the second's.
     expect(groupLabels()).toEqual([
@@ -953,7 +974,7 @@ describe('Group: a second column in Advanced (issue 544)', () => {
     renderTool(columns);
     await chooseColumn(user, 'Split by column', 'party (8 values)');
     await user.click(advancedSwitch());
-    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    await user.click(screen.getByRole('button', { name: 'Add another column' }));
     pairRows = [{ wf_group_1: 'Labor', wf_group_2: 1, n: 7 }];
     await chooseColumn(user, 'and by column', 'date');
     expect(groupLabels()).toEqual(['Labor, 2000 to 2009: 7 rows']);
@@ -971,7 +992,7 @@ describe('Group: a second column in Advanced (issue 544)', () => {
     await user.click(andBy().getByRole('button', { name: 'Remove the second column' }));
     expect(screen.queryByRole('group', { name: 'and by' })).not.toBeInTheDocument();
     expect(groupLabels()).toHaveLength(8);
-    expect(screen.getByRole('button', { name: 'Add a second column' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add another column' })).toBeInTheDocument();
   });
 
   it("shortens the first column's suggestion when the second is settled", async () => {
@@ -981,7 +1002,7 @@ describe('Group: a second column in Advanced (issue 544)', () => {
     // Alone: five years at a time.
     expect(screen.getByRole('spinbutton', { name: 'Range length' })).toHaveValue(5);
     await user.click(advancedSwitch());
-    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    await user.click(screen.getByRole('button', { name: 'Add another column' }));
     pairRows = [
       { wf_group_1: 0, wf_group_2: 'Liberal', n: 3 },
       { wf_group_1: 0, wf_group_2: 'Labor', n: 4 },
@@ -1017,7 +1038,7 @@ describe('Group: a second column in Advanced (issue 544)', () => {
     expect(groupLabels()).toEqual(['1996 to 2025: 34 rows']);
 
     await user.click(advancedSwitch());
-    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    await user.click(screen.getByRole('button', { name: 'Add another column' }));
     pairRows = [
       { wf_group_1: 0, wf_group_2: 'Labor', n: 4 },
       { wf_group_1: 6, wf_group_2: 'Labor', n: 1 },
@@ -1060,7 +1081,7 @@ describe('Group: a second column in Advanced (issue 544)', () => {
     renderTool(columns);
     await chooseColumn(user, 'Split by column', 'party (8 values)');
     await user.click(advancedSwitch());
-    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    await user.click(screen.getByRole('button', { name: 'Add another column' }));
     pairRows = Array.from({ length: 61 }, (_, index) => ({
       wf_group_1: `party ${String(index)}`,
       wf_group_2: 1,
@@ -1092,7 +1113,7 @@ describe('Group: a second column in Advanced (issue 544)', () => {
     renderTool(columns);
     await chooseColumn(user, 'Split by column', 'party (8 values)');
     await user.click(advancedSwitch());
-    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    await user.click(screen.getByRole('button', { name: 'Add another column' }));
     await chooseColumn(user, 'and by column', 'year');
 
     // Nine groups of party leave room for five ranges, not the six that
@@ -1106,7 +1127,7 @@ describe('Group: a second column in Advanced (issue 544)', () => {
     renderTool(columns);
     await chooseColumn(user, 'Split by column', 'party (8 values)');
     await user.click(advancedSwitch());
-    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    await user.click(screen.getByRole('button', { name: 'Add another column' }));
     await chooseColumn(user, 'and by column', 'date');
     // Beside eight parties: decades.
     expect(andBy().getByRole('spinbutton', { name: 'Range length' })).toHaveValue(10);
@@ -1496,7 +1517,7 @@ describe('Group: groups combined into one, in the list of groups (issue 545)', (
     renderTool(columns);
     await chooseColumn(user, 'Split by column', 'party (5 values)');
     await user.click(advancedSwitch());
-    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    await user.click(screen.getByRole('button', { name: 'Add another column' }));
     pairRows = [
       { wf_group_1: 'Labor', wf_group_2: true, n: 3 },
       { wf_group_1: 'Liberal', wf_group_2: true, n: 2 },
@@ -1557,7 +1578,7 @@ describe('Group: groups combined into one, in the list of groups (issue 545)', (
     renderTool(columns);
     await chooseColumn(user, 'Split by column', 'party (5 values)');
     await user.click(advancedSwitch());
-    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    await user.click(screen.getByRole('button', { name: 'Add another column' }));
     pairRows = [
       { wf_group_1: 'Labor', wf_group_2: true, n: 3 },
       { wf_group_1: 'Liberal', wf_group_2: true, n: 2 },
@@ -1641,7 +1662,7 @@ describe('Group: groups combined into one, in the list of groups (issue 545)', (
     await user.dblClick(within(row('Labor, true')).getByTestId('group-name'));
     await user.keyboard('Labor at work{Enter}');
     await user.click(screen.getByRole('button', { name: 'Remove the second column' }));
-    await user.click(screen.getByRole('button', { name: 'Add a second column' }));
+    await user.click(screen.getByRole('button', { name: 'Add another column' }));
     await chooseColumn(user, 'and by column', 'sitting (2 values)');
     expect(rowNames()[0]).toBe('Labor, true');
   });

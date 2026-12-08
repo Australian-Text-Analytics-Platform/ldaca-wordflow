@@ -548,43 +548,47 @@ function GroupColumnControls({
               }}
             />
           ) : null}
-          {advanced ? 'of' : null}
-          {/* The length and unit are a suggestion until either is changed;
-              from then on both stay as they are for this column. */}
-          <Input
-            aria-label="Range length"
-            type="number"
-            min={1}
-            step={1}
-            value={dateSize}
-            className="h-7 w-20"
-            onChange={(event) => {
-              onChange({ dateLength: { size: event.target.value, unit }, dateMode: 'interval' });
-            }}
-          />
-          <Select
-            value={unit}
-            onValueChange={(next) => {
-              onChange({
-                dateLength: {
-                  size: dateSize,
-                  unit: dateUnits.find((option) => option.value === next)?.value ?? 'years',
-                },
-                dateMode: 'interval',
-              });
-            }}
-          >
-            <SelectTrigger className="h-7 w-28" aria-label="Range length unit">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {dateUnits.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {Number(dateSize) === 1 ? option.one : option.many}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {/* The length and its unit stay together where the row wraps:
+              beside a second column a row is half as wide. Both are a
+              suggestion until either is changed; from then on both stay as
+              they are for this column. */}
+          <span className="flex items-center gap-2">
+            {advanced ? 'of' : null}
+            <Input
+              aria-label="Range length"
+              type="number"
+              min={1}
+              step={1}
+              value={dateSize}
+              className="h-7 w-20"
+              onChange={(event) => {
+                onChange({ dateLength: { size: event.target.value, unit }, dateMode: 'interval' });
+              }}
+            />
+            <Select
+              value={unit}
+              onValueChange={(next) => {
+                onChange({
+                  dateLength: {
+                    size: dateSize,
+                    unit: dateUnits.find((option) => option.value === next)?.value ?? 'years',
+                  },
+                  dateMode: 'interval',
+                });
+              }}
+            >
+              <SelectTrigger className="h-7 w-28" aria-label="Range length unit">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {dateUnits.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {Number(dateSize) === 1 ? option.one : option.many}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </span>
         </div>
         <label className="flex flex-wrap items-center gap-2 text-body">
           <input
@@ -1330,7 +1334,7 @@ export function SplitByGroupSubTab({
   const { createDerivedNode } = useWorkspaceActions();
   const [advanced, setAdvanced] = useState(() => readToolModeDeviceDefault(GROUP_TOOL_MODE));
   const [draft, setDraft] = useState<ColumnDraft>(newDraft);
-  // The second column, Advanced only: null until "Add a second column", and
+  // The second column, Advanced only: null until "Add another column", and
   // with no column yet until one is chosen.
   const [secondDraft, setSecondDraft] = useState<ColumnDraft | null>(null);
   // Unticked groups; everything else is ticked.
@@ -1442,6 +1446,8 @@ export function SplitByGroupSubTab({
   const firstGroups = firstLeads ? leadGroups : otherGroups;
   const secondGroups = firstLeads ? otherGroups : leadGroups;
   const combined = Boolean(second?.column);
+  // The second column's row is there, with or without a column chosen.
+  const secondShown = Boolean(advanced && column && second && shownSecond);
   const firstGrouping = first.grouping;
 
   // The combinations that have rows, counted in one query.
@@ -1551,143 +1557,166 @@ export function SplitByGroupSubTab({
         previewDescription="The first ticked group. Each ticked group becomes its own new Data Block."
         onAlert={onAlert}
       >
-        <div className="space-y-1">
-          <div role="group" aria-label="Split by" className="flex flex-wrap items-center gap-2">
-            <span className="text-body font-medium">Split by</span>
-            <HelpIcon
-              targetKey="preprocessing.split-group.tab"
-              label="About the columns listed under Split by"
-              tooltip={SPLIT_BY_HELP}
-              className="size-5 shrink-0 text-description"
-            />
-            <SearchableSelect
-              options={columnOptions}
-              value={column}
-              onChange={(next) => {
-                setDraft(draftForColumn(draft, next));
-                // A column is split by once: the second row gives it up.
-                if (secondDraft?.column === next) {
-                  setSecondDraft(draftForColumn(secondDraft, ''));
-                }
-                // Names typed for combinations belong to the columns combined.
-                setPairNames([]);
-                resetTicks();
-              }}
-              placeholder="Choose a column"
-              emptyMessage={valueCounts.isPending && input ? 'Counting values…' : undefined}
-              ariaLabel="Split by column"
-              // The picker takes the rest of the row, so long column names and
-              // their numbers of values are not cut short; its list is as wide
-              // as it is.
-              triggerClassName="min-w-64 max-w-xl flex-1"
-              disabled={noGroupColumn}
-            />
-          </div>
-          {noGroupColumn ? (
-            <p role="note" className="text-label-secondary text-description">
-              {NO_GROUP_COLUMN_REASON}
-            </p>
-          ) : null}
-        </div>
+        {/* The two columns side by side where the tool is wide enough for
+            both, as the two Data Blocks of an analysis tool are; one above
+            the other where it is not. The tool's own width decides, since
+            the panels beside it take room from the window. */}
+        <div className="@container/group-columns">
+          <div
+            data-testid="group-columns"
+            className={cn('grid gap-x-6 gap-y-4', secondShown && '@4xl/group-columns:grid-cols-2')}
+          >
+            <div className={cn('min-w-0', secondShown ? 'space-y-2' : 'space-y-4')}>
+              <div className="space-y-1">
+                <div
+                  role="group"
+                  aria-label="Split by"
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <span className="text-body font-medium">Split by</span>
+                  <HelpIcon
+                    targetKey="preprocessing.split-group.tab"
+                    label="About the columns listed under Split by"
+                    tooltip={SPLIT_BY_HELP}
+                    className="size-5 shrink-0 text-description"
+                  />
+                  <SearchableSelect
+                    options={columnOptions}
+                    value={column}
+                    onChange={(next) => {
+                      setDraft(draftForColumn(draft, next));
+                      // A column is split by once: the second row gives it up.
+                      if (secondDraft?.column === next) {
+                        setSecondDraft(draftForColumn(secondDraft, ''));
+                      }
+                      // Names typed for combinations belong to the columns combined.
+                      setPairNames([]);
+                      resetTicks();
+                    }}
+                    placeholder="Choose a column"
+                    emptyMessage={valueCounts.isPending && input ? 'Counting values…' : undefined}
+                    ariaLabel="Split by column"
+                    // The picker takes the rest of the row, so long column names and
+                    // their numbers of values are not cut short; its list is as wide
+                    // as it is.
+                    triggerClassName="min-w-64 max-w-xl flex-1"
+                    disabled={noGroupColumn}
+                  />
+                  {/* On the right of the row: the column it adds is shown on the
+    right. There is one more column at most, so "another". */}
+                  {advanced && column && !shownSecond ? (
+                    <button
+                      type="button"
+                      className="flex shrink-0 items-center gap-1 text-body text-link underline-offset-2 hover:underline"
+                      onClick={() => {
+                        setSecondDraft(newDraft());
+                      }}
+                    >
+                      <Plus aria-hidden="true" className="size-3.5" />
+                      Add another column
+                    </button>
+                  ) : null}
+                </div>
+                {noGroupColumn ? (
+                  <p role="note" className="text-label-secondary text-description">
+                    {NO_GROUP_COLUMN_REASON}
+                  </p>
+                ) : null}
+              </div>
 
-        <GroupColumnControls
-          model={first}
-          draft={draft}
-          advanced={advanced}
-          onChange={(patch) => {
-            setDraft({ ...draft, ...patch });
-            resetTicks();
-          }}
-        />
-        {combined && first.grouping?.kind === 'values' ? (
-          <ValueChips
-            column={column}
-            groups={firstGroups}
-            merges={first.merges}
-            names={first.names}
-            onChange={(merges) => {
-              setDraft({ ...draft, merges });
-              setPairNames(pairNamesKept(pairNames, 'first', merges));
-            }}
-            onNames={(names) => {
-              setDraft({ ...draft, names });
-            }}
-          />
-        ) : null}
-
-        {advanced && column && second && shownSecond ? (
-          <div role="group" aria-label="and by" className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-body font-medium">and by</span>
-              <SearchableSelect
-                options={secondColumnOptions}
-                value={second.column}
-                onChange={(next) => {
-                  setSecondDraft(draftForColumn(shownSecond, next));
-                  setPairNames([]);
+              <GroupColumnControls
+                model={first}
+                draft={draft}
+                advanced={advanced}
+                onChange={(patch) => {
+                  setDraft({ ...draft, ...patch });
                   resetTicks();
                 }}
-                placeholder="Choose a second column"
-                ariaLabel="and by column"
-                triggerClassName="min-w-64 max-w-xl flex-1"
               />
-              <HintTooltip text="Remove the second column">
-                <button
-                  type="button"
-                  aria-label="Remove the second column"
-                  className="rounded-sm p-1 text-description hover:bg-list-hover hover:text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-focus"
-                  onClick={() => {
-                    setSecondDraft(null);
-                    setPairNames([]);
+              {combined && first.grouping?.kind === 'values' ? (
+                <ValueChips
+                  column={column}
+                  groups={firstGroups}
+                  merges={first.merges}
+                  names={first.names}
+                  onChange={(merges) => {
+                    setDraft({ ...draft, merges });
+                    setPairNames(pairNamesKept(pairNames, 'first', merges));
+                  }}
+                  onNames={(names) => {
+                    setDraft({ ...draft, names });
+                  }}
+                />
+              ) : null}
+            </div>
+
+            {advanced && column && second && shownSecond ? (
+              <div
+                role="group"
+                aria-label="and by"
+                className="min-w-0 space-y-2 @4xl/group-columns:border-surface-border @4xl/group-columns:border-l @4xl/group-columns:pl-6"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-body font-medium">and by</span>
+                  <SearchableSelect
+                    options={secondColumnOptions}
+                    value={second.column}
+                    onChange={(next) => {
+                      setSecondDraft(draftForColumn(shownSecond, next));
+                      setPairNames([]);
+                      resetTicks();
+                    }}
+                    placeholder="Choose a second column"
+                    ariaLabel="and by column"
+                    triggerClassName="min-w-64 max-w-xl flex-1"
+                  />
+                  <HintTooltip text="Remove the second column">
+                    <button
+                      type="button"
+                      aria-label="Remove the second column"
+                      className="rounded-sm p-1 text-description hover:bg-list-hover hover:text-foreground focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-focus"
+                      onClick={() => {
+                        setSecondDraft(null);
+                        setPairNames([]);
+                        resetTicks();
+                      }}
+                    >
+                      <X aria-hidden="true" className="size-4" />
+                    </button>
+                  </HintTooltip>
+                </div>
+                <GroupColumnControls
+                  model={second}
+                  draft={shownSecond}
+                  advanced={advanced}
+                  onChange={(patch) => {
+                    setSecondDraft({ ...shownSecond, ...patch });
                     resetTicks();
                   }}
-                >
-                  <X aria-hidden="true" className="size-4" />
-                </button>
-              </HintTooltip>
-            </div>
-            <GroupColumnControls
-              model={second}
-              draft={shownSecond}
-              advanced={advanced}
-              onChange={(patch) => {
-                setSecondDraft({ ...shownSecond, ...patch });
-                resetTicks();
-              }}
-            />
-            {second.grouping?.kind === 'values' ? (
-              <ValueChips
-                column={second.column}
-                groups={secondGroups}
-                merges={second.merges}
-                names={second.names}
-                onChange={(merges) => {
-                  setSecondDraft({ ...shownSecond, merges });
-                  setPairNames(pairNamesKept(pairNames, 'second', merges));
-                }}
-                onNames={(names) => {
-                  setSecondDraft({ ...shownSecond, names });
-                }}
-              />
-            ) : null}
-            {second.column ? (
-              <p role="note" className="text-label-secondary text-description">
-                One Data Block per combination of the two that has rows.
-              </p>
+                />
+                {second.grouping?.kind === 'values' ? (
+                  <ValueChips
+                    column={second.column}
+                    groups={secondGroups}
+                    merges={second.merges}
+                    names={second.names}
+                    onChange={(merges) => {
+                      setSecondDraft({ ...shownSecond, merges });
+                      setPairNames(pairNamesKept(pairNames, 'second', merges));
+                    }}
+                    onNames={(names) => {
+                      setSecondDraft({ ...shownSecond, names });
+                    }}
+                  />
+                ) : null}
+              </div>
             ) : null}
           </div>
-        ) : null}
-        {advanced && column && !shownSecond ? (
-          <button
-            type="button"
-            className="flex items-center gap-1 text-body text-link underline-offset-2 hover:underline"
-            onClick={() => {
-              setSecondDraft(newDraft());
-            }}
-          >
-            <Plus aria-hidden="true" className="size-3.5" />
-            Add a second column
-          </button>
+        </div>
+        {combined ? (
+          <p role="note" className="text-label-secondary text-description">
+            One Data Block per combination of the two that has rows.
+          </p>
         ) : null}
 
         {column && groups.length > 0 && !tooMany ? (
