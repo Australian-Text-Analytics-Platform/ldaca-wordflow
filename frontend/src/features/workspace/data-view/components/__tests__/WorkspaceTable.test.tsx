@@ -341,6 +341,70 @@ describe('WorkspaceTable', () => {
     rect.mockRestore();
   });
 
+  it('places each pinned column at the rendered edge of the ones before it', async () => {
+    const user = userEvent.setup();
+    // Columns size to their content, not TanStack's 150px default; a pinned
+    // column placed by the default left a gap that scrolled cells showed through.
+    const widths: Record<string, number> = { a: 90, b: 120, c: 200 };
+    const offsetWidth = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return widths[this.dataset.columnId ?? ''] ?? 0;
+      });
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const scroller = this.closest<HTMLElement>('[data-slot="scroll-area-viewport"]');
+        const scroll = scroller?.scrollLeft ?? 0;
+        if (this.dataset.slot === 'scroll-area-viewport') {
+          return { left: 0, right: 300, width: 300 } as DOMRect;
+        }
+        const id = this.dataset.columnId ?? '';
+        const left = { a: 0, b: 90, c: 210, d: 600 }[id] ?? 0;
+        // Pinned headers stay put; the others move with the scroll.
+        const x = this.dataset.pinned ? left : left - scroll;
+        return { left: x, right: x + (widths[id] ?? 300), width: widths[id] ?? 300 } as DOMRect;
+      });
+    const props = {
+      workspaceId: 'workspace-1',
+      nodeId: 'node-1',
+      columns: ['a', 'b', 'c', 'd'],
+      columnFields: {
+        a: new Field('a', new Utf8()),
+        b: new Field('b', new Utf8()),
+        c: new Field('c', new Utf8()),
+        d: new Field('d', new Utf8()),
+      },
+      data: [{ a: '1', b: '2', c: '3', d: '4' }],
+    };
+    const { container, rerender } = render(<WorkspaceTable {...props} />);
+    for (const column of ['a', 'b', 'c']) {
+      await user.click(screen.getByRole('button', { name: `Pin column ${column} to the start` }));
+    }
+
+    const header = (id: string) =>
+      container.querySelector<HTMLElement>(`th[data-column-id="${id}"]`);
+    await waitFor(() => {
+      expect(header('c')?.style.insetInlineStart).toBe('210px');
+    });
+    expect(header('a')?.style.insetInlineStart).toBe('0px');
+    expect(header('b')?.style.insetInlineStart).toBe('90px');
+    const cells = container.querySelectorAll<HTMLElement>('tbody tr:first-child td');
+    expect(Array.from(cells, (cell) => cell.style.insetInlineStart)).toEqual([
+      '0px',
+      '90px',
+      '210px',
+      '',
+    ]);
+
+    // A preview of an unpinned column scrolls it to just past the pinned ones.
+    rerender(<WorkspaceTable {...props} previewScroll={{ key: 'trim', column: 'd' }} />);
+    const viewport = container.querySelector<HTMLDivElement>('[data-slot="scroll-area-viewport"]');
+    expect(viewport?.scrollLeft).toBe(190);
+    offsetWidth.mockRestore();
+    rect.mockRestore();
+  });
+
   it('renames a column when its name is double-clicked (issue 208)', async () => {
     const user = userEvent.setup();
     const onRenameColumn = vi.fn().mockResolvedValue(undefined);
