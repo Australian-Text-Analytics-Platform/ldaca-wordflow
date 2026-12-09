@@ -31,6 +31,8 @@ const TOOL_LABELS: Record<string, string> = {
   'data-loader': 'Data Loader',
   'topic-modeling': 'Topic Modelling',
   'sequential-analysis': 'Trends',
+  quotation: 'Quotation',
+  annotation: 'Annotation',
 };
 
 /**
