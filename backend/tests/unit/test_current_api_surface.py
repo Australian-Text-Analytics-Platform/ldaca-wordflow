@@ -8,12 +8,15 @@ explicit contract decision here and in the generated OpenAPI document.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from ldaca_wordflow.asgi import app
+from ldaca_wordflow.settings import Settings
 from ldaca_wordflow.spa import _runtime_config_js
 
 
 HTTP_METHODS = {"delete", "get", "patch", "post", "put"}
+REFERENCE_DOCS = Path(__file__).resolve().parents[3] / "docs" / "reference"
 EXPECTED_OPERATIONS = {
     ("GET", "/api/data-root", "get_data_root"),
     ("PUT", "/api/data-root", "update_data_root"),
@@ -309,6 +312,27 @@ def _operations() -> set[tuple[str, str, str]]:
 
 def test_openapi_surface_is_exactly_the_canonical_resource_api() -> None:
     assert _operations() == EXPECTED_OPERATIONS
+
+
+def test_reference_documents_name_every_operation_and_setting() -> None:
+    """docs/reference/ names every operation ID and every setting's variable.
+
+    Keeps the reference from falling behind the code (tidy-up audit T-06).
+    """
+
+    text = "\n".join(
+        path.read_text(encoding="utf-8") for path in sorted(REFERENCE_DOCS.glob("*.md"))
+    )
+    missing_operations = sorted(
+        operation_id
+        for _method, _path, operation_id in _operations()
+        if f"`{operation_id}`" not in text
+    )
+    missing_settings = sorted(
+        name.upper() for name in Settings.model_fields if f"`{name.upper()}`" not in text
+    )
+    assert missing_operations == []
+    assert missing_settings == []
 
 
 def test_cookie_security_is_explicit_and_no_bearer_or_query_token_is_advertised() -> (
