@@ -145,4 +145,20 @@ describe('WorkspaceSelectionTabs', () => {
     await user.click(screen.getByRole('button', { name: 'Restore layout' }));
     expect(useLayoutFocusStore.getState().maximised).toBeNull();
   });
+
+  it("fills each tab with its Data Block's colour, stronger on the tab on show (issue 561)", () => {
+    renderSelectionTabs({
+      tabs: [
+        { ...tabs[0]!, color: '#dc2626' },
+        { ...tabs[1]!, color: '#2563eb' },
+        { ...tabs[2]!, color: null },
+      ],
+    });
+    const fill = (name: string) =>
+      within(screen.getByRole('tab', { name: new RegExp(name) })).getByTestId('editor-tab-fill');
+    expect(fill('zeta tweets').style.backgroundColor).toContain('#dc2626 24%');
+    expect(fill('Alpha speeches').style.backgroundColor).toContain('#2563eb 10%');
+    // A Data Block without a colour keeps the usual tab.
+    expect(fill('beta letters').style.backgroundColor).toBe('');
+  });
 });

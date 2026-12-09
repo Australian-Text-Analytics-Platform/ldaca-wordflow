@@ -26,3 +26,15 @@ const NODE_SURFACE_MIX_PERCENT = 24;
 export function toNodeSurfaceColor(color: string): string {
   return `color-mix(in srgb, ${color} ${String(NODE_SURFACE_MIX_PERCENT)}%, var(--vscode-surface-background))`;
 }
+
+/**
+ * The two shades of a Data Block's colour on its Data Editor tab (issue 561):
+ * the tab on show as strong as the Data Block's own surface, the others
+ * lighter, as an active tab is darker than the rest.
+ */
+export function toNodeTabTint(color: string): { active: string; inactive: string } {
+  return {
+    active: toNodeSurfaceColor(color),
+    inactive: `color-mix(in srgb, ${color} 10%, var(--vscode-surface-background))`,
+  };
+}

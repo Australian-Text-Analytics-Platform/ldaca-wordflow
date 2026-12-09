@@ -10,6 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { toNodeTabTint } from '@/lib/nodeColor';
 import { cn } from '@/lib/utils';
 import { useLayoutFocusStore } from '@/stores/layoutFocusStore';
 import type { WorkspaceSelectionTabsState } from '../hooks/useWorkspaceDataTable';
@@ -57,6 +58,8 @@ export const WorkspaceSelectionTabs = ({
     title: tab.label,
     pinned: tab.isPinned,
     pinLabel: pinLabel(tab),
+    // The Data Block's colour, as in the Project Graph (issue 561).
+    ...(tab.color ? { tint: toNodeTabTint(tab.color) } : {}),
   }));
   const activeTabId = tabs.find((tab) => tab.isActive)?.id ?? null;
   const sortedTabs = tabs.toSorted((left, right) =>

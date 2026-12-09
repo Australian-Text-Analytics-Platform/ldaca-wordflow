@@ -157,8 +157,8 @@ describe('useWorkspaceDataTable', () => {
     expect(result.current.tabs.shouldShowTabs).toBe(true);
     expect(result.current.tabs.totalTabs).toBe(2);
     expect(result.current.tabs.tabs).toEqual([
-      { id: 'node-a', label: 'A', isActive: true, isPinned: false, isSelected: true },
-      { id: 'node-b', label: 'B', isActive: false, isPinned: true, isSelected: false },
+      { id: 'node-a', label: 'A', isActive: true, isPinned: false, isSelected: true, color: null },
+      { id: 'node-b', label: 'B', isActive: false, isPinned: true, isSelected: false, color: null },
     ]);
 
     act(() => {
