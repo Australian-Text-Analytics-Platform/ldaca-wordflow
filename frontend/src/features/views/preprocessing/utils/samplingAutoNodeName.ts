@@ -21,8 +21,8 @@ const formatSampleSizeToken = (sampleSize: number): string => {
 
 /**
  * Builds a suggested output name for row slicing/sampling workflows.
- * Used by: preprocessing Sample Rows and Topic Modeling sampling so the same
- * slice/random/seed inputs produce the same child-node name across features.
+ * Used by: the Data Builder's Sample tool (`sliceFormModel`), so the same
+ * slice/random/seed inputs always produce the same child-node name.
  * Flow: normalize the source label, encode slice bounds or sample size, append
  * deterministic/true-random seed details, and return the readable name.
  */

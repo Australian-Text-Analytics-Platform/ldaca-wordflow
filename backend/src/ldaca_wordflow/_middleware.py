@@ -4,9 +4,9 @@ Used by:
 - ``main.py`` application startup.
 
 Why:
-- Logs every request with method, path, status, and wall-clock duration as
-  structured JSON so operators can diagnose latency and errors without
-  instrumenting individual route handlers.
+- Logs every request with method, path, status, wall-clock duration, and
+  request ID as one plain-text line so operators can diagnose latency and
+  errors without instrumenting individual route handlers.
 
 Flow:
 - Wrap ``app`` in ``RequestLoggingMiddleware``.

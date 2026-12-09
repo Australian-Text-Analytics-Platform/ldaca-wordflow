@@ -1,5 +1,7 @@
 # Topic Distribution Weighting
 
+Status: completed; archived 2026-12-09 (#553). Topic Distribution is now Topic Coverage, and [ADR 0028](../../../docs/adr/0028-non-overlapping-topic-coverage.md) supersedes the overlap weighting and dominance rules.
+
 Issue: [#58](https://github.com/Australian-Text-Analytics-Platform/ldaca-wordflow/issues/58)
 
 ## Pipeline contract

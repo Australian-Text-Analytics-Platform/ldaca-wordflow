@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: 0028-non-overlapping-topic-coverage
 ---
 
 # Length-Weighted Topic Distributions

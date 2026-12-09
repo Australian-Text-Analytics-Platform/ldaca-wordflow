@@ -2,8 +2,6 @@
  * 1024-based byte formatter for every size the Data Loader, Sample Data,
  * uploads and the tool caches show: "0 B", "512 B", "1.5 KB", "24 MB",
  * "1.0 GB". A missing size is a dash.
- * `lib/utils.ts` exports a 1000-based variant; do not merge — they target
- * different displays.
  */
 export const formatBytes = (bytes?: number | null): string => {
   if (bytes == null || Number.isNaN(bytes)) return '—';

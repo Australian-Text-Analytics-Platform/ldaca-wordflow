@@ -1,5 +1,7 @@
 # Top Topics per Document for Topic Bubbles
 
+Status: completed; archived 2026-12-09 (#553).
+
 Issue: [#61](https://github.com/Australian-Text-Analytics-Platform/ldaca-wordflow/issues/61)
 
 ## Result contract

@@ -125,9 +125,10 @@ def main(argv: list[str] | None = None) -> None:
 
 
 if __name__ == "__main__":
-    # Multiprocessing guard for PyInstaller frozen executables: on Windows the
-    # module is re-imported in worker processes; freeze_support() returns only
-    # in the main process, so the call below is a no-op for children.
+    # Multiprocessing guard. Workers use the spawn start method, which imports
+    # this module again in each child; only the main process starts the server.
+    # freeze_support() matters only in a frozen executable; the desktop app
+    # runs a packaged Python described by runtime-manifest.json, not one.
     import multiprocessing as mp
 
     mp.freeze_support()

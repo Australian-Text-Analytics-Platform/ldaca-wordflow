@@ -1,5 +1,7 @@
 # Per-Source Add to Workspace Controls and Derived Data Block Creation
 
+Status: completed; archived 2026-12-09 (#553).
+
 Issue: [#25](https://github.com/Australian-Text-Analytics-Platform/ldaca-wordflow/issues/25)
 
 ## Accepted behavior

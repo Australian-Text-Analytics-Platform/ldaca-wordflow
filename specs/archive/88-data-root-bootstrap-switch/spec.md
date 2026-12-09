@@ -1,5 +1,7 @@
 # Issue 88: Unified Data Root Bootstrap And Switching
 
+Status: completed; archived 2026-12-09 (#553). Unticked in `tasks.md` and left as they were: the user-documentation mirror sync and signed, notarized macOS bundle acceptance on a clean machine.
+
 ## Intent
 
 The backend owns one process-wide Data Root across direct, browser, and Tauri

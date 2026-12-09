@@ -1,5 +1,7 @@
 # Unified Folder-Aware Uploads
 
+Status: completed; archived 2026-12-09 (#553). Unticked in `tasks.md` and left as they were: Chrome, Safari, and packaged macOS Tauri acceptance.
+
 Issue: [#26](https://github.com/Australian-Text-Analytics-Platform/ldaca-wordflow/issues/26)
 
 ## Accepted behavior

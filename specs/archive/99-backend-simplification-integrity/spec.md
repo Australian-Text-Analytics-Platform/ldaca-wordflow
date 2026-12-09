@@ -1,5 +1,7 @@
 # Issue 99: Backend Simplification, Integrity, and Modernization
 
+Status: completed; archived 2026-12-09 (#553). Unticked in `tasks.md` and left as they were: deploying the strict v2 remote Quotation engine, which needs a deployment target and separate authorization.
+
 ## Purpose
 
 Simplify the backend without preserving accidental complexity. Remove proven

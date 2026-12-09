@@ -1,5 +1,7 @@
 # Topic Representative Words and Result Controls
 
+Status: completed; archived 2026-12-09 (#553). Unticked in `tasks.md` and left as they were: the final run of all gates and manual browser acceptance.
+
 Issue: [#56](https://github.com/Australian-Text-Analytics-Platform/ldaca-wordflow/issues/56)
 
 ## Representative-word contract
