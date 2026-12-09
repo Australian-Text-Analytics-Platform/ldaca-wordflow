@@ -75,15 +75,7 @@ import { useExcelCellLimitNotice } from '../common/useExcelCellLimitNotice';
 import { Download } from 'lucide-react';
 import { projectWorkspaceNodeMetadata } from '@/features/workspace/common/workspaceNodeMetadata';
 import { toastError } from '@/lib/toastError';
-
-/**
- * The Built-in / Remote engine choice is hidden unless a build sets
- * VITE_SHOW_QUOTATION_ENGINE=true: Remote needs a quotation service listed in
- * the server's QUOTATION_REMOTE_ENGINES, which no public Wordflow build
- * configures, so the choice only confused people. The backend still accepts
- * operator-configured engines. Revisit with issue 270.
- */
-const SHOW_QUOTATION_ENGINE_CHOICE = import.meta.env.VITE_SHOW_QUOTATION_ENGINE === 'true';
+import { SHOW_QUOTATION_ENGINE_CHOICE } from '@/config/env';
 
 /** Renders the Quotation Preview and Run All workflow. */
 /**

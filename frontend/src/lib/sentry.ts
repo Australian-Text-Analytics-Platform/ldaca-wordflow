@@ -1,4 +1,5 @@
 import type * as SentryTypes from '@sentry/react';
+import { APP_VERSION, SENTRY_DSN } from '@/config/env';
 
 type SentryModule = typeof SentryTypes;
 
@@ -42,7 +43,7 @@ function listenForEarlyErrors(): () => void {
  * pre-root browser failures until the dynamically imported SDK is ready.
  */
 export function initSentry(options: SentryInitOptions = {}): Promise<void> {
-  const dsn = options.dsn ?? import.meta.env.VITE_SENTRY_DSN;
+  const dsn = options.dsn ?? SENTRY_DSN;
   if (!dsn) return Promise.resolve();
   if (sentryReadyPromise) return sentryReadyPromise.then(() => undefined);
 
@@ -53,7 +54,7 @@ export function initSentry(options: SentryInitOptions = {}): Promise<void> {
       loaded.init({
         dsn,
         environment: options.environment ?? import.meta.env.MODE,
-        release: options.release ?? import.meta.env.VITE_APP_VERSION,
+        release: options.release ?? (APP_VERSION || undefined),
         tracesSampleRate: (options.isProduction ?? import.meta.env.PROD) ? 0.1 : 1.0,
         replaysSessionSampleRate: 0.1,
         replaysOnErrorSampleRate: 1.0,
