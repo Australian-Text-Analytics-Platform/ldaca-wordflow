@@ -287,6 +287,7 @@ export function ConcordanceResultsPanel({
     defaultPalette,
     uncasedMatchedTexts,
     chosenTermColors,
+    '#0284c7',
   );
 
   // Combining two Data Blocks' results is an advanced setting (Chao).

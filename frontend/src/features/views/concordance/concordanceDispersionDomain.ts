@@ -318,9 +318,9 @@ export function concordanceTermColors(
   termLabels: readonly string[],
   palette: readonly string[],
   uncased: boolean,
-  chosen: Readonly<Record<string, string>> = {},
+  chosen: Readonly<Record<string, string>>,
+  fallback: string,
 ): Record<string, string> {
-  const fallback = '#0284c7';
   const uncasedGroupColors = new Map(
     Array.from(new Set(termLabels.map((label) => label.toLowerCase())))
       .sort((left, right) => left.localeCompare(right))
