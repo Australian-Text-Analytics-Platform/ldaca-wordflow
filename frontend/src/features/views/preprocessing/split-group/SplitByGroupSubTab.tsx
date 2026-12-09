@@ -25,13 +25,13 @@ import {
   NO_GROUP_COLUMN_REASON,
   SPLIT_BY_HELP,
   SUGGESTED_GROUPS,
-  type GroupName,
   equalRangeCount,
-  groupBlockName,
   groupColumnOptions,
-  groupCountSql,
-  groupPairCountSql,
   groupsByValues,
+} from './splitGroups';
+import {
+  type GroupName,
+  groupBlockName,
   nameGroups,
   pairNameScope,
   pairNamesKept,
@@ -39,7 +39,8 @@ import {
   withMadeUnder,
   toPairGroups,
   tooManyGroupsMessage,
-} from './splitGroups';
+} from './groupCombine';
+import { groupCountSql, groupPairCountSql } from './groupSql';
 import { GroupColumnControls } from './GroupColumnControls';
 import { GroupRows, ValueChips } from './GroupListEditor';
 import {

@@ -8,21 +8,13 @@ import {
   type Grouping,
   MAX_GROUPS,
   SUGGESTED_GROUPS,
-  type GroupName,
-  type ValueMerge,
   equalRangeCount,
   dateIntervalCount,
-  dateRangeSql,
-  elapsedRangeSql,
   formatDay,
   formatMinute,
-  mergeGroups,
-  nameGroups,
-  madeUnder,
   momentFromMicros,
   numberIntervalCount,
   parseMoment,
-  rangeSql,
   roundDateStart,
   roundNumberStart,
   suggestDateLength,
@@ -31,6 +23,14 @@ import {
   toGroups,
   utcMoment,
 } from './splitGroups';
+import {
+  type GroupName,
+  type ValueMerge,
+  mergeGroups,
+  nameGroups,
+  madeUnder,
+} from './groupCombine';
+import { dateRangeSql, elapsedRangeSql, rangeSql } from './groupSql';
 
 /** Names Group where its Advanced choice and the hint's dismissal are kept on this device. */
 export const GROUP_TOOL_MODE = 'data-builder-group';

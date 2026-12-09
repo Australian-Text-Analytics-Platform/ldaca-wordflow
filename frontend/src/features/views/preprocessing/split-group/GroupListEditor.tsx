@@ -12,9 +12,8 @@ import {
 import { HintTooltip } from '@/components/ui/hint-tooltip';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import { EMPTY_GROUP_KEY, type Group } from './splitGroups';
 import {
-  EMPTY_GROUP_KEY,
-  type Group,
   type GroupName,
   type ValueMerge,
   canCombineGroups,
@@ -23,7 +22,7 @@ import {
   renameGroup,
   renameValueGroup,
   splitValueGroup,
-} from './splitGroups';
+} from './groupCombine';
 
 /** What a combined group is made of, in the singular: "value" or "range". */
 const partNoun = (group: Group): string => (group.joined === 'ranges' ? 'range' : 'value');
