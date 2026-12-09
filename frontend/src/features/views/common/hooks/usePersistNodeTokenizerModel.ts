@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { updateNode } from '@/api';
 import { updateNodePreferenceCache } from './nodePreferenceCache';
+import { toastError } from '@/lib/toastError';
 
 /** Persists one Data Block's node-level tokenizer preference independently. */
 /** Used by: Token Frequency and Concordance, the two features that expose the selector. */
@@ -28,8 +28,10 @@ export function usePersistNodeTokenizerModel({
         data.tokenizer_model ?? null,
       );
       return data;
-    } catch {
-      toast.error("Couldn't save the tokeniser for this Data Block.");
+    } catch (error) {
+      toastError(error, 'Try again.', {
+        title: "Couldn't save the tokeniser for this Data Block.",
+      });
       return null;
     }
   };

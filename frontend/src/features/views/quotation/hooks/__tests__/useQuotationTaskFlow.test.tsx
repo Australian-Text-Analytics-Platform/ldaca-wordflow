@@ -7,6 +7,8 @@ import { useQuotationTaskFlow } from '../useQuotationTaskFlow';
 
 const submitTabAnalysis = vi.hoisted(() => vi.fn());
 vi.mock('@/api', async (importOriginal) => ({ ...(await importOriginal()), submitTabAnalysis }));
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/toastError', () => ({ toastError }));
 
 const executeAnalysis = async <TAnalysis extends Analysis>(
   options: RunAnalysisOptions<TAnalysis>,
@@ -60,7 +62,6 @@ describe('useQuotationTaskFlow', () => {
         },
         actions: {
           runAnalysis,
-          showErrorDialog: vi.fn(),
           setPreviewRequest: vi.fn(),
           resetPreviewRequest: vi.fn(),
         },
@@ -102,7 +103,6 @@ describe('useQuotationTaskFlow', () => {
         },
         actions: {
           runAnalysis: executeAnalysis,
-          showErrorDialog: vi.fn(),
           setPreviewRequest,
           resetPreviewRequest,
         },
@@ -132,7 +132,6 @@ describe('useQuotationTaskFlow', () => {
         },
         actions: {
           runAnalysis: executeAnalysis,
-          showErrorDialog: vi.fn(),
           setPreviewRequest,
           resetPreviewRequest: vi.fn(),
         },
@@ -146,6 +145,47 @@ describe('useQuotationTaskFlow', () => {
       page_size: 100,
       sort_by: 'text',
       descending: false,
+    });
+  });
+
+  it('reports a failed Preview with the standard notice, keeping the error for Details', async () => {
+    const failure = new Error('Request validation failed');
+    submitTabAnalysis.mockRejectedValueOnce(failure);
+    const runAnalysis = vi.fn(
+      async <TAnalysis extends Analysis>(options: RunAnalysisOptions<TAnalysis>) => {
+        try {
+          return await options.submit();
+        } catch (error) {
+          options.onError(error);
+          return null;
+        }
+      },
+    );
+    const { result } = renderHook(() =>
+      useQuotationTaskFlow({
+        state: {
+          currentWorkspaceId: 'workspace-1',
+          tabId: 'tab-1',
+          hasLoaded: false,
+          displayedNodes: [{ id: 'node-1', name: 'Node 1' }],
+          activeSelections: [{ nodeId: 'node-1', column: 'text' }],
+          previewRequest: { page: 1, page_size: 50, sort_by: null, descending: false },
+          originalColumnsByNode: { 'node-1': ['text'] },
+          buildEngineRequest: () => ({ type: 'local' }),
+          supersedesAnalysisIds: [],
+        },
+        actions: {
+          runAnalysis: runAnalysis as never,
+          setPreviewRequest: vi.fn(),
+          resetPreviewRequest: vi.fn(),
+        },
+      }),
+    );
+
+    await act(async () => result.current.fetchQuotations('node-1'));
+
+    expect(toastError).toHaveBeenCalledWith(failure, 'Try again.', {
+      title: "Couldn't run the Quotation Preview.",
     });
   });
 });

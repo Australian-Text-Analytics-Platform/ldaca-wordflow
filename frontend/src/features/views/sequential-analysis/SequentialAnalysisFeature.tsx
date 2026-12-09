@@ -550,9 +550,8 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
         title: `Trends: ${nodeName}`,
         header,
       });
-    } catch (err) {
-      toast.error("Couldn't export chart.");
-      console.error(err);
+    } catch (error) {
+      toastError(error, 'Try again.', { title: "Couldn't export the chart." });
     }
   };
 
@@ -585,9 +584,8 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
         header,
         legend,
       });
-    } catch (err) {
-      toast.error("Couldn't export chart.");
-      console.error(err);
+    } catch (error) {
+      toastError(error, 'Try again.', { title: "Couldn't export the chart." });
     }
   };
 

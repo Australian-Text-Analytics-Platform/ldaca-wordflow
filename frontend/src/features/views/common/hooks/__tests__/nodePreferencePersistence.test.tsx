@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/api', () => ({ updateNode: mocks.updateNode }));
-vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }));
+vi.mock('@/lib/toastError', () => ({ toastError: mocks.toastError }));
 
 const nodeInfo = {
   id: 'node-a',
@@ -108,7 +108,8 @@ describe('node preference persistence', () => {
         ?.nodes[0]?.tokenizer_model,
     ).toBeNull();
 
-    mocks.updateNode.mockRejectedValueOnce(new Error('offline'));
+    const offline = new Error('offline');
+    mocks.updateNode.mockRejectedValueOnce(offline);
     await act(async () => {
       expect(await result.current.persistTokenizer('node-a', 'draft-model')).toBeNull();
     });
@@ -116,8 +117,9 @@ describe('node preference persistence', () => {
       queryClient.getQueryData<WorkspaceGraphResponse>(queryKeys.workspaceGraph('workspace-a'))
         ?.nodes[0]?.tokenizer_model,
     ).toBeNull();
-    expect(mocks.toastError).toHaveBeenCalledWith(
-      "Couldn't save the tokeniser for this Data Block.",
-    );
+    // The reason ("offline") reaches the notice, under its title.
+    expect(mocks.toastError).toHaveBeenCalledWith(offline, 'Try again.', {
+      title: "Couldn't save the tokeniser for this Data Block.",
+    });
   });
 });

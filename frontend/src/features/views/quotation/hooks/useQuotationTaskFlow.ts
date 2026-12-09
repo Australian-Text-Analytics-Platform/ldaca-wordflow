@@ -1,34 +1,10 @@
 import type { Analysis, QuotationAnalysisRequest, QuotationEngineConfig } from '@/api';
 import { submitTabAnalysis } from '@/api';
+import { toastError } from '@/lib/toastError';
 import type { RunAnalysis } from '../../common/hooks/useAnalysisFeature';
 import type { NodeDataRequest } from '@/lib/queryKeys';
 import type { NodeColumnSelection } from '../../common/nodeSelectionTypes';
 import type { WorkspaceNodeMetadata } from '@/features/workspace/common/workspaceNodeMetadata';
-
-/** Extracts the most useful backend error detail for quotation dialogs. */
-/**
- * Called by other request and result handlers in `useQuotationTaskFlow`.
- * Flow: inspect response.data, error.data, and body detail fields, stringify object details when possible, then fall back to message or a quotation-specific default.
- */
-function getErrorMessage(error: unknown): string {
-  const err = error as Record<string, unknown> | null | undefined;
-  const response = err?.response as Record<string, unknown> | undefined;
-  const responseData = response?.data as Record<string, unknown> | undefined;
-  const body = err?.body as Record<string, unknown> | undefined;
-  const errData = err?.data as Record<string, unknown> | undefined;
-  const detail = responseData?.detail ?? errData?.detail ?? body?.detail;
-  if (typeof detail === 'string' && detail.trim().length) return detail;
-  if (detail && typeof detail === 'object') {
-    try {
-      return JSON.stringify(detail);
-    } catch {
-      /* ignore */
-    }
-  }
-  const message = err?.message;
-  if (typeof message === 'string' && message.trim().length) return message;
-  return 'An unexpected error occurred while loading quotations.';
-}
 
 interface QuotationState {
   currentWorkspaceId: string | null;
@@ -44,7 +20,6 @@ interface QuotationState {
 
 interface QuotationActions {
   runAnalysis: RunAnalysis;
-  showErrorDialog: (message: string) => void;
   setPreviewRequest: (query: NodeDataRequest) => void;
   resetPreviewRequest: () => void;
 }
@@ -72,7 +47,7 @@ export function useQuotationTaskFlow({
     buildEngineRequest,
     supersedesAnalysisIds,
   },
-  actions: { runAnalysis, showErrorDialog, setPreviewRequest, resetPreviewRequest },
+  actions: { runAnalysis, setPreviewRequest, resetPreviewRequest },
 }: Params) {
   // Locates the locked node and column that should receive stored-result updates.
   /**
@@ -148,8 +123,7 @@ export function useQuotationTaskFlow({
         return data;
       },
       onError: (error) => {
-        console.error("Couldn't fetch quotations", error);
-        showErrorDialog(getErrorMessage(error));
+        toastError(error, 'Try again.', { title: "Couldn't run the Quotation Preview." });
       },
     });
     return analysis ? requestPayload : null;

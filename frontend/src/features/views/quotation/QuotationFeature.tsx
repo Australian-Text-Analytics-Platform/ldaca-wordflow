@@ -17,15 +17,6 @@ import {
   type SortedDataBlockCreationSource,
 } from '@/api';
 import { Button } from '@/components/ui/button';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import AnalysisTaskBanner from '@/features/views/common/components/AnalysisTaskBanner';
 import { CONTEXTUAL_HINT_IDS } from '@/features/guidance/registry';
 import { useProgressiveContextualHints } from '@/features/guidance/useProgressiveContextualHints';
@@ -76,6 +67,8 @@ import { Download } from 'lucide-react';
 import { projectWorkspaceNodeMetadata } from '@/features/workspace/common/workspaceNodeMetadata';
 import { toastError } from '@/lib/toastError';
 import { SHOW_QUOTATION_ENGINE_CHOICE } from '@/config/env';
+import { ErrorNotice } from '@/components/errors/ErrorNotice';
+import { Card, CardContent } from '@/components/ui/card';
 
 /** Renders the Quotation Preview and Run All workflow. */
 /**
@@ -169,8 +162,6 @@ function QuotationFeature({ host }: AnalysisTabFeatureProps) {
   const excelLimit = useExcelCellLimitNotice({ canUntick: true });
   const [isDownloading, setIsDownloading] = useState(false);
   const [isAddingToWorkspace, setIsAddingToWorkspace] = useState(false);
-  const [errorDialogOpen, setErrorDialogOpen] = useState(false);
-  const [errorDialogMessage, setErrorDialogMessage] = useState<string>('');
   const originalColumnsByNode = (() => {
     const map: Record<string, string[]> = {};
     nodeInputs.resolvedNodes.forEach((resolved) => {
@@ -178,16 +169,6 @@ function QuotationFeature({ host }: AnalysisTabFeatureProps) {
     });
     return map;
   })();
-
-  // Opens the shared error dialog with a fallback message for unexpected quotation failures.
-  /**
-   * Passed to quotation task flows for user-visible failures.
-   * Flow: normalize an empty failure message, store it, and open the shared error dialog.
-   */
-  const showErrorDialog = (message: string) => {
-    setErrorDialogMessage(message || 'An unexpected error occurred.');
-    setErrorDialogOpen(true);
-  };
 
   const {
     request: serverRequest,
@@ -200,6 +181,8 @@ function QuotationFeature({ host }: AnalysisTabFeatureProps) {
     clearResults,
     stopTask,
     isStopping,
+    analysisError,
+    analysisFailure,
     result,
     isResultFetching,
   } = useAnalysisFeature<QuotationResult, AnalysisRequestOfKind<'quotation'>>({
@@ -513,7 +496,6 @@ function QuotationFeature({ host }: AnalysisTabFeatureProps) {
       },
       actions: {
         runAnalysis,
-        showErrorDialog,
         setPreviewRequest: (query) => {
           setPreviewPageRequest(query);
         },
@@ -547,9 +529,7 @@ function QuotationFeature({ host }: AnalysisTabFeatureProps) {
       action: 'run_all',
       submit: () => runQuotationAll(host.tabId, { source }, tabTaskId ? [tabTaskId] : []),
       onError: (error) => {
-        showErrorDialog(
-          error instanceof Error ? error.message : "Couldn't start the Quotation Run.",
-        );
+        toastError(error, "Couldn't start the Quotation Run.");
       },
     });
   };
@@ -913,6 +893,13 @@ function QuotationFeature({ host }: AnalysisTabFeatureProps) {
             }
           />
         ) : null}
+        {analysisError && (
+          <Card>
+            <CardContent>
+              <ErrorNotice error={analysisFailure ?? analysisError} />
+            </CardContent>
+          </Card>
+        )}
       </AnalysisSplitLayout>
       {downloadDialogOpen && runAllSource ? (
         <ResultAddToWorkspaceDialog
@@ -950,26 +937,6 @@ function QuotationFeature({ host }: AnalysisTabFeatureProps) {
           }}
         />
       ) : null}
-
-      <AlertDialog open={errorDialogOpen} onOpenChange={setErrorDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Quotation Error</AlertDialogTitle>
-            <AlertDialogDescription className="whitespace-pre-wrap wrap-break-word">
-              {errorDialogMessage}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogAction
-              onClick={() => {
-                setErrorDialogOpen(false);
-              }}
-            >
-              OK
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
 
       <RowDetailPanel
         open={detailOpen}
