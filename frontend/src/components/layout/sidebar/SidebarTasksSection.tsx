@@ -79,7 +79,7 @@ const normalizeTimestamp = (value: unknown): number => {
 };
 
 /** Called by: SidebarTasksSection expanded task detail rows. */
-const formatTimestamp = (value: unknown): string => {
+const formatTaskTime = (value: unknown): string => {
   const timestamp = normalizeTimestamp(value);
   if (!timestamp) return 'Not recorded';
   return new Date(timestamp).toLocaleString();
@@ -328,9 +328,7 @@ function SidebarTasksSection({
                         <li key={stepItem.task.task_id} className="text-badge text-description">
                           <span className="font-semibold text-foreground">{stepItem.label}</span>
                           {stepItem.blocks.length > 0 ? `: ${stepItem.blocks.join(', ')}` : null}
-                          <span className="block">
-                            {formatTimestamp(stepItem.task.finished_at)}
-                          </span>
+                          <span className="block">{formatTaskTime(stepItem.task.finished_at)}</span>
                         </li>
                       ))}
                     </ul>
@@ -409,11 +407,11 @@ function SidebarTasksSection({
                       ) : null}
                       <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-badge text-description">
                         <dt>Created</dt>
-                        <dd className="truncate">{formatTimestamp(task.created_at)}</dd>
+                        <dd className="truncate">{formatTaskTime(task.created_at)}</dd>
                         <dt>Started</dt>
-                        <dd className="truncate">{formatTimestamp(task.started_at)}</dd>
+                        <dd className="truncate">{formatTaskTime(task.started_at)}</dd>
                         <dt>Finished</dt>
-                        <dd className="truncate">{formatTimestamp(task.finished_at)}</dd>
+                        <dd className="truncate">{formatTaskTime(task.finished_at)}</dd>
                       </dl>
                       {(canStop || canClear) && (
                         <div className="flex justify-end border-t border-surface-border/40 pt-2">

@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dialog';
 import { invalidateFileListQuery } from '../hooks/fileCache';
 import { toastError } from '@/lib/toastError';
+import { formatBytes } from '../utils/format';
 
 const TOOL_LABELS: Record<string, string> = {
   concordance: 'Concordance',
@@ -31,15 +32,6 @@ const TOOL_LABELS: Record<string, string> = {
   'topic-modeling': 'Topic Modelling',
   'sequential-analysis': 'Trends',
 };
-
-/**
- * Formats sample-data collection sizes in the import dialog.
- */
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${String(bytes)} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 /**
  * Shows whether a remote sample collection has already been imported.

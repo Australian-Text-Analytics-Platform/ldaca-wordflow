@@ -100,6 +100,7 @@ from .workspace_coordination import (
     _WorkspaceMutationCommitter,
     _WorkspaceResidency,
     _WorkspaceSlot,
+    _remove_private_entry,
 )
 
 logger = logging.getLogger(__name__)
@@ -136,19 +137,6 @@ def _cleanup_abandoned_node_staging(workspace_path: Path) -> None:
         changed = True
     if changed:
         _fsync_directory(data_root)
-
-
-def _remove_private_entry(path: Path) -> None:
-    """Remove one backend-owned staging or trash entry without following links."""
-
-    try:
-        metadata = path.lstat()
-    except FileNotFoundError:
-        return
-    if stat.S_ISDIR(metadata.st_mode) and not path.is_symlink():
-        shutil.rmtree(path, ignore_errors=True)
-    else:
-        path.unlink(missing_ok=True)
 
 
 def _cleanup_workspace_service_temps(root: Path) -> None:

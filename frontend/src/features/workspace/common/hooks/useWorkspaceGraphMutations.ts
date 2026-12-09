@@ -2,12 +2,13 @@ import { useMemo } from 'react';
 import { type QueryClient, useMutation } from '@tanstack/react-query';
 import { createNode, deleteNode, previewNodeCreationTable, updateNode } from '@/api';
 import type { JoinNodeCreateRequest, WorkspaceNodeInfo as NodeInfoResponse } from '@/api';
-import { useFreshNodesStore } from '@/stores/freshNodesStore';
 import { notifyTypeAdjustments } from '../notifyTypeAdjustments';
 import {
   invalidateNodeWorkspaceQueries,
   invalidateWorkspaceGraphQuery,
   invalidateWorkspaceSummaries,
+  requireWorkspaceId,
+  markNodeCreated,
 } from './workspaceMutationCache';
 
 interface WorkspaceGraphMutationsParams {
@@ -44,16 +45,9 @@ export const useWorkspaceGraphMutations = ({
   clearSelection,
   queryClient,
 }: WorkspaceGraphMutationsParams) => {
-  const ensureWorkspaceSelected = () => {
-    if (!currentWorkspaceId) {
-      throw new Error('No Project selected');
-    }
-    return currentWorkspaceId;
-  };
+  const ensureWorkspaceSelected = () => requireWorkspaceId(currentWorkspaceId);
   const markCreatedNode = (node: NodeInfoResponse) => {
-    if (currentWorkspaceId) {
-      useFreshNodesStore.getState().markCreated(currentWorkspaceId, [node.id]);
-    }
+    markNodeCreated(currentWorkspaceId, node.id);
   };
   const renameNodeMutation = useMutation({
     mutationKey: ['workspace', 'rename-node'],

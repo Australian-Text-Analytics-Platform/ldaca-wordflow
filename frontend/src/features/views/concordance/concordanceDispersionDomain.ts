@@ -11,7 +11,7 @@ export type ConcordanceDispersionRow = Record<string, unknown> & {
 const CORE_COLUMN_SET = new Set<string>(CONCORDANCE_CORE_COLUMNS);
 
 /** Normalizes concordance offsets that may arrive from local rows or server JSON. */
-const getNumericIndex = (value: unknown): number | null => {
+export const getNumericIndex = (value: unknown): number | null => {
   if (typeof value === 'number' && Number.isFinite(value)) return Math.max(0, value);
   if (typeof value === 'string' && value.trim() !== '') {
     const parsed = Number.parseInt(value, 10);

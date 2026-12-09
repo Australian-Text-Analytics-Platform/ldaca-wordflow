@@ -97,6 +97,17 @@ def atomic_write_json(
     return len(content)
 
 
+def write_all(descriptor: int, content: bytes) -> None:
+    """Write every byte of ``content`` to an open file descriptor."""
+
+    view = memoryview(content)
+    while view:
+        written = os.write(descriptor, view)
+        if written <= 0:  # pragma: no cover - OS contract guard
+            raise OSError("File write made no progress")
+        view = view[written:]
+
+
 __all__ = [
     "AtomicWriteCapacityError",
     "atomic_output_path",
@@ -104,4 +115,5 @@ __all__ = [
     "fsync_file",
     "fsync_directory",
     "mkdir_durable",
+    "write_all",
 ]

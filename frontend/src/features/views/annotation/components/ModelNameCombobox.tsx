@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils';
 import { queryKeys } from '@/lib/queryKeys';
 import type { AnnotationProviderConfigurationView } from '@/features/provider-credentials/providerCredentialsStore';
 import { canListModels } from '../aiProviders';
+import { escapeRegExp } from '@/lib/regexp';
 
 interface ModelDropdownOption {
   id: string;
@@ -53,10 +54,6 @@ function normalizeSearchText(value: string): string {
     .replace(/[^a-z0-9.*]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function modelMatchesQuery(option: ModelDropdownOption, query: string): boolean {

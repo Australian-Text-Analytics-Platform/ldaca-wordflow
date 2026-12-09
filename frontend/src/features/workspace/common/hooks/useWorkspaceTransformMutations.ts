@@ -18,10 +18,11 @@ import type { PolarsExpressionRequest } from '@/api';
 import type { FilterRequest as FilterRequestPayload } from '@/features/views/preprocessing/types';
 import type { SliceRequestPayload } from '@/features/views/preprocessing/slice/hooks/sliceFormModel';
 import type { ColumnCastType } from '@/features/workspace/data-view/services/schemaMutations';
-import { useFreshNodesStore } from '@/stores/freshNodesStore';
 import {
   invalidateNodeWorkspaceQueries,
   invalidateWorkspaceGraphQuery,
+  requireWorkspaceId,
+  markNodeCreated,
 } from './workspaceMutationCache';
 
 interface WorkspaceTransformMutationsParams {
@@ -66,16 +67,9 @@ export const useWorkspaceTransformMutations = ({
     if (value === undefined) throw new Error('Wordflow returned no Data Block for this change');
     return value;
   };
-  const ensureWorkspaceSelected = () => {
-    if (!currentWorkspaceId) {
-      throw new Error('No Project selected');
-    }
-    return currentWorkspaceId;
-  };
+  const ensureWorkspaceSelected = () => requireWorkspaceId(currentWorkspaceId);
   const markCreatedNode = (node: { id: string }) => {
-    if (currentWorkspaceId) {
-      useFreshNodesStore.getState().markCreated(currentWorkspaceId, [node.id]);
-    }
+    markNodeCreated(currentWorkspaceId, node.id);
   };
   type NodeCreateBody = NonNullable<CreateNodeData['body']>;
   type NodeEditBody = NonNullable<EditNodeData['body']>;

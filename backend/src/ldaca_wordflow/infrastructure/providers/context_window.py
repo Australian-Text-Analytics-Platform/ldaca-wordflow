@@ -23,12 +23,12 @@ import logging
 import time
 
 import anyio
-import httpx
 
 from .model_descriptions import (
     MODEL_INFO_CACHE_SECONDS,
     MODEL_INFO_RETRY_SECONDS,
     MODEL_INFO_TIMEOUT_SECONDS,
+    _http_client,
     _key_fingerprint,
     litellm_model_info,
     positive_int,
@@ -47,10 +47,6 @@ _learned: dict[tuple[str, str], int] = {}
 def clear_context_window_cache() -> None:
     _listed.clear()
     _learned.clear()
-
-
-def _http_client() -> httpx.AsyncClient:
-    return httpx.AsyncClient(timeout=MODEL_INFO_TIMEOUT_SECONDS, follow_redirects=False)
 
 
 def _window(value: object) -> int | None:

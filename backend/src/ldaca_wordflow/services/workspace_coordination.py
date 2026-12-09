@@ -483,6 +483,8 @@ def _remove_analysis_directories(paths: list[Path], workspace_root: Path) -> Non
 
 
 def _remove_private_entry(path: Path) -> None:
+    """Remove one backend-owned staging or trash entry without following links."""
+
     try:
         metadata = path.lstat()
     except FileNotFoundError:
