@@ -901,6 +901,48 @@ def test_relocated_snapshot_rebase_is_copy_on_write_and_keeps_revision(
     assert collected["value"].to_list() == [1, 2]
 
 
+def test_a_plan_reading_one_file_twice_is_rebased_and_validated(
+    tmp_path: Path,
+) -> None:
+    """Every entry of a file read twice is rewritten (issue 551)."""
+
+    original = tmp_path / "original"
+    data = original / "data"
+    data.mkdir(parents=True)
+    source = data / "source.parquet"
+    pl.DataFrame({"value": [1, 2]}).write_parquet(source)
+    scan = pl.scan_parquet(source.resolve())
+    workspace = Workspace(name="twice")
+    node = workspace.add_node(Node(name="twice", data=pl.concat([scan, scan])))
+    store = _store()
+    store.commit(original, workspace, expected_revision=None)
+
+    staging = tmp_path / "staging"
+    future = tmp_path / "published"
+    shutil.copytree(original, staging)
+    shutil.rmtree(original)
+
+    store.rebase_snapshot_sources(staging)
+    loaded = store.load(staging)
+    assert loaded.workspace.nodes[node.id].data.collect()["value"].to_list() == [
+        1,
+        2,
+        1,
+        2,
+    ]
+
+    store.rebase_snapshot_sources(staging, published_root=future)
+    validated = store.load(staging, published_root=future)
+    plan = staging / json.loads((staging / "workspace.json").read_text())["nodes"][
+        0
+    ]["data_path"]
+
+    assert [Path(path) for path in list_source_paths(plan)] == [
+        future / "data" / "source.parquet"
+    ] * 2
+    assert validated.workspace.nodes[node.id].name == "twice"
+
+
 def test_snapshot_can_be_compiled_and_validated_for_future_publication_root(
     tmp_path: Path,
 ) -> None:

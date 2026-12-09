@@ -185,6 +185,17 @@ def _collect_referenced_sources(plbin_paths: Iterable[Path]) -> set[Path]:
     return referenced
 
 
+def _source_rewrite_count(sources: Iterable[str], mapping: dict[str, str]) -> int:
+    """How many source entries a rewrite with ``mapping`` must change.
+
+    A plan lists a file once for every place that reads it: a Data Block
+    stacked or joined with itself, or the duplicates Deduplicate keeps, read
+    the same file twice. Each of those entries is rewritten.
+    """
+
+    return sum(1 for source in sources if source in mapping)
+
+
 def _rebase_plan_copy(
     source: Path,
     destination: Path,
@@ -213,7 +224,7 @@ def _rebase_plan_copy(
     with atomic_output_path(destination) as temporary:
         shutil.copyfile(source, temporary)
         rewritten = replace_source_paths(temporary, mapping)
-        if rewritten != len(mapping):
+        if rewritten != _source_rewrite_count(current_sources, mapping):
             raise RuntimeError("Project plan source rewrite was incomplete")
     return True
 
@@ -1246,7 +1257,8 @@ def _read_workspace(
             if absolute_data_path in data_paths:
                 raise ValueError("Project nodes cannot share a data path")
             validation_mapping: dict[str, str] = {}
-            for raw_source in list_source_paths(absolute_data_path):
+            plan_sources = list_source_paths(absolute_data_path)
+            for raw_source in plan_sources:
                 source_path = Path(raw_source)
                 if not source_path.is_absolute():
                     raise ValueError("Project plan source must be absolute")
@@ -1295,7 +1307,9 @@ def _read_workspace(
                         temporary_validation_plan,
                         validation_mapping,
                     )
-                    if rewritten != len(validation_mapping):
+                    if rewritten != _source_rewrite_count(
+                        plan_sources, validation_mapping
+                    ):
                         raise ValueError(
                             "Project validation plan rewrite was incomplete"
                         )

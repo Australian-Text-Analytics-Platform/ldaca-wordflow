@@ -272,3 +272,60 @@ def test_excel_export_names_the_long_column_for_the_page(
     assert body["code"] == "excel_cell_too_long"
     assert body["details"]["columns"]
     assert "can't be exported as Excel" in body["message"]
+
+
+def test_a_project_with_a_plan_reading_one_file_twice_downloads_and_reopens(
+    files_test_client: TestClient,
+) -> None:
+    """A Data Block stacked with its copy reads one file twice (issue 551)."""
+
+    workspace_id = _create_workspace(files_test_client)
+    node_id = _create_node(
+        files_test_client,
+        workspace_id,
+        file_path="twice.csv",
+        name="Twice",
+    )
+    copied = files_test_client.post(
+        f"/api/workspaces/{workspace_id}/nodes",
+        json={"kind": "clone", "source_node_id": node_id, "name": "Copy"},
+    )
+    assert copied.status_code == 201, copied.text
+    stacked = files_test_client.post(
+        f"/api/workspaces/{workspace_id}/nodes",
+        json={
+            "kind": "concat",
+            "source_node_ids": [node_id, copied.json()["id"]],
+            "name": "Stacked with itself",
+        },
+    )
+    assert stacked.status_code == 201, stacked.text
+
+    exported = files_test_client.get(f"/api/workspaces/{workspace_id}/archive")
+    assert exported.status_code == 200, exported.text
+
+    imported = files_test_client.post(
+        "/api/workspaces/imports?filename=twice.zip",
+        content=exported.content,
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    assert imported.status_code == 201, imported.text
+    copy_id = imported.json()["id"]
+    opened = files_test_client.put(f"/api/workspaces/{copy_id}/open")
+    assert opened.status_code == 200, opened.text
+    nodes = files_test_client.get(f"/api/workspaces/{copy_id}/nodes").json()
+    by_name = {node["name"]: node for node in nodes}
+    assert set(by_name) == {"Twice", "Copy", "Stacked with itself"}
+    rows = files_test_client.post(
+        f"/api/workspaces/{copy_id}/sql",
+        json={
+            "mode": "query",
+            "node_ids": [by_name["Stacked with itself"]["id"]],
+            "sql": (
+                'SELECT "text" FROM "'
+                + by_name["Stacked with itself"]["id"]
+                + '" ORDER BY "text"'
+            ),
+        },
+    )
+    assert rows.status_code == 200, rows.text
