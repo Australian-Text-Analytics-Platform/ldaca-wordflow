@@ -4722,6 +4722,16 @@
             "const": "concordance",
             "title": "Kind",
             "type": "string"
+          },
+          "legend_colors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegendColors"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -4737,6 +4747,16 @@
             "const": "concordance",
             "title": "Kind",
             "type": "string"
+          },
+          "legend_colors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegendColors"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "anyOf": [
@@ -7763,6 +7783,32 @@
         "title": "JsonRecordPathsResource",
         "type": "object"
       },
+      "LegendColor": {
+        "pattern": "^#[0-9a-fA-F]{6}$",
+        "type": "string"
+      },
+      "LegendColors": {
+        "additionalProperties": {
+          "additionalProperties": {
+            "$ref": "#/components/schemas/LegendColor"
+          },
+          "maxProperties": 500,
+          "propertyNames": {
+            "$ref": "#/components/schemas/LegendKey"
+          },
+          "type": "object"
+        },
+        "maxProperties": 50,
+        "propertyNames": {
+          "$ref": "#/components/schemas/LegendKey"
+        },
+        "type": "object"
+      },
+      "LegendKey": {
+        "maxLength": 1000,
+        "minLength": 1,
+        "type": "string"
+      },
       "LiteralExpression": {
         "additionalProperties": false,
         "properties": {
@@ -10139,6 +10185,16 @@
             "const": "sequential",
             "title": "Kind",
             "type": "string"
+          },
+          "legend_colors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegendColors"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -10154,6 +10210,16 @@
             "const": "sequential",
             "title": "Kind",
             "type": "string"
+          },
+          "legend_colors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegendColors"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "anyOf": [
@@ -12534,6 +12600,16 @@
             "title": "Kind",
             "type": "string"
           },
+          "legend_colors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegendColors"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "projection_selection": {
             "anyOf": [
               {
@@ -12580,6 +12656,16 @@
             "const": "topic_modeling",
             "title": "Kind",
             "type": "string"
+          },
+          "legend_colors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegendColors"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "anyOf": [
@@ -14584,7 +14670,7 @@
   "info": {
     "description": "Workspace-oriented text analysis API",
     "title": "Wordflow API",
-    "version": "0.7.23"
+    "version": "0.7.24"
   },
   "openapi": "3.1.0",
   "paths": {

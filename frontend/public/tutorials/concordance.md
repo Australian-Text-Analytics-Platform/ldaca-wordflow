@@ -250,7 +250,10 @@ use the zoom buttons beside the chart or hold ⌘ on a Mac (Ctrl elsewhere) whil
 Trends: in Line and Area charts their points become large solid dots while the
 other points stay small hollow circles, and in Bar charts the unselected bars
 are dimmed. **Clear selection** removes the bin filter. Click a legend term to
-hide or show it. Visible terms intersected with selected bins control the
+hide or show it. To give a term another colour, click the line or square
+before it and choose a colour: the term's matches in the rows and the row
+detail take the same colour, and the choice is saved with the tab (with
+**Ignore capitals** on, for every case variant of the term). Visible terms intersected with selected bins control the
 displayed documents, match markers, legend counts, and the documents that
 **Add to Project** saves.
 Each document row shades the selected range, so its match markers line up with

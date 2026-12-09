@@ -237,7 +237,10 @@ their colours, full-result count, and share of the counts across every listed
 group, hidden ones included, for example *Speeches (40 · 30.0%)*. Hover the **?**
 at the start of the legend for a reminder of this format, or click it to open this section. Percentages use one decimal place and do not change when periods
 are selected or groups are hidden. When periods are selected, each visible label shows *selected/total*
-before the percentage, for example *(12/40 · 30.0%)*. Click any legend item to hide or show that group.
+before the percentage, for example *(12/40 · 30.0%)*. Click a group's name in the legend to hide or show it. To give a group
+another colour, click the line or square before its name and choose a colour;
+the colour is saved with the tab, for that group under the same grouping
+columns, and is used in downloads too.
 Hidden groups retain their count and share, show **Hidden**, and use a strikethrough
 label with reduced opacity.
 

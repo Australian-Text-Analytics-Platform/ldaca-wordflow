@@ -117,6 +117,28 @@ class _TabSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
 
 
+# Legend colours people chose (issue 557). Keyed by what was coloured (a
+# Topic Modelling "Colour by" column, the Trends grouping, Concordance's
+# terms), then by the value as its legend names it.
+MAX_LEGEND_SCOPES = 50
+MAX_LEGEND_VALUES = 500
+type LegendKey = Annotated[str, StringConstraints(min_length=1, max_length=1_000)]
+type LegendColor = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
+type LegendColors = Annotated[
+    dict[
+        LegendKey,
+        Annotated[dict[LegendKey, LegendColor], Field(max_length=MAX_LEGEND_VALUES)],
+    ],
+    Field(max_length=MAX_LEGEND_SCOPES),
+]
+
+
+def _legend_colors_field():
+    # Left out when empty, so Projects where no colour was chosen stay
+    # readable by 0.7.24 and earlier, which refuse keys they do not know.
+    return Field(default=None, exclude_if=lambda value: not value)
+
+
 # The most Preview labels a Tab keeps (about 200 pages of 50 rows).
 MAX_ANNOTATION_PREVIEW_LABELS = 10_000
 
@@ -146,6 +168,7 @@ class AnnotationTabSettings(_TabSettings):
 
 class ConcordanceTabSettings(_TabSettings):
     kind: Literal[AnalysisKind.CONCORDANCE]
+    legend_colors: LegendColors | None = _legend_colors_field()
 
 
 class QuotationTabSettings(_TabSettings):
@@ -154,6 +177,7 @@ class QuotationTabSettings(_TabSettings):
 
 class SequentialTabSettings(_TabSettings):
     kind: Literal[AnalysisKind.SEQUENTIAL]
+    legend_colors: LegendColors | None = _legend_colors_field()
 
 
 class TokenFrequencyTabSettings(_TabSettings):
@@ -171,6 +195,7 @@ class TopicModelingTabSettings(_TabSettings):
     topic_names: TopicModelingTopicNames | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    legend_colors: LegendColors | None = _legend_colors_field()
 
 
 type TabSettings = Annotated[
@@ -321,6 +346,7 @@ __all__ = [
     "TabSettings",
     "TokenFrequencyTabSettings",
     "TopicModelingProjectionSelection",
+    "LegendColors",
     "TopicModelingTopicNames",
     "TopicModelingTabSettings",
     "UnavailableTab",

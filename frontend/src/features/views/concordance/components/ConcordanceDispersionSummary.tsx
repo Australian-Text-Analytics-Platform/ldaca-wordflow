@@ -87,6 +87,8 @@ interface Props {
   uncasedMatchedTexts?: boolean;
   onUncasedMatchedTextsChange?: (value: boolean) => void;
   onToggleMatchedTexts?: (matchedTexts: readonly string[]) => void;
+  /** Saves a colour chosen for a term on the legend (issue 557). */
+  onTermColorChange?: (term: string, color: string) => void;
   /** Keeps the shared match controls mounted when the optional density chart is hidden. */
   showChart?: boolean;
   /**
@@ -192,6 +194,7 @@ export function ConcordanceDispersionSummary({
   uncasedMatchedTexts = false,
   onUncasedMatchedTextsChange,
   onToggleMatchedTexts,
+  onTermColorChange,
   showChart = true,
   preview = false,
 }: Props) {
@@ -564,6 +567,15 @@ export function ConcordanceDispersionSummary({
             ? (key) => {
                 const item = allSeries.find((candidate) => candidate.key === key);
                 if (item) onToggleMatchedTexts(item.matchedTexts);
+              }
+            : undefined
+        }
+        onColorChange={
+          onTermColorChange
+            ? (key, color) => {
+                const item = allSeries.find((candidate) => candidate.key === key);
+                const term = item?.label ?? item?.matchedTexts[0];
+                if (term) onTermColorChange(term, color);
               }
             : undefined
         }

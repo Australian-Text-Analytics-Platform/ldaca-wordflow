@@ -551,10 +551,11 @@ are coloured by the values that remain, so you can compare two values out of
 four, or leave a single value to see which topics it is in. A bubble with none
 of the remaining values is drawn as an outline only.
 
-These choices are kept for each column while the tab is open. Like the
-**Colour by** column, they are not saved and reset when you run the analysis
-again. A downloaded graph shows the colours as chosen, with the values left
-out struck through in its legend.
+A colour you choose is saved with the tab, for that column and value: it is
+there after another run and when you open the Project again. Values left out
+are kept for each column while the tab is open, and come back when you run
+the analysis again. A downloaded graph shows the colours as chosen, with the
+values left out struck through in its legend.
 
 <h4 id="help-topic-modeling-color-by-opacity">What bubble opacity shows</h4>
 

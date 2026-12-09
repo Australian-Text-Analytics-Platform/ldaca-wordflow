@@ -4,6 +4,8 @@ import type { MultiSeriesChartSeries } from '@/features/views/common/components/
 import type { ChartExportLegendItem } from '@/lib/chartExport';
 import type { XAxisComponentOption } from 'echarts/types/dist/option';
 import { formatterFromSpec, portableFormatter } from '@/lib/chartHtml/portableFormatter';
+import type { LegendColors } from '@/api';
+import { legendColorsFor } from '../../common/legendColors';
 
 type SequentialAnalysisDatum = Record<string, unknown>;
 export type ChartTypeOption = 'line' | 'bar' | 'stacked-bar' | 'area';
@@ -288,10 +290,21 @@ export interface BuildSequentialChartModelInput {
   ungroupedLabel?: string;
   /** Show as: counts, composition, or a rate against the reference Data Block. */
   scale?: SequentialScale;
+  /** The tab's chosen legend colours (issue 557). */
+  legendColors?: LegendColors | null;
 }
+
+/**
+ * What chosen legend colours are kept under: the grouping columns, so a
+ * value keeps its colour for as long as the tab groups by the same columns.
+ */
+export const sequentialLegendScope = (groupBy: readonly string[]): string =>
+  groupBy.length > 0 ? groupBy.join(', ') : '(ungrouped)';
 
 export interface SequentialChartModel {
   chartType: ChartTypeOption;
+  /** What the tab's chosen legend colours are kept under (issue 557). */
+  legendScope: string;
   xAxisType: SequentialXAxisType;
   uncased: boolean;
   status: 'ready' | 'empty' | 'malformed';
@@ -655,9 +668,12 @@ export function buildSequentialChartModel({
   selectedPeriodIndices,
   ungroupedLabel,
   scale: requestedScale = 'count',
+  legendColors = null,
 }: BuildSequentialChartModelInput): SequentialChartModel {
   const diagnostics: SequentialChartDiagnostic[] = [];
   const summary = buildSummary(parameters, fallbacks, diagnostics, buildReferenceSummary(results));
+  const legendScope = sequentialLegendScope(summary.groupBy);
+  const chosenColors = legendColorsFor(legendColors, legendScope);
   // Categories have no distance between them, so they are always evenly spaced (issue 318).
   const xAxisType: SequentialXAxisType =
     summary.columnType === 'category' ? 'category' : requestedXAxisType;
@@ -919,7 +935,10 @@ export function buildSequentialChartModel({
     0,
   );
   const groupColorById = new Map(
-    groupBases.map((group, index) => [group.id, getSequentialPaletteColor(index)]),
+    groupBases.map((group, index) => [
+      group.id,
+      chosenColors[group.label] ?? getSequentialPaletteColor(index),
+    ]),
   );
   const groups: SequentialChartGroup[] = filterEligibleGroupBases.map((group) => {
     const color = groupColorById.get(group.id) ?? SEQUENTIAL_ANALYSIS_PALETTE[0];
@@ -1014,6 +1033,7 @@ export function buildSequentialChartModel({
     chartType,
     xAxisType,
     uncased,
+    legendScope,
     status: diagnostics.length > 0 ? 'malformed' : canonicalRows.length > 0 ? 'ready' : 'empty',
     diagnostics,
     summary,

@@ -61,6 +61,8 @@ export interface ConcordanceDispersionNodeBlockProps {
   uncasedMatchedTexts: boolean;
   onUncasedMatchedTextsChange: (value: boolean) => void;
   onToggleMatchedTexts: (matchedTexts: readonly string[]) => void;
+  /** Saves a colour chosen for a term on the legend (issue 557). */
+  onTermColorChange?: (term: string, color: string) => void;
   termColors: Record<string, string>;
   resultsViewportWidth: number;
   resultSummary?: ReactNode;
@@ -134,6 +136,7 @@ export function ConcordanceDispersionNodeBlock({
   uncasedMatchedTexts,
   onUncasedMatchedTextsChange,
   onToggleMatchedTexts,
+  onTermColorChange,
   termColors,
   resultSummary,
 }: ConcordanceDispersionNodeBlockProps) {
@@ -343,6 +346,7 @@ export function ConcordanceDispersionNodeBlock({
                 uncasedMatchedTexts={uncasedMatchedTexts}
                 onUncasedMatchedTextsChange={onUncasedMatchedTextsChange}
                 onToggleMatchedTexts={interactiveFilters ? onToggleMatchedTexts : undefined}
+                onTermColorChange={onTermColorChange}
                 showChart={!proportionalDispersionBars}
               />
             </CardContent>
@@ -493,6 +497,7 @@ export function ConcordanceDispersionNodeBlock({
               uncasedMatchedTexts={uncasedMatchedTexts}
               onUncasedMatchedTextsChange={onUncasedMatchedTextsChange}
               onToggleMatchedTexts={interactiveFilters ? onToggleMatchedTexts : undefined}
+              onTermColorChange={onTermColorChange}
               showChart={!proportionalDispersionBars}
             />
           </CardContent>

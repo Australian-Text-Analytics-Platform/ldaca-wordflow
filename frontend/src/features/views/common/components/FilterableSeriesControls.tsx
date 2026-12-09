@@ -11,6 +11,8 @@ interface Props {
   items: readonly FilterableSeriesLegendItem[];
   ariaLabel: string;
   onToggle?: (key: string) => void;
+  /** Lets each legend entry's marker open a colour picker (issue 557). */
+  onColorChange?: (key: string, color: string) => void;
   pressedWhenHidden?: boolean;
   uncased?: boolean;
   onUncasedChange?: (value: boolean) => void;
@@ -26,6 +28,7 @@ export function FilterableSeriesControls({
   items,
   ariaLabel,
   onToggle,
+  onColorChange,
   pressedWhenHidden = false,
   uncased = false,
   onUncasedChange,
@@ -54,6 +57,7 @@ export function FilterableSeriesControls({
             pressedWhenHidden={pressedWhenHidden}
             className="flex flex-wrap items-center gap-3 text-label-secondary text-description"
             onToggle={onToggle}
+            onColorChange={onColorChange}
           />
         </div>
         {onUncasedChange || controlsAfterUncased || onClearSelection ? (

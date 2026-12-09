@@ -2396,6 +2396,7 @@ export type ConcordanceTabSettings = {
      * Kind
      */
     kind: 'concordance';
+    legend_colors?: LegendColors | null;
 };
 
 /**
@@ -2406,6 +2407,7 @@ export type ConcordanceTabUpdate = {
      * Kind
      */
     kind: 'concordance';
+    legend_colors?: LegendColors | null;
     /**
      * Name
      */
@@ -4002,6 +4004,16 @@ export type JsonRecordPathsResource = {
     paths: Array<JsonRecordPath>;
 };
 
+export type LegendColor = string;
+
+export type LegendColors = {
+    [key in LegendKey]?: {
+        [key in LegendKey]?: LegendColor;
+    };
+};
+
+export type LegendKey = string;
+
 /**
  * LiteralExpression
  */
@@ -5269,6 +5281,7 @@ export type SequentialTabSettings = {
      * Kind
      */
     kind: 'sequential';
+    legend_colors?: LegendColors | null;
 };
 
 /**
@@ -5279,6 +5292,7 @@ export type SequentialTabUpdate = {
      * Kind
      */
     kind: 'sequential';
+    legend_colors?: LegendColors | null;
     /**
      * Name
      */
@@ -6547,6 +6561,7 @@ export type TopicModelingTabSettings = {
      * Kind
      */
     kind: 'topic_modeling';
+    legend_colors?: LegendColors | null;
     projection_selection: TopicModelingProjectionSelection | null;
     stop_words: StopWordSettings;
     topic_names?: TopicModelingTopicNames | null;
@@ -6564,6 +6579,7 @@ export type TopicModelingTabUpdate = {
      * Kind
      */
     kind: 'topic_modeling';
+    legend_colors?: LegendColors | null;
     /**
      * Name
      */
@@ -8136,6 +8152,12 @@ export type JsonDataInputWritable = string | number | number | boolean | Array<J
 export type JsonDataOutputWritable = string | number | number | boolean | Array<JsonDataOutputWritable> | {
     [key: string]: JsonDataOutputWritable;
 } | null;
+
+export type LegendColorsWritable = {
+    [key in LegendKey]?: {
+        [key in LegendKey]?: LegendColor;
+    };
+};
 
 export type ListAnnotationModelsData = {
     body: AnnotationModelsRequestWritable;
