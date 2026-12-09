@@ -73,7 +73,6 @@ from ..models.node_resources import (
     CombineColumnPart,
     CombineColumnsNodeEditRequest,
     ExpressionNodeEditRequest,
-    ExpressionNodeCreateRequest,
     FilterNodeCreateRequest,
     JoinNodeCreateRequest,
     NodeDerivationRequest,
@@ -172,15 +171,6 @@ def build_derived_lazyframe(
         return (
             source.data.with_columns(expression),
             f"{source.name}_{output_column}",
-            operation,
-            [source],
-        )
-
-    if isinstance(request, ExpressionNodeCreateRequest):
-        source = _node(workspace, request.source_node_id)
-        return (
-            _apply_expression(source.data, request),
-            f"{source.name}_{request.context}",
             operation,
             [source],
         )

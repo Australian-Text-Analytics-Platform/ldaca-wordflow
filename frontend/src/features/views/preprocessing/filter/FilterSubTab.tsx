@@ -96,7 +96,7 @@ export function FilterSubTab(props: FilterSubTabComponentProps) {
           />
         </CardContent>
 
-        <PreprocessingApplyBar mode="create">
+        <PreprocessingApplyBar>
           <div className="flex flex-1 items-center gap-2">
             <label
               className="shrink-0 text-body font-medium text-description"

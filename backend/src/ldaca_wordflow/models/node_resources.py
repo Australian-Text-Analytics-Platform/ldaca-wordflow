@@ -166,13 +166,6 @@ class ReplaceNodeCreateRequest(ReplaceDerivation):
     name: NodeName | None = None
 
 
-class ExpressionNodeCreateRequest(ExpressionDerivation):
-    """Create a child from a typed expression tree compiled by the server."""
-
-    source_node_id: uuid.UUID
-    name: NodeName | None = None
-
-
 class ConcatNodeCreateRequest(ConcatDerivation):
     """Create a vertically concatenated child from schema-compatible nodes."""
 
@@ -217,7 +210,6 @@ NodeCreateRequest = Annotated[
     | SliceNodeCreateRequest
     | FilterNodeCreateRequest
     | ReplaceNodeCreateRequest
-    | ExpressionNodeCreateRequest
     | ConcatNodeCreateRequest
     | JoinNodeCreateRequest
     | SegmentNodeCreateRequest
@@ -231,7 +223,6 @@ NodeDerivationRequest = Annotated[
     | SliceNodeCreateRequest
     | FilterNodeCreateRequest
     | ReplaceNodeCreateRequest
-    | ExpressionNodeCreateRequest
     | ConcatNodeCreateRequest
     | JoinNodeCreateRequest
     | SegmentNodeCreateRequest

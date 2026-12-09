@@ -732,26 +732,21 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     setCreateColumnError(null);
     setIsCreatingColumn(true);
     try {
-      await polarsExpressionApply(
-        createColumnDialog.nodeId,
-        {
-          context: 'with_columns',
-          expressions: [
-            {
-              expression: {
-                op: 'cast',
-                operand: { op: 'literal', value: null },
-                dtype: 'string',
-                strict: false,
-              },
-              alias: columnName,
+      await polarsExpressionApply(createColumnDialog.nodeId, {
+        context: 'with_columns',
+        expressions: [
+          {
+            expression: {
+              op: 'cast',
+              operand: { op: 'literal', value: null },
+              dtype: 'string',
+              strict: false,
             },
-          ],
-          group_by: [],
-          name: null,
-        },
-        'update',
-      );
+            alias: columnName,
+          },
+        ],
+        group_by: [],
+      });
       if (createColumnDialog.kind === 'annotation') {
         setAnnotationTarget(createColumnDialog.nodeId, columnName);
       } else {

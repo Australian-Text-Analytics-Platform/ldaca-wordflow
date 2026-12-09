@@ -6756,69 +6756,6 @@
         "title": "ExpressionItem",
         "type": "object"
       },
-      "ExpressionNodeCreateRequest": {
-        "additionalProperties": false,
-        "description": "Create a child from a typed expression tree compiled by the server.",
-        "properties": {
-          "context": {
-            "enum": [
-              "filter",
-              "with_columns",
-              "select",
-              "sort",
-              "group_by_agg"
-            ],
-            "title": "Context",
-            "type": "string"
-          },
-          "expressions": {
-            "items": {
-              "$ref": "#/components/schemas/ExpressionItem-Input"
-            },
-            "minItems": 1,
-            "title": "Expressions",
-            "type": "array"
-          },
-          "group_by": {
-            "items": {
-              "$ref": "#/components/schemas/ExpressionItem-Input"
-            },
-            "title": "Group By",
-            "type": "array"
-          },
-          "kind": {
-            "const": "expression",
-            "default": "expression",
-            "title": "Kind",
-            "type": "string"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "source_node_id": {
-            "format": "uuid",
-            "title": "Source Node Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "context",
-          "expressions",
-          "source_node_id"
-        ],
-        "title": "ExpressionNodeCreateRequest",
-        "type": "object"
-      },
       "ExpressionNodeEditRequest": {
         "additionalProperties": false,
         "description": "Add or change columns on the target Data Block with a typed expression.\n\nData Block Edits never change the number or order of rows, so in-place\nexpressions are limited to ``with_columns``. Filtering, sorting, selecting\nand grouping create a derived Data Block instead.",
@@ -22545,7 +22482,6 @@
                     "clone": "#/components/schemas/CloneNodeCreateRequest",
                     "concat": "#/components/schemas/ConcatNodeCreateRequest",
                     "deduplicate": "#/components/schemas/DeduplicateNodeCreateRequest",
-                    "expression": "#/components/schemas/ExpressionNodeCreateRequest",
                     "file": "#/components/schemas/FileNodeCreateRequest",
                     "files": "#/components/schemas/FilesNodeCreateRequest",
                     "filter": "#/components/schemas/FilterNodeCreateRequest",
@@ -22579,9 +22515,6 @@
                   },
                   {
                     "$ref": "#/components/schemas/ReplaceNodeCreateRequest"
-                  },
-                  {
-                    "$ref": "#/components/schemas/ExpressionNodeCreateRequest"
                   },
                   {
                     "$ref": "#/components/schemas/ConcatNodeCreateRequest"
@@ -22900,7 +22833,6 @@
                     "clone": "#/components/schemas/CloneNodeCreateRequest",
                     "concat": "#/components/schemas/ConcatNodeCreateRequest",
                     "deduplicate": "#/components/schemas/DeduplicateNodeCreateRequest",
-                    "expression": "#/components/schemas/ExpressionNodeCreateRequest",
                     "filter": "#/components/schemas/FilterNodeCreateRequest",
                     "group_summary": "#/components/schemas/GroupSummaryNodeCreateRequest",
                     "join": "#/components/schemas/JoinNodeCreateRequest",
@@ -22922,9 +22854,6 @@
                   },
                   {
                     "$ref": "#/components/schemas/ReplaceNodeCreateRequest"
-                  },
-                  {
-                    "$ref": "#/components/schemas/ExpressionNodeCreateRequest"
                   },
                   {
                     "$ref": "#/components/schemas/ConcatNodeCreateRequest"

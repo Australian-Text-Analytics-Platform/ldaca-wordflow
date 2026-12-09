@@ -1061,26 +1061,21 @@ describe('AnnotationFeature', () => {
     expect(columnName).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Create' }));
 
-    expect(mocks.polarsExpressionApply).toHaveBeenCalledWith(
-      'source-1',
-      {
-        context: 'with_columns',
-        expressions: [
-          {
-            expression: {
-              op: 'cast',
-              operand: { op: 'literal', value: null },
-              dtype: 'string',
-              strict: false,
-            },
-            alias: 'annotation',
+    expect(mocks.polarsExpressionApply).toHaveBeenCalledWith('source-1', {
+      context: 'with_columns',
+      expressions: [
+        {
+          expression: {
+            op: 'cast',
+            operand: { op: 'literal', value: null },
+            dtype: 'string',
+            strict: false,
           },
-        ],
-        group_by: [],
-        name: null,
-      },
-      'update',
-    );
+          alias: 'annotation',
+        },
+      ],
+      group_by: [],
+    });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Annotation column' })).toHaveTextContent(
       'annotation',
@@ -1286,7 +1281,6 @@ describe('AnnotationFeature', () => {
       expect.objectContaining({
         expressions: [expect.objectContaining({ alias: 'annotation.correction' })],
       }),
-      'update',
     );
   });
 

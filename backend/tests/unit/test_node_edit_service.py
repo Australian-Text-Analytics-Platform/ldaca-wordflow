@@ -318,3 +318,35 @@ async def test_identical_annotation_classes_create_no_checkpoint() -> None:
 
     assert revision == 1
     assert node.can_undo is False
+
+
+def test_a_data_builder_preview_reports_a_polars_failure_in_plain_words(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Polars failure while previewing a new Data Block reads as one sentence."""
+
+    from typing import Any, cast
+
+    import polars as pl
+
+    from ldaca_wordflow.services import nodes as node_service_module
+    from ldaca_wordflow.shared.errors import InvalidInputError
+
+    failing = pl.LazyFrame({"value": ["alice"]}).select(
+        pl.col("value").cast(pl.Int64, strict=True)
+    )
+    monkeypatch.setattr(
+        node_service_module,
+        "build_derived_lazyframe",
+        lambda _workspace, _request: (failing, "name", None, []),
+    )
+
+    with pytest.raises(InvalidInputError) as raised:
+        node_service_module._preview_derivation(
+            cast(Any, None), cast(Any, None), page=1, page_size=10
+        )
+
+    assert str(raised.value) == (
+        "The Data Block operation could not be applied to the selected data"
+    )
+    assert "alice" not in str(raised.value)

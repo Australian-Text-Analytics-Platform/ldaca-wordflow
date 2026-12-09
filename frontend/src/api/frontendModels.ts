@@ -10,7 +10,7 @@ import type {
   ConcordancePage,
   ConcordanceResult,
   DataPortalRecord,
-  ExpressionNodeCreateRequest,
+  ExpressionNodeEditRequest,
   FileResource,
   ResultColumnMetadata,
   SampleCollection,
@@ -132,9 +132,10 @@ export interface AnnotationClassDescriptionRow {
   class: string;
   description: string;
 }
+/** Columns added or changed in place on a Data Block, as Annotation's new column does. */
 export type PolarsExpressionRequest = Pick<
-  ExpressionNodeCreateRequest,
-  'context' | 'expressions' | 'group_by' | 'name'
+  ExpressionNodeEditRequest,
+  'context' | 'expressions' | 'group_by'
 >;
 export type TokenFrequencyRequest = TokenFrequencyAnalysisRequest;
 export type TopicModelingRequest = TopicModelingAnalysisRequest;

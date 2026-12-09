@@ -17,7 +17,6 @@ import type {
 import type { PolarsExpressionRequest } from '@/api';
 import type { FilterRequest as FilterRequestPayload } from '@/features/views/preprocessing/types';
 import type { SliceRequestPayload } from '@/features/views/preprocessing/slice/hooks/sliceFormModel';
-import type { PreprocessingApplyMode } from '@/features/views/preprocessing/preprocessingApplyMode';
 import type { ColumnCastType } from '@/features/workspace/data-view/services/schemaMutations';
 import { useFreshNodesStore } from '@/stores/freshNodesStore';
 import {
@@ -83,7 +82,6 @@ export const useWorkspaceTransformMutations = ({
   type NodePreviewBody = NonNullable<PreviewNodeCreationData['body']>;
   type FilterNodeCreateBody = Extract<NodeCreateBody, { kind: 'filter' }>;
   type SliceNodeCreateBody = Extract<NodeCreateBody, { kind: 'slice' }>;
-  type ExpressionNodeCreateBody = Extract<NodeCreateBody, { kind: 'expression' }>;
   type ExpressionNodeEditBody = Extract<NodeEditBody, { kind: 'expression' }>;
   type CastNodeEditBody = Extract<NodeEditBody, { kind: 'cast' }>;
 
@@ -99,30 +97,14 @@ export const useWorkspaceTransformMutations = ({
     source_node_id: nodeId,
     ...request,
   });
-  const expressionBody = (
-    nodeId: string,
-    request: PolarsExpressionRequest,
-  ): ExpressionNodeCreateBody => ({
+  // Data Block Edits never change rows, so in-place expressions may only add
+  // or change columns (`with_columns`).
+  const expressionEditBody = (request: PolarsExpressionRequest): ExpressionNodeEditBody => ({
     kind: 'expression',
-    source_node_id: nodeId,
     context: request.context,
     expressions: request.expressions,
     group_by: request.group_by,
-    name: request.name,
   });
-  // Data Block Edits never change rows, so in-place expressions may only add
-  // or change columns; the backend rejects any other context.
-  const expressionEditBody = (request: PolarsExpressionRequest): ExpressionNodeEditBody => {
-    if (request.context !== 'with_columns') {
-      throw new Error('Only column expressions can update a Data Block in place.');
-    }
-    return {
-      kind: 'expression',
-      context: request.context,
-      expressions: request.expressions,
-      group_by: request.group_by,
-    };
-  };
   const headerCount = (response: Response | undefined, name: string): number | null => {
     const value = Number.parseInt(response?.headers.get(name) ?? '', 10);
     return Number.isFinite(value) ? value : null;
@@ -278,34 +260,14 @@ export const useWorkspaceTransformMutations = ({
 
   const expressionMutation = useMutation({
     mutationKey: ['workspace', 'expression'],
-    mutationFn: ({
-      nodeId,
-      request,
-      mode,
-    }: {
-      nodeId: string;
-      request: PolarsExpressionRequest;
-      mode: PreprocessingApplyMode;
-    }) =>
-      (mode === 'update'
-        ? editNode({
-            body: expressionEditBody(request),
-            path: { workspace_id: ensureWorkspaceSelected(), node_id: nodeId },
-            throwOnError: true,
-          })
-        : createNode({
-            body: expressionBody(nodeId, request),
-            path: { workspace_id: ensureWorkspaceSelected() },
-            throwOnError: true,
-          })
-      ).then(({ data }) => requireNode(data)),
-    onSuccess: (response, variables) => {
-      if (variables.mode === 'update') {
-        invalidateEditedNode(variables.nodeId);
-      } else {
-        markCreatedNode(response);
-        invalidateWorkspaceGraphQuery(queryClient, currentWorkspaceId);
-      }
+    mutationFn: ({ nodeId, request }: { nodeId: string; request: PolarsExpressionRequest }) =>
+      editNode({
+        body: expressionEditBody(request),
+        path: { workspace_id: ensureWorkspaceSelected(), node_id: nodeId },
+        throwOnError: true,
+      }).then(({ data }) => requireNode(data)),
+    onSuccess: (_response, variables) => {
+      invalidateEditedNode(variables.nodeId);
     },
   });
 
@@ -446,11 +408,9 @@ export const useWorkspaceTransformMutations = ({
           query: { page, page_size: pageSize },
           signal,
         }).then((result) => toPreviewResponse(result, page, pageSize)),
-      polarsExpressionApply: (
-        nodeId: string,
-        request: PolarsExpressionRequest,
-        mode: PreprocessingApplyMode = 'create',
-      ) => expressionMutation.mutateAsync({ nodeId, request, mode }),
+      /** Adds or changes columns on the Data Block in place. */
+      polarsExpressionApply: (nodeId: string, request: PolarsExpressionRequest) =>
+        expressionMutation.mutateAsync({ nodeId, request }),
       castColumn: (
         nodeId: string,
         column: string,

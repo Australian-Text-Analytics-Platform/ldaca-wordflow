@@ -3498,38 +3498,6 @@ export type ExpressionItemOutput = {
 };
 
 /**
- * ExpressionNodeCreateRequest
- *
- * Create a child from a typed expression tree compiled by the server.
- */
-export type ExpressionNodeCreateRequest = {
-    /**
-     * Context
-     */
-    context: 'filter' | 'with_columns' | 'select' | 'sort' | 'group_by_agg';
-    /**
-     * Expressions
-     */
-    expressions: Array<ExpressionItemInput>;
-    /**
-     * Group By
-     */
-    group_by?: Array<ExpressionItemInput>;
-    /**
-     * Kind
-     */
-    kind?: 'expression';
-    /**
-     * Name
-     */
-    name?: string | null;
-    /**
-     * Source Node Id
-     */
-    source_node_id: string;
-};
-
-/**
  * ExpressionNodeEditRequest
  *
  * Add or change columns on the target Data Block with a typed expression.
@@ -12039,8 +12007,6 @@ export type CreateNodeData = {
     } & FilterNodeCreateRequest) | ({
         kind: 'replace';
     } & ReplaceNodeCreateRequest) | ({
-        kind: 'expression';
-    } & ExpressionNodeCreateRequest) | ({
         kind: 'concat';
     } & ConcatNodeCreateRequest) | ({
         kind: 'join';
@@ -12174,8 +12140,6 @@ export type PreviewNodeCreationData = {
     } & FilterNodeCreateRequest) | ({
         kind: 'replace';
     } & ReplaceNodeCreateRequest) | ({
-        kind: 'expression';
-    } & ExpressionNodeCreateRequest) | ({
         kind: 'concat';
     } & ConcatNodeCreateRequest) | ({
         kind: 'join';
