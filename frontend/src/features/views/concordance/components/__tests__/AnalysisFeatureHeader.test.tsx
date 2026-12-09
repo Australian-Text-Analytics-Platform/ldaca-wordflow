@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { AnalysisFeatureHeader } from '../AnalysisFeatureHeader';
+import { AnalysisFeatureHeader } from '@/features/views/concordance/components/AnalysisFeatureHeader';
 
 /**
  * Renders the header with tooltip context for icon assertions.

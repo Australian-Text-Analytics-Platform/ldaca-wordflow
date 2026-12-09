@@ -1,8 +1,8 @@
 import HelpIcon from '@/components/help/HelpIcon';
 import { ArrowRight, Loader2, RefreshCw } from 'lucide-react';
-import { AnnotationRowViewButton } from '@/features/views/common/components/AnnotationRowViewer';
-import { buildAnnotationRowDetailPayload } from '@/features/views/common/components/annotationRowDetail';
-import { useAnnotationRowViewer } from '@/features/views/common/hooks/useAnnotationRowViewer';
+import { AnnotationRowViewButton } from '@/features/views/annotation/components/AnnotationRowViewer';
+import { buildAnnotationRowDetailPayload } from '@/features/views/annotation/components/annotationRowDetail';
+import { useAnnotationRowViewer } from '@/features/views/annotation/hooks/useAnnotationRowViewer';
 import { Fragment, useState, type ReactNode } from 'react';
 import {
   ColumnReorderProvider,
@@ -29,13 +29,13 @@ import {
   ColumnComparisonHeader,
   ColumnComparisonSelector,
   type ConfusionCount,
-} from '@/features/views/common/components/ColumnComparison';
+} from '@/features/views/annotation/components/ColumnComparison';
 import type {
   CodeCombination,
   IntercoderReliabilityMetric,
   OrderedScale,
-} from '@/features/views/common/columnComparisonModel';
-import { MultiCoderAlphaBadge } from '@/features/views/common/components/MultiCoderAlphaBadge';
+} from '@/features/views/annotation/columnComparisonModel';
+import { MultiCoderAlphaBadge } from '@/features/views/annotation/components/MultiCoderAlphaBadge';
 import { MetadataColumnSelector } from '@/features/views/common/components/MetadataColumnSelector';
 import { PaginatedTableProcessingRow } from '@/features/views/common/components/PaginatedTableProcessingRow';
 import { ServerPaginationFooter } from '@/features/views/common/components/ServerPaginationFooter';

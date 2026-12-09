@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
-import { MultiCoderAlphaBadge } from '../MultiCoderAlphaBadge';
+import { MultiCoderAlphaBadge } from '@/features/views/annotation/components/MultiCoderAlphaBadge';
 
 const combinations = [
   { values: ['job', 'job', 'job'], count: 5 },

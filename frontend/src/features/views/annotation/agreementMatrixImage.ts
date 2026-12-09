@@ -3,7 +3,7 @@ import {
   type ConfusionCount,
   type OrderedScale,
   scaleDistance,
-} from '@/features/views/common/columnComparisonModel';
+} from '@/features/views/annotation/columnComparisonModel';
 
 /** How an empty code is shown, on screen and in the image. */
 export const displayLabel = (value: string): string => (value === '' ? '(blank)' : value);

@@ -6,7 +6,7 @@ import {
   calculateKrippendorffsAlpha,
   calculateOrdinalAlpha,
   multiCoderAgreement,
-} from '../columnComparisonModel';
+} from '@/features/views/annotation/columnComparisonModel';
 
 // Three coders over 31 texts, some coded by only one or two of them. Reference
 // values from the krippendorff package on the same data: nominal; ordinal on

@@ -10,7 +10,7 @@ import {
   sameFormat,
   segmentsFromFormat,
   segmentsFromValue,
-} from '../dateFormatBuilder';
+} from '@/features/workspace/data-view/utils/dateFormatBuilder';
 
 describe('date format builder (issue 322)', () => {
   it('lines a detected format up against a value', () => {

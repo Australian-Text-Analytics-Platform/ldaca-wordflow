@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import type { IntercoderReliabilityMetric } from '@/features/views/common/columnComparisonModel';
+import type { IntercoderReliabilityMetric } from '@/features/views/annotation/columnComparisonModel';
 import type { AnnotationProviderType } from '../aiProviders';
 import {
   ANNOTATION_TAB_SETTINGS_KEY,

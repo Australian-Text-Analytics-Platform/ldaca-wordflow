@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildSamplingAutoNodeName } from '../samplingAutoNodeName';
+import { buildSamplingAutoNodeName } from '@/features/views/preprocessing/utils/samplingAutoNodeName';
 
 describe('buildSamplingAutoNodeName', () => {
   it('encodes row-range bounds and random-sample settings', () => {

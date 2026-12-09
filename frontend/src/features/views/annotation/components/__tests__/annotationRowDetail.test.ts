@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildAnnotationRowDetailPayload, HIDDEN_COMPARISON_TEXT } from '../annotationRowDetail';
+import {
+  buildAnnotationRowDetailPayload,
+  HIDDEN_COMPARISON_TEXT,
+} from '@/features/views/annotation/components/annotationRowDetail';
 
 describe('buildAnnotationRowDetailPayload (issue 92)', () => {
   const row = {

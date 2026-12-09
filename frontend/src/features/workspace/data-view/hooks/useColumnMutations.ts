@@ -25,7 +25,7 @@ import { toastError } from '@/lib/toastError';
 import type {
   CastExtras,
   ConversionMode,
-} from '@/features/views/common/components/ConversionPanel';
+} from '@/features/workspace/data-view/components/ConversionPanel';
 
 /** What a type change sends besides the target type (issues 318 and 322). */
 export type CastRequestExtras = CastExtras & { categories?: string[] };

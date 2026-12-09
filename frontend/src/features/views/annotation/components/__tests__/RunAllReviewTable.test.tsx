@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { Dictionary, Field, Int32, Int64, Utf8 } from 'apache-arrow';
 import { type ComponentProps, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IntercoderReliabilityMetric } from '@/features/views/common/columnComparisonModel';
-import { RunAllReviewTable } from '../RunAllReviewTable';
+import type { IntercoderReliabilityMetric } from '@/features/views/annotation/columnComparisonModel';
+import { RunAllReviewTable } from '@/features/views/annotation/components/RunAllReviewTable';
 
 // The help icon needs the app's TooltipProvider; these tests do not cover it.
 vi.mock('@/components/help/HelpIcon', () => ({ default: () => null }));

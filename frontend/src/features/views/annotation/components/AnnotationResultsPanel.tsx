@@ -25,28 +25,28 @@ import {
   type ConfusionCount,
   type IntercoderReliabilityMetric,
   orderedScale,
-} from '@/features/views/common/columnComparisonModel';
-import { AnnotationColumnFilterMenu } from '@/features/views/common/components/AnnotationColumnFilterMenu';
+} from '@/features/views/annotation/columnComparisonModel';
+import { AnnotationColumnFilterMenu } from '@/features/views/annotation/components/AnnotationColumnFilterMenu';
 import {
   ColumnComparisonHeader,
   ColumnComparisonSelector,
-} from '@/features/views/common/components/ColumnComparison';
+} from '@/features/views/annotation/components/ColumnComparison';
 import { MetadataColumnSelector } from '@/features/views/common/components/MetadataColumnSelector';
 import {
   ColumnReorderProvider,
   DraggableTableHead,
 } from '@/features/views/common/components/ColumnDragHandle';
 import { orderColumns } from '@/features/views/common/columnOrder';
-import { AnnotationRowViewButton } from '@/features/views/common/components/AnnotationRowViewer';
-import { buildAnnotationRowDetailPayload } from '@/features/views/common/components/annotationRowDetail';
-import { useAnnotationRowViewer } from '@/features/views/common/hooks/useAnnotationRowViewer';
+import { AnnotationRowViewButton } from '@/features/views/annotation/components/AnnotationRowViewer';
+import { buildAnnotationRowDetailPayload } from '@/features/views/annotation/components/annotationRowDetail';
+import { useAnnotationRowViewer } from '@/features/views/annotation/hooks/useAnnotationRowViewer';
 import { ServerPaginationFooter } from '@/features/views/common/components/ServerPaginationFooter';
 import {
   useCodebookFit,
   useCodeCombinations,
   useFullColumnComparisons,
-} from '@/features/views/common/hooks/useFullColumnComparisons';
-import { MultiCoderAlphaBadge } from '@/features/views/common/components/MultiCoderAlphaBadge';
+} from '@/features/views/annotation/hooks/useFullColumnComparisons';
+import { MultiCoderAlphaBadge } from '@/features/views/annotation/components/MultiCoderAlphaBadge';
 import { type ServerColumnDef, useServerTable } from '@/features/views/common/hooks/useServerTable';
 import { useWorkspaceActions } from '@/features/workspace/common/hooks/useWorkspaceActions';
 import { queryKeys } from '@/lib/queryKeys';

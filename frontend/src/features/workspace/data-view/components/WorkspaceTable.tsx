@@ -27,7 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { ConversionPanel } from '@/features/views/common/components/ConversionPanel';
+import { ConversionPanel } from '@/features/workspace/data-view/components/ConversionPanel';
 import { RowDetailPanel } from '@/features/views/common/components/RowDetailPanel';
 import { useRowDetailDialog } from '@/features/views/common/components/useRowDetailDialog';
 import { ServerPaginationFooter } from '@/features/views/common/components/ServerPaginationFooter';
@@ -43,7 +43,7 @@ import {
   isArrowTimestampField,
   type ArrowField,
 } from '@/lib/arrow/arrowTable';
-import { CategoryOrderPanel } from '@/features/views/common/components/CategoryOrderPanel';
+import { CategoryOrderPanel } from '@/features/workspace/data-view/components/CategoryOrderPanel';
 import { isTopicCoverageField } from '@/lib/arrow/semanticTypes';
 import {
   castTypeLabel,

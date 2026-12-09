@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAgreementMatrixSvg } from '@/features/views/common/agreementMatrixImage';
+import { buildAgreementMatrixSvg } from '@/features/views/annotation/agreementMatrixImage';
 
 const parse = (svg: string) => new DOMParser().parseFromString(svg, 'image/svg+xml');
 const texts = (svg: string) =>

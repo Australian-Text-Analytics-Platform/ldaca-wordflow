@@ -26,10 +26,17 @@ import {
 import { Button } from '@/components/ui/button';
 import { ErrorNotice } from '@/components/errors/ErrorNotice';
 import { toastError } from '@/lib/toastError';
-import { AdvancedSection } from '../toolMode/AdvancedSection';
-import { AdvancedSwitch } from '../toolMode/AdvancedSwitch';
-import { ToolModeContext, useToolModeContext, type ToolMode } from '../toolMode/ToolModeContext';
-import { readToolModeDeviceDefault, writeToolModeDeviceDefault } from '../toolMode/toolMode';
+import { AdvancedSection } from '@/features/views/common/toolMode/AdvancedSection';
+import { AdvancedSwitch } from '@/features/views/common/toolMode/AdvancedSwitch';
+import {
+  ToolModeContext,
+  useToolModeContext,
+  type ToolMode,
+} from '@/features/views/common/toolMode/ToolModeContext';
+import {
+  readToolModeDeviceDefault,
+  writeToolModeDeviceDefault,
+} from '@/features/views/common/toolMode/toolMode';
 import {
   DATE_TEXT_PARTS,
   DATE_TEXT_PRESETS,
@@ -43,7 +50,7 @@ import {
   segmentsFromFormat,
   segmentsFromValue,
   type FormatSegment,
-} from '../utils/dateFormatBuilder';
+} from '@/features/workspace/data-view/utils/dateFormatBuilder';
 
 /** How a column's values are written, sent with the type change (issue 322). */
 export type CastExtras = Partial<

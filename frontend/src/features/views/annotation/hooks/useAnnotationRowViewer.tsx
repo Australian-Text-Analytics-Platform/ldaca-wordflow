@@ -1,5 +1,8 @@
-import { RowDetailPanel, type RowDetailPayload } from '../components/RowDetailPanel';
-import { useRowDetailDialog } from '../components/useRowDetailDialog';
+import {
+  RowDetailPanel,
+  type RowDetailPayload,
+} from '@/features/views/common/components/RowDetailPanel';
+import { useRowDetailDialog } from '@/features/views/common/components/useRowDetailDialog';
 
 interface UseAnnotationRowViewerOptions<T> {
   sequenceKey: string;

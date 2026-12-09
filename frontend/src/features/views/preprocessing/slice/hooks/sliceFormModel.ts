@@ -1,4 +1,4 @@
-import { buildSamplingAutoNodeName } from '@/features/views/common/samplingAutoNodeName';
+import { buildSamplingAutoNodeName } from '@/features/views/preprocessing/utils/samplingAutoNodeName';
 
 export type SamplingMode = 'slice' | 'random_sample';
 

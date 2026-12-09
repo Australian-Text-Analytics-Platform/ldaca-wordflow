@@ -9,7 +9,10 @@ import {
   type DatetimeFormatCandidate,
 } from '@/api';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { ConversionPanel, type ConversionMode } from '../ConversionPanel';
+import {
+  ConversionPanel,
+  type ConversionMode,
+} from '@/features/workspace/data-view/components/ConversionPanel';
 
 vi.mock('@/api', async (importOriginal) => ({
   ...(await importOriginal()),

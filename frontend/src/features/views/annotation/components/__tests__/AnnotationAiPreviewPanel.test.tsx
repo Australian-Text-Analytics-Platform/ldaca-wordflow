@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IntercoderReliabilityMetric } from '@/features/views/common/columnComparisonModel';
+import type { IntercoderReliabilityMetric } from '@/features/views/annotation/columnComparisonModel';
 import { toBgColor } from '@/features/views/common/vizPalette';
 import type { AnnotationAiPreview } from '../../hooks/useAnnotationAiPreview';
 import { AnnotationAiPreviewPanel } from '../AnnotationAiPreviewPanel';

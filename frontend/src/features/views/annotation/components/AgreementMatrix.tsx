@@ -9,8 +9,11 @@ import {
   matrixCodes,
   matrixCount,
   SCALE_KEY_TEXT,
-} from '@/features/views/common/agreementMatrixImage';
-import type { ConfusionCount, OrderedScale } from '@/features/views/common/columnComparisonModel';
+} from '@/features/views/annotation/agreementMatrixImage';
+import type {
+  ConfusionCount,
+  OrderedScale,
+} from '@/features/views/annotation/columnComparisonModel';
 
 /** A cell's background: green where the codes agree, orange by distance on a scale. */
 const cellStyle = (

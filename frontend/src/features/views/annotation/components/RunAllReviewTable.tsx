@@ -1,13 +1,16 @@
 import { columnFieldsOf } from '@/features/workspace/common/columnTypeOptions';
-import { DataBlockDownloadButton } from './DataBlockDownloadButton';
+import { DataBlockDownloadButton } from '@/features/views/common/components/DataBlockDownloadButton';
 import HelpIcon from '@/components/help/HelpIcon';
 import { ArrowRight } from 'lucide-react';
-import { AnnotationRowViewButton } from './AnnotationRowViewer';
-import { buildAnnotationRowDetailPayload } from './annotationRowDetail';
-import { useAnnotationRowViewer } from '../hooks/useAnnotationRowViewer';
+import { AnnotationRowViewButton } from '@/features/views/annotation/components/AnnotationRowViewer';
+import { buildAnnotationRowDetailPayload } from '@/features/views/annotation/components/annotationRowDetail';
+import { useAnnotationRowViewer } from '@/features/views/annotation/hooks/useAnnotationRowViewer';
 import { Fragment, useState, type ReactNode } from 'react';
-import { ColumnReorderProvider, DraggableTableHead } from './ColumnDragHandle';
-import { orderColumns } from '../columnOrder';
+import {
+  ColumnReorderProvider,
+  DraggableTableHead,
+} from '@/features/views/common/components/ColumnDragHandle';
+import { orderColumns } from '@/features/views/common/columnOrder';
 import {
   Select,
   SelectContent,
@@ -23,24 +26,24 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { AnnotationColumnFilterMenu } from '@/features/views/common/components/AnnotationColumnFilterMenu';
+import { AnnotationColumnFilterMenu } from '@/features/views/annotation/components/AnnotationColumnFilterMenu';
 import {
   ColumnComparisonHeader,
   ColumnComparisonSelector,
-} from '@/features/views/common/components/ColumnComparison';
+} from '@/features/views/annotation/components/ColumnComparison';
 import {
   type IntercoderReliabilityMetric,
   type OrderedScale,
-} from '@/features/views/common/columnComparisonModel';
+} from '@/features/views/annotation/columnComparisonModel';
 import { MetadataColumnSelector } from '@/features/views/common/components/MetadataColumnSelector';
 import { ServerPaginationFooter } from '@/features/views/common/components/ServerPaginationFooter';
 import {
   useCodebookFit,
   useCodeCombinations,
   useFullColumnComparisons,
-} from '@/features/views/common/hooks/useFullColumnComparisons';
+} from '@/features/views/annotation/hooks/useFullColumnComparisons';
 import { annotationColumnCodebookHint } from '@/features/views/annotation/codebookFit';
-import { MultiCoderAlphaBadge } from './MultiCoderAlphaBadge';
+import { MultiCoderAlphaBadge } from '@/features/views/annotation/components/MultiCoderAlphaBadge';
 import { type ServerColumnDef, useServerTable } from '@/features/views/common/hooks/useServerTable';
 import {
   annotationValuesDiffer,

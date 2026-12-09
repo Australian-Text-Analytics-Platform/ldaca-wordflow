@@ -340,7 +340,7 @@ vi.mock('../components/AnnotationResultsPanel', () => ({
   ),
 }));
 
-vi.mock('@/features/views/common/components/RunAllReviewTable', () => ({
+vi.mock('@/features/views/annotation/components/RunAllReviewTable', () => ({
   RunAllReviewTable: ({ correction }: { correction: { onUseAsExample: () => void } }) => (
     <div>
       Run All review table

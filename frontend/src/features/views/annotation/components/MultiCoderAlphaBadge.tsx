@@ -5,16 +5,16 @@ import {
   type CodeCombination,
   multiCoderAgreement,
   type OrderedScale,
-} from '@/features/views/common/columnComparisonModel';
+} from '@/features/views/annotation/columnComparisonModel';
 import {
   type CodebookFitByColumn,
   codebookFitNotes,
 } from '@/features/views/annotation/codebookFit';
-import { AgreementMatrix } from './AgreementMatrix';
+import { AgreementMatrix } from '@/features/views/annotation/components/AgreementMatrix';
 import {
   AgreementMatrixDownloadButton,
   AgreementMatrixDownloadDialog,
-} from './AgreementMatrixDownload';
+} from '@/features/views/annotation/components/AgreementMatrixDownload';
 
 interface MultiCoderAlphaBadgeProps {
   /** Every coder's column: the annotation column, then the comparisons. */

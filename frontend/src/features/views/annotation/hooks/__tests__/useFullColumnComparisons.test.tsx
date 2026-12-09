@@ -3,7 +3,10 @@ import { renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { useCodeCombinations, useFullColumnComparisons } from '../useFullColumnComparisons';
+import {
+  useCodeCombinations,
+  useFullColumnComparisons,
+} from '@/features/views/annotation/hooks/useFullColumnComparisons';
 
 const queryWorkspaceSqlTable = vi.hoisted(() => vi.fn());
 

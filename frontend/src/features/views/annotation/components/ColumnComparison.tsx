@@ -34,16 +34,19 @@ import {
   intercoderReliabilitySymbol,
   isIntercoderReliabilityMetric,
   type OrderedScale,
-} from '@/features/views/common/columnComparisonModel';
-import { AgreementMatrix } from './AgreementMatrix';
+} from '@/features/views/annotation/columnComparisonModel';
+import { AgreementMatrix } from '@/features/views/annotation/components/AgreementMatrix';
 import {
   AgreementMatrixDownloadButton,
   AgreementMatrixDownloadDialog,
-} from './AgreementMatrixDownload';
-import { AnnotationColumnFilterMenu } from './AnnotationColumnFilterMenu';
-import { COLUMN_MENU_CLASS, COLUMN_MENU_ITEM_CLASS } from './columnMenuStyles';
+} from '@/features/views/annotation/components/AgreementMatrixDownload';
+import { AnnotationColumnFilterMenu } from '@/features/views/annotation/components/AnnotationColumnFilterMenu';
+import {
+  COLUMN_MENU_CLASS,
+  COLUMN_MENU_ITEM_CLASS,
+} from '@/features/views/common/components/columnMenuStyles';
 
-export type { ConfusionCount } from '@/features/views/common/columnComparisonModel';
+export type { ConfusionCount } from '@/features/views/annotation/columnComparisonModel';
 
 /** The method behind the score, in words, so a scale and categories can't be mistaken. */
 const reliabilityMethod = (metric: IntercoderReliabilityMetric, ordered: boolean): string => {

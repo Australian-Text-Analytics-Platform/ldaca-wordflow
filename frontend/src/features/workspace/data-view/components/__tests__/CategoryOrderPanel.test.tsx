@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { getCategoryValues, type CategoryValuesResource } from '@/api';
-import { CategoryOrderPanel } from '../CategoryOrderPanel';
+import { CategoryOrderPanel } from '@/features/workspace/data-view/components/CategoryOrderPanel';
 
 vi.mock('@/api', async (importOriginal) => ({
   ...(await importOriginal()),

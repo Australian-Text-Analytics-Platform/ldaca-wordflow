@@ -3,7 +3,7 @@ import { Card, CardContent, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Loader2, Play, Square, Trash2 } from 'lucide-react';
 import HelpIcon from '@/components/help/HelpIcon';
-import { AnalysisFeatureHeader } from '@/features/views/common/components/AnalysisFeatureHeader';
+import { AnalysisFeatureHeader } from '@/features/views/concordance/components/AnalysisFeatureHeader';
 import {
   NodeInputsPanel,
   type NodeInputColumnAddonArgs,

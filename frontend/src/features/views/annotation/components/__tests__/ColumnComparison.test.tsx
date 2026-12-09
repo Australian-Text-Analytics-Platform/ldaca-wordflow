@@ -8,8 +8,11 @@ import {
   calculateCohensKappa,
   calculateKrippendorffsAlpha,
   calculatePercentAgreement,
-} from '@/features/views/common/columnComparisonModel';
-import { ColumnComparisonHeader, ColumnComparisonSelector } from '../ColumnComparison';
+} from '@/features/views/annotation/columnComparisonModel';
+import {
+  ColumnComparisonHeader,
+  ColumnComparisonSelector,
+} from '@/features/views/annotation/components/ColumnComparison';
 
 const rows: ConfusionCount[] = [
   { reference: 'covid', comparison: 'covid', count: 3 },

@@ -11,7 +11,7 @@ import {
   formatIntercoderReliability,
   intercoderReliabilityLabel,
   scaleDistance,
-} from '../columnComparisonModel';
+} from '@/features/views/annotation/columnComparisonModel';
 
 const ORDER = { levels: ['Low', 'Medium', 'High'], outside: [] };
 const WITH_NA = { levels: ['Low', 'Medium', 'High'], outside: ['Not applicable'] };

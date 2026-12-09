@@ -2,7 +2,7 @@ import {
   isInvalidAnnotationLabel,
   NOT_A_CODE_EXPLANATION,
 } from '@/features/views/annotation/annotationLabelModel';
-import type { RowDetailPayload } from './RowDetailPanel';
+import type { RowDetailPayload } from '@/features/views/common/components/RowDetailPanel';
 
 /** Shown in place of a comparison value the reviewer has not revealed yet. */
 export const HIDDEN_COMPARISON_TEXT = 'Hidden until revealed';

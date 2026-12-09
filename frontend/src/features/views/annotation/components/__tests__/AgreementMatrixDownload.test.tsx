@@ -17,8 +17,8 @@ vi.mock('@/lib/chartExport', async (importOriginal) => {
   };
 });
 
-import { ColumnComparisonHeader } from '../ColumnComparison';
-import { MultiCoderAlphaBadge } from '../MultiCoderAlphaBadge';
+import { ColumnComparisonHeader } from '@/features/views/annotation/components/ColumnComparison';
+import { MultiCoderAlphaBadge } from '@/features/views/annotation/components/MultiCoderAlphaBadge';
 
 /** The lines of text the image draws, read from its markup. */
 const drawnText = (svg: SVGSVGElement) =>

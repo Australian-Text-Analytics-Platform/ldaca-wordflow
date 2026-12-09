@@ -5,7 +5,7 @@ import { ChartImageDownloadDialog } from '@/components/ui/ChartImageDownloadDial
 import {
   type AgreementMatrixImage,
   downloadAgreementMatrixImage,
-} from '@/features/views/common/agreementMatrixImage';
+} from '@/features/views/annotation/agreementMatrixImage';
 import { toastError } from '@/lib/toastError';
 
 interface AgreementMatrixDownloadButtonProps {

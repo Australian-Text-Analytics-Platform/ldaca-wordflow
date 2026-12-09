@@ -35,7 +35,11 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ErrorNotice } from '@/components/errors/ErrorNotice';
-import { moveLabel, orderedLabels, type CategoryOrderMode } from '../utils/categoryOrder';
+import {
+  moveLabel,
+  orderedLabels,
+  type CategoryOrderMode,
+} from '@/features/views/common/utils/categoryOrder';
 
 interface CategoryOrderPanelProps {
   open: boolean;

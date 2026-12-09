@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { AnnotationColumnFilterMenu } from '../AnnotationColumnFilterMenu';
+import { AnnotationColumnFilterMenu } from '@/features/views/annotation/components/AnnotationColumnFilterMenu';
 
 describe('AnnotationColumnFilterMenu', () => {
   it('toggles the difference condition independently of the existence radio', async () => {

@@ -8,7 +8,7 @@ import { codebookFitSql, parseCodebookFitRows } from '@/features/views/annotatio
 import type {
   CodeCombination,
   ConfusionCount,
-} from '@/features/views/common/columnComparisonModel';
+} from '@/features/views/annotation/columnComparisonModel';
 import { queryKeys } from '@/lib/queryKeys';
 
 const COMPARISON_PAGE_SIZE = 500;
