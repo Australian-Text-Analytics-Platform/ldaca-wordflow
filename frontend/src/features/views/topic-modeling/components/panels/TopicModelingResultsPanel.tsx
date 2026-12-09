@@ -1,6 +1,7 @@
 import type { ProgressDetail } from '@/api';
-import { ChevronDown, ChevronRight, LoaderCircle, Plus, Search, Wand2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Eye, LoaderCircle, Plus, Search } from 'lucide-react';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { cn } from '@/lib/utils';
 import type {
   TopicClustering,
   TopicInclusion,
@@ -64,10 +65,12 @@ interface Props {
   /** The search box's text: matches are coloured at once. */
   topicSearchQuery: string;
   onTopicSearchQueryChange: (query: string) => void;
-  /** The search last applied: what fades bubbles and narrows the list. Defaults to the box's text. */
+  /** The search last run: what fades bubbles and narrows the list. Defaults to the box's text. */
   appliedTopicSearchQuery?: string;
-  /** Applies the box's text as the filter (Apply or Enter). */
+  /** Searches with the box's text: fades and narrows to its matches (Search or Enter). */
   onTopicSearchApply?: () => void;
+  /** Shows every topic again and keeps the box's text (Show all). */
+  onTopicSearchShowAll?: () => void;
   /** Each search term's colour slot, so a term keeps its colour. */
   topicSearchTermSlots?: ReadonlyMap<string, number>;
   /** Left-click on a word in a bubble's word cloud. */
@@ -159,11 +162,18 @@ function useControlClasses() {
 const SEARCH_USAGE =
   'Words or parts of words, separated by spaces or commas. Topics with any of them match.';
 
+/** The two faces of the button beside the Highlight terms box. */
+const SEARCH_BUTTON_FACE = 'col-start-1 row-start-1 flex items-center justify-center';
+
 /**
- * The search term box (issues 353, 433). Its words are coloured in the chart
- * and the list as you type; topics are filtered only on Apply or Enter, and
- * at once when the box is emptied (Chao, 15 Nov 2026). Leaving the box does
- * nothing. The usage tip shows on the magnifier, or on the box while its
+ * The Highlight terms box (issues 353, 433). Its words are coloured in the
+ * chart and the list as you type; topics are filtered only on Search or
+ * Enter, and at once when the box is emptied (Chao, 15 Nov 2026). Leaving the
+ * box does nothing. While the topics are filtered by the box's terms the
+ * button reads Show all, which brings every topic back and keeps the terms;
+ * changed terms make it Search again, and it is off only while the box has
+ * no terms and nothing is filtered (Chao, 9 Dec 2026). Enter only ever
+ * searches. The usage tip shows on the magnifier, or on the box while its
  * text fits; when the terms overflow, hovering them shows the whole list.
  */
 function FindTopicsInput({
@@ -171,22 +181,26 @@ function FindTopicsInput({
   applied,
   onChange,
   onApply,
+  onShowAll,
 }: {
   value: string;
   applied: string;
   onChange: (query: string) => void;
   onApply: () => void;
+  onShowAll: () => void;
 }) {
   const classes = useControlClasses();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [overflowing, setOverflowing] = useState(false);
-  const pending = !sameSearchTerms(value, applied);
+  const canSearch = topicSearchTerms(value).length > 0;
+  const filtered = topicSearchTerms(applied).length > 0;
+  const showAll = filtered && (!canSearch || sameSearchTerms(value, applied));
   return (
     <div className={classes.control}>
       {/* In the header row the placeholder says it, so the label is for
           screen readers only (issue 432); beside the chart it is shown. */}
       <label htmlFor="topic-find-input" className={classes.column ? 'font-medium' : 'sr-only'}>
-        Search term
+        Highlight terms
       </label>
       <div
         className={
@@ -215,7 +229,7 @@ function FindTopicsInput({
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 event.preventDefault();
-                onApply();
+                if (canSearch) onApply();
               }
             }}
             onMouseEnter={(event) => {
@@ -232,13 +246,30 @@ function FindTopicsInput({
           type="button"
           variant="outline"
           size="sm"
-          aria-label="Apply search term"
-          title="Fade the topics that don't match (Enter)"
-          disabled={!pending}
-          onClick={onApply}
+          aria-label={showAll ? 'Show all topics' : 'Search topics'}
+          title={
+            showAll
+              ? 'Show every topic again; the terms stay in the box'
+              : "Fade the topics that don't match (Enter)"
+          }
+          disabled={!showAll && !canSearch}
+          onClick={showAll ? onShowAll : onApply}
         >
-          <Wand2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-          Apply
+          {/* Both faces are laid out and one is hidden, so the button, and
+              the box beside it, keep their width when the label changes. */}
+          <span className="grid">
+            <span className={cn(SEARCH_BUTTON_FACE, showAll && 'invisible')} aria-hidden={showAll}>
+              <Search className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+              Search
+            </span>
+            <span
+              className={cn(SEARCH_BUTTON_FACE, !showAll && 'invisible')}
+              aria-hidden={!showAll}
+            >
+              <Eye className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+              Show all
+            </span>
+          </span>
         </Button>
       </div>
     </div>
@@ -688,6 +719,7 @@ export function TopicModelingResultsPanel({
   onTopicSearchQueryChange,
   appliedTopicSearchQuery = topicSearchQuery,
   onTopicSearchApply = () => undefined,
+  onTopicSearchShowAll = () => undefined,
   topicSearchTermSlots,
   onSearchWordClick,
   onStopWordAdd,
@@ -875,6 +907,7 @@ export function TopicModelingResultsPanel({
                         applied={appliedTopicSearchQuery}
                         onChange={onTopicSearchQueryChange}
                         onApply={onTopicSearchApply}
+                        onShowAll={onTopicSearchShowAll}
                       />
                     );
                     const addToProject = (
@@ -960,7 +993,7 @@ export function TopicModelingResultsPanel({
                           {beside ? (
                             <>
                               {/* Beside the chart: one setting per row, labels left and
-                                  values right, the search term last, and Add to Project
+                                  values right, the Highlight terms box last, and Add to Project
                                   at the bottom because it isn't a setting (issue 433). */}
                               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                                 {/* No Topics chip here: the Topics row shows the number. */}
@@ -983,7 +1016,7 @@ export function TopicModelingResultsPanel({
                           ) : (
                             <>
                               {/* Below the chart: one header row (fold toggle, count, summary
-                                  when folded, search term, Add to Project), the settings
+                                  when folded, Highlight terms, Add to Project), the settings
                                   wrapping below it (issues 152, 432). */}
                               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                                 {foldButton}

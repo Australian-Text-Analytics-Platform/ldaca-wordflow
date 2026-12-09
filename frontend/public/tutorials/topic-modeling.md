@@ -366,25 +366,25 @@ token cap, and Min topic size stay selected. See
 ![Topic Modelling results: the bubble chart with the Display options beside it, and the topic list beside the examples of Topic 8](tutorials/assets/topic_modelling/results.png)
 
 The **Display options** change how the result is shown: **Topics**, **Topics
-per doc** (top topics per document), **Words per topic**, **Colour by**, the stop word controls and the
-**Search term**, with **Add to Project**. Question-mark icons beside some of
+per doc** (top topics per document), **Words per topic**, **Colour by**, the stop word controls and
+**Highlight terms**, with **Add to Project**. Question-mark icons beside some of
 these controls give a short explanation. On a wide results panel the options
 sit beside the bubble chart, with the colour legend, in a compact column: one
-option per row, the search term last and **Add to Project** at the bottom. The
+option per row, Highlight terms last and **Add to Project** at the bottom. The
 chart takes the rest of the width. Drag the divider between the chart and the
 options to widen or narrow the chart (double-click it to go back). The panel icon at the
 right of the Display options heading moves the options below the chart, in a
 compact row, and back beside it. On a narrower panel they always sit below the
 chart. Click **Display options** to fold them to one summary line, such as "2
 topics per doc · 15 words per topic · Colour: Data Block · Stop words on (12)"; the
-search term and Add to Project stay available. The tab remembers these choices
+Highlight terms box and Add to Project stay available. The tab remembers these choices
 on this computer. Below the chart and options, the topic list takes the left third and the
 [examples of one topic](#help-topic-modeling-examples) the rest; drag the
 divider between them to widen the list (double-click it to go back to a
 third). In a narrow window the list sits above the examples. The area has its own
 resize grip, like the chart itself.
 
-![Display options moved below the chart, in a compact row: Topics, Topics per doc, Words per topic, Colour by, the stop words switch and list, the search term and Add to Project](tutorials/assets/topic_modelling/result_settings.png)
+![Display options moved below the chart, in a compact row: Topics, Topics per doc, Words per topic, Colour by, the stop words switch and list, the Highlight terms box and Add to Project](tutorials/assets/topic_modelling/result_settings.png)
 
 <h3 id="help-topic-modeling-number-of-clusters">Topics (number of topics)</h3>
 
@@ -642,10 +642,10 @@ move into the card and use its words. While it closes, crossing another bubble
 doesn't replace it. Hold Shift to keep the card open. While the pointer is in a
 card, bubbles under it can't be hovered; move out and the card closes.
 
-- **Click a word** in the card to add it to the start of the **Search term**,
+- **Click a word** in the card to add it to the start of the **Highlight terms**,
   or to remove it if it is already a term. Its matches are coloured straight
   away in every card and in the topic list, but the bubbles are filtered only
-  when you apply the search (see below). A clicked word works like the same
+  when you click **Search** (see below). A clicked word works like the same
   word typed, so it also colours longer words that contain it. The other words
   in the card stay where they are, so you can click several in turn. Clicking a word
   that is coloured only because of a longer term, such as *household* while
@@ -660,12 +660,14 @@ around. Select topics directly, or enable the lasso control and draw around
 several Topic centres. Lasso mode remains active and later strokes add to the
 filter of the topic list; use **Clear filter** in the graph toolbar to
 remove that accumulated filter without changing manually selected Topics.
-A **Search term** further narrows the list and fades the other topics in the
+**Highlight terms** further narrow the list and fade the other topics in the
 graph. Words that match are coloured as you type, but the list and the bubbles
-are filtered only when you click **Apply** beside the box or press Enter.
-Clicking away from the box does not apply it. Emptying the box removes the
-filter straight away. **Apply** is available only while the box differs from
-what was last applied. Hover over the magnifier for a reminder of how terms
+are filtered only when you click **Search** beside the box or press Enter.
+Clicking away from the box does not search. While the topics are filtered by
+the terms in the box, the button reads **Show all**: it brings every topic
+back and keeps the terms, which stay coloured, so **Search** filters by them
+again. If you change the terms, the button reads **Search** again, for the new
+terms. Emptying the box removes the filter straight away. Hover over the magnifier for a reminder of how terms
 work; when there are more terms than the box can show, hover over them to see
 the whole list. Spaces, commas and other punctuation separate several terms, and a topic
 matches when any one of its words contains any one term: `chil, home` finds
@@ -698,7 +700,7 @@ list, or right-click its bubble. Its example passages then appear beside the
 list, and an eye marks its card and its bubble. Only one topic is shown at a
 time: showing another replaces it. Click the eye or right-click the bubble
 again, or close the examples with **×**, to stop showing them. Faded bubbles
-cannot be right-clicked. The search term and the lasso never hide the examples; if
+cannot be right-clicked. Highlight terms and the lasso never hide the examples; if
 they leave out the shown topic, a note says so, with **Clear filters**.
 
 ![The topic list, with two selected topics, beside the most typical examples of Topic 8](tutorials/assets/topic_modelling/topic_examples.png)
@@ -803,9 +805,9 @@ Choose **Interactive HTML** to save the graph as one web page that opens in any
 browser, offline. It shows the graph exactly as on screen (positions, colours,
 selection rings and faded topics) and keeps three things to explore: hover a
 bubble for its words, sized by count, and the same size chips as the app
-(per colour-by value, or per Data Block); type a **Search term** to highlight
+(per colour-by value, or per Data Block); type **Highlight terms** to highlight
 matching topics as you type, with the same matching rules as the app's search
-(the page starts with the app's search box text, and colours terms in order);
+(the page starts with the terms in the app's box, and colours terms in order);
 and drag to move, or
 hold Command (Mac) or Control (Windows) while scrolling to zoom. Once zoomed in,
 plain scrolling moves the graph in any direction; at full size it scrolls the

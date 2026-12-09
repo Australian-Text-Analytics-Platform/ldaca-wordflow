@@ -1,8 +1,8 @@
 import { topicSearchTerms } from './topicModelingAdapters';
 
 /**
- * Search terms in Topic Modelling's search box: highlighting follows the box
- * at once, filtering follows the terms last applied (Chao, 15 Nov 2026).
+ * Terms in Topic Modelling's Highlight terms box: highlighting follows the box
+ * at once, filtering follows the terms last searched (Chao, 15 Nov 2026).
  * Used by: useTopicModelingResultControls, TopicModelingFeature and the
  * results panel.
  */

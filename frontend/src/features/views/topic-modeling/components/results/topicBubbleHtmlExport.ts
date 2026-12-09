@@ -140,14 +140,14 @@ footer{margin-top:12px;font-size:12px;opacity:.7}
 <dl>${items}</dl>
 ${legend ? `<div class="legend">${legend}</div>` : ''}
 <div class="tools">
-<label for="filter">Search term</label>
+<label for="filter">Highlight terms</label>
 <input id="filter" type="search" placeholder="Words, * and ? wildcards" autocomplete="off">
 <span id="filter-status" aria-live="polite"></span>
 <button id="reset" type="button">Reset view</button>
 </div>
 <div id="chart">${visibleSvgMarkup(svg, payload.width, payload.height)}</div>
 <div id="card" hidden></div>
-<footer>Made with <a href="https://australian-text-analytics-platform.github.io/LDaCa_Text_Analytics_Tools/" target="_blank" rel="noopener">Wordflow</a> on ${escapeHtml(options.generatedAt)}. Hover a bubble for its words and sizes, type in Find topics to highlight matching topics, drag to move, and hold Command (Mac) or Control (Windows) while scrolling to zoom.</footer>
+<footer>Made with <a href="https://australian-text-analytics-platform.github.io/LDaCa_Text_Analytics_Tools/" target="_blank" rel="noopener">Wordflow</a> on ${escapeHtml(options.generatedAt)}. Hover a bubble for its words and sizes, type in Highlight terms to highlight matching topics, drag to move, and hold Command (Mac) or Control (Windows) while scrolling to zoom.</footer>
 <script>${scriptSafe(run)}</script>
 </body>
 </html>

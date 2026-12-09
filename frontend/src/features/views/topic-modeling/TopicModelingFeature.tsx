@@ -210,6 +210,7 @@ function TopicModelingFeature({ host }: AnalysisTabFeatureProps) {
     topicSearchTermSlots,
     setTopicSearchQuery,
     applyTopicSearch,
+    showAllTopics,
     handleToggleTopicSelection,
     handleClearTopicSelection,
   } = useTopicModelingResultControls();
@@ -775,6 +776,7 @@ function TopicModelingFeature({ host }: AnalysisTabFeatureProps) {
               onTopicSearchQueryChange={setTopicSearchQuery}
               appliedTopicSearchQuery={appliedTopicSearchQuery}
               onTopicSearchApply={applyTopicSearch}
+              onTopicSearchShowAll={showAllTopics}
               topicSearchTermSlots={topicSearchTermSlots}
               onSearchWordClick={(word) => {
                 setTopicSearchQuery(toggleSearchWord(topicSearchQuery, word));
