@@ -30,39 +30,31 @@ def _settings(tmp_path: Path) -> Settings:
     )
 
 
-def test_single_user_portal_search_uses_one_based_paging_and_backend_token(
+def test_single_user_portal_collections_use_backend_token_only(
     tmp_path: Path,
     monkeypatch,
 ) -> None:
-    captured: dict[str, object] = {}
+    captured: list[str | None] = []
 
-    async def fake_search(self, *, method, query, limit, offset):
-        captured.update(
-            token=self.token,
-            method=method.value,
-            query=query,
-            limit=limit,
-            offset=offset,
-        )
-        return (
-            [
-                {
-                    "id": "arcp://name,example",
-                    "crate_id": "arcp://name,example",
-                    "title": "Example corpus",
-                    "description": None,
-                    "types": ["Dataset"],
-                    "license": None,
-                    "importable": True,
-                    "access": [],
-                    "collections": [],
-                    "file_formats": ["text/plain"],
-                }
-            ],
-            41,
-        )
+    async def fake_list_collections(self):
+        captured.append(self.token)
+        return [
+            {
+                "id": "arcp://name,example",
+                "crate_id": "arcp://name,example",
+                "title": "Example corpus",
+                "description": None,
+                "types": ["Dataset"],
+                "license": None,
+                "importable": True,
+                "access": [],
+                "collections": [],
+                "file_formats": ["text/plain"],
+                "object_count": 3,
+            }
+        ]
 
-    monkeypatch.setattr(OniClient, "search", fake_search)
+    monkeypatch.setattr(OniClient, "list_collections", fake_list_collections)
     with TestClient(
         create_app(_settings(tmp_path), serve_frontend=False),
         base_url="http://testserver",
@@ -76,32 +68,21 @@ def test_single_user_portal_search_uses_one_based_paging_and_backend_token(
         )
         assert credentials.status_code == 200, credentials.text
         supplied = client.post(
-            "/api/data-portal/search",
+            "/api/data-portal/collections",
             json={"api_token": "request-secret"},
             headers=unsafe,
         )
         assert supplied.status_code == 400
         assert supplied.json()["code"] == "invalid_input"
         response = client.post(
-            "/api/data-portal/search",
-            json={
-                "method": "keyword",
-                "query": "conversation",
-                "page": 3,
-                "page_size": 20,
-            },
+            "/api/data-portal/collections",
+            json={},
             headers=unsafe,
         )
-        assert response.status_code == 200
-        assert response.json()["page"] == 3
-        assert response.json()["total"] == 41
-        assert captured == {
-            "token": "portal-secret",
-            "method": "keyword",
-            "query": "conversation",
-            "limit": 20,
-            "offset": 40,
-        }
+        assert response.status_code == 200, response.text
+        assert response.json()["total"] == 1
+        assert response.json()["items"][0]["title"] == "Example corpus"
+        assert captured == ["portal-secret"]
 
 
 def test_multi_user_portal_reads_use_request_token_only(
@@ -111,32 +92,20 @@ def test_multi_user_portal_reads_use_request_token_only(
 ) -> None:
     captured: list[str | None] = []
 
-    async def fake_search(self, *, method, query, limit, offset):
-        del method, query, limit, offset
-        captured.append(self.token)
-        return [], 0
-
-    async def fake_featured(self, identifiers):
-        del identifiers
+    async def fake_list_collections(self):
         captured.append(self.token)
         return []
 
-    monkeypatch.setattr(OniClient, "search", fake_search)
-    monkeypatch.setattr(OniClient, "featured_collections", fake_featured)
+    monkeypatch.setattr(OniClient, "list_collections", fake_list_collections)
 
-    search = multi_user_test_client.post(
-        "/api/data-portal/search",
-        json={"api_token": "browser-portal-secret"},
-    )
-    featured = multi_user_test_client.post(
-        "/api/data-portal/featured",
+    collections = multi_user_test_client.post(
+        "/api/data-portal/collections",
         json={"api_token": "browser-portal-secret"},
     )
 
-    assert search.status_code == 200, search.text
-    assert featured.status_code == 200, featured.text
-    assert captured == ["browser-portal-secret", "browser-portal-secret"]
-    assert multi_user_test_client.get("/api/data-portal/featured").status_code == 405
+    assert collections.status_code == 200, collections.text
+    assert captured == ["browser-portal-secret"]
+    assert multi_user_test_client.get("/api/data-portal/collections").status_code == 405
     assert all(
         b"browser-portal-secret" not in path.read_bytes()
         for path in tmp_path.rglob("*")

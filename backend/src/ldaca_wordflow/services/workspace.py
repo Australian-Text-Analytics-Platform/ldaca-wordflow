@@ -61,7 +61,6 @@ from ..shared.errors import (
 from ..settings import Settings
 from ..shared.json_data import JsonData
 from ..models.workspace import (
-    WorkspaceNodeReorderRequest,
     WorkspaceUpdateRequest,
 )
 from ..models.tabs import (
@@ -385,35 +384,6 @@ class WorkspaceService:
                 if lease.workspace.description != description:
                     lease.workspace.description = description
                     changed = True
-            lease.commit_requested = changed
-        return self.materialize_record(
-            lease.workspace,
-            lease.revision,
-            self._residency.runtime_state(lease.slot),
-        )
-
-    async def reorder_nodes(
-        self,
-        user_id: str,
-        workspace_id: uuid.UUID,
-        request: WorkspaceNodeReorderRequest,
-    ) -> WorkspaceRecord:
-        """Validate and commit one exact duplicate-free node ordering."""
-
-        async with self.mutation_context(user_id, workspace_id) as lease:
-            current_ids = list(lease.workspace.nodes)
-            ordered_ids = request.ordered_ids
-            if (
-                len(ordered_ids) != len(set(ordered_ids))
-                or len(ordered_ids) != len(current_ids)
-                or set(ordered_ids) != set(current_ids)
-            ):
-                raise InvalidInputError(
-                    "ordered_ids must be an exact duplicate-free permutation of project nodes"
-                )
-            changed = ordered_ids != current_ids
-            if changed:
-                lease.workspace.reorder_nodes(ordered_ids)
             lease.commit_requested = changed
         return self.materialize_record(
             lease.workspace,

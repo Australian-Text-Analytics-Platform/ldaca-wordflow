@@ -10,7 +10,6 @@ import type {
   ConcordancePage,
   ConcordanceResult,
   DataPortalRecord,
-  DataPortalSearchRequest,
   ExpressionNodeCreateRequest,
   FileResource,
   ResultColumnMetadata,
@@ -130,10 +129,6 @@ export interface SourceRowPagination {
   has_prev: boolean;
 }
 
-export interface OniSearchRequest extends DataPortalSearchRequest {
-  page?: number;
-  page_size?: number;
-}
 export type OniSearchResult = DataPortalRecord;
 export type SampleDataCollection = SampleCollection;
 

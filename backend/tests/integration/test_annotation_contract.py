@@ -346,9 +346,13 @@ def test_annotation_preview_is_durable_and_run_all_edits_the_source(
         assert run_all_result["attempted_count"] == 2379
         assert run_all_result["failed_batch_count"] == 1
         assert run_all_result["failed_row_count"] == 1
-        forest = client.get(
-            f"/api/workspaces/{workspace_id}/tabs/{tab_id}/analyses"
-        ).json()
+        forest = [
+            item
+            for item in client.get(f"/api/workspaces/{workspace_id}/analyses").json()[
+                "items"
+            ]
+            if item["tab_id"] == tab_id
+        ]
         assert [item["id"] for item in forest] == [child["id"]]
         reviewed = client.post(
             f"/api/workspaces/{workspace_id}/sql",

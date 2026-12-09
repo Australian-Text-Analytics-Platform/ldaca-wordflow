@@ -154,12 +154,6 @@ WorkspaceListItem = Annotated[
 ]
 
 
-class WorkspaceNodeReorderRequest(_StrictModel):
-    """Complete desired workspace node order."""
-
-    ordered_ids: list[uuid.UUID]
-
-
 class WorkspaceCreateRequest(_StrictModel):
     """Create one workspace resource."""
 
@@ -271,7 +265,6 @@ __all__ = [
     "WorkspaceArchiveTab",
     "WorkspaceArchiveManifest",
     "WorkspaceNodeInfo",
-    "WorkspaceNodeReorderRequest",
     "WorkspaceResource",
     "WorkspaceUpdateRequest",
 ]

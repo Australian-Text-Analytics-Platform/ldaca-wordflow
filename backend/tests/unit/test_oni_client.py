@@ -5,11 +5,10 @@ import pytest
 
 from ldaca_wordflow.infrastructure.providers.oni import (
     OniClient,
-    build_search_body,
+    build_collections_body,
     extract_ldaca_identifier,
     jsonld_value,
 )
-from ldaca_wordflow.models.data_sources import DataPortalSearchMethod
 
 
 def test_extract_ldaca_identifier_from_portal_collection_url() -> None:
@@ -57,47 +56,12 @@ async def test_oni_client_uses_injected_runtime_client_and_bearer_header() -> No
     assert requests[0].headers["Authorization"] == "Bearer portal-token"
 
 
-def test_build_string_search_body_uses_multi_match_and_small_source() -> None:
-    body = build_search_body(
-        method=DataPortalSearchMethod.KEYWORD,
-        query="conversation",
-        limit=12,
-        offset=24,
-    )
+def test_build_collections_body_filters_top_level_collections() -> None:
+    body = build_collections_body(limit=5, offset=10)
 
-    assert body["size"] == 12
-    assert body["from"] == 24
+    assert body["size"] == 5
+    assert body["from"] == 10
     assert "_text" not in body["_source"]
-    assert body["query"] == {
-        "multi_match": {
-            "query": "conversation",
-            "fields": ["name.@value", "description.@value", "_text", "@id"],
-        }
-    }
-
-
-def test_build_identifier_search_body_accepts_new_identifier_method() -> None:
-    body = build_search_body(
-        method=DataPortalSearchMethod.IDENTIFIER,
-        query="arcp://name,hdl10.26180~23961609",
-        limit=10,
-        offset=0,
-    )
-
-    assert body["query"]["bool"]["minimum_should_match"] == 1
-    assert {item["term"].popitem()[1] for item in body["query"]["bool"]["should"]} == {
-        "arcp://name,hdl10.26180~23961609"
-    }
-
-
-def test_build_collection_search_body_filters_top_level_collections() -> None:
-    body = build_search_body(
-        method=DataPortalSearchMethod.COLLECTION,
-        query="",
-        limit=5,
-        offset=0,
-    )
-
     assert body["query"] == {
         "bool": {
             "filter": [
@@ -112,17 +76,12 @@ def test_build_collection_search_body_filters_top_level_collections() -> None:
     ("limit", "offset"),
     [(0, 0), (101, 0), (1, -1)],
 )
-def test_build_search_body_rejects_invalid_pagination(
+def test_build_collections_body_rejects_invalid_pagination(
     limit: int,
     offset: int,
 ) -> None:
     with pytest.raises(ValueError):
-        build_search_body(
-            method=DataPortalSearchMethod.KEYWORD,
-            query="conversation",
-            limit=limit,
-            offset=offset,
-        )
+        build_collections_body(limit=limit, offset=offset)
 
 
 def _hit(identifier: str, name: str, access: dict[str, object]) -> dict[str, object]:

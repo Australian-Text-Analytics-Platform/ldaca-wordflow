@@ -26,7 +26,7 @@ flowchart LR
     API --> WORKSPACES["workspaces"]
 
     SAMPLES --> SAMPLE_IMPORT["collection imports"]
-    PORTAL --> PORTAL_IMPORT["search, featured, imports"]
+    PORTAL --> PORTAL_IMPORT["collections, imports"]
     IMPORTS --> IMPORT_CANCEL["read, list, cancel, delete"]
 
     WORKSPACES --> OPEN["explicit open state"]

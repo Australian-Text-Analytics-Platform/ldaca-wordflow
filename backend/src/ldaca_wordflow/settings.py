@@ -337,10 +337,6 @@ class Settings(BaseSettings):
         le=32,
         description="Concurrent text-file downloads for LDaCA Oni imports",
     )
-    ldaca_oni_featured_collection_ids: tuple[str, ...] = Field(
-        default=("arcp://name,hdl10.26180~23961609",),
-        description="Featured LDaCA collection crate identifiers",
-    )
 
     model_config = SettingsConfigDict(
         case_sensitive=False,

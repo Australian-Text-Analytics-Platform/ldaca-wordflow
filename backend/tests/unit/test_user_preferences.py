@@ -268,7 +268,7 @@ async def test_multi_user_credentials_are_browser_owned_and_legacy_files_unread(
             DataPortalCredentialPatch(data_portal_api_token="denied")
         )
     with pytest.raises(AccessDeniedError):
-        await credentials.clear()
+        await credentials.clear_annotation_providers()
     assert legacy_path.read_text(encoding="utf-8") == "invalid = ["
 
 
@@ -401,7 +401,9 @@ def test_multi_user_credential_api_reports_browser_ownership_and_denies_writes(
     )
     assert patched.status_code == 403
     assert patched.json()["code"] == "access_denied"
-    deleted = multi_user_test_client.delete("/api/provider-credentials")
+    deleted = multi_user_test_client.delete(
+        "/api/provider-credentials/annotation-providers"
+    )
     assert deleted.status_code == 403
     assert deleted.json()["code"] == "access_denied"
     assert legacy_path.read_text(encoding="utf-8") == "invalid = ["

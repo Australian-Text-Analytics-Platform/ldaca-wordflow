@@ -27,7 +27,6 @@ proof, except provider callbacks with their own one-use validation.
 | `PATCH /api/preferences` | `update_preferences` | 200 | Partially update synchronized current-principal preferences |
 | `GET /api/provider-credentials` | `get_provider_credentials` | 200 | Read safe provider-configuration metadata and Data Portal status without returning secrets |
 | `PATCH /api/provider-credentials` | `update_data_portal_credential` | 200 | Update the single-user root Data Portal credential |
-| `DELETE /api/provider-credentials` | `clear_provider_credentials` | 204 | Clear all single-user root Provider Credentials |
 | `POST /api/provider-credentials/annotation-providers` | `create_annotation_provider_configuration` | 201 | Create one single-user Annotation Provider Configuration |
 | `DELETE /api/provider-credentials/annotation-providers` | `clear_annotation_provider_configurations` | 204 | Clear all single-user Annotation Provider Configurations |
 | `PATCH /api/provider-credentials/annotation-providers/{configuration_id}` | `update_annotation_provider_configuration` | 200 | Update one single-user Annotation Provider Configuration's name or credential |
@@ -125,13 +124,10 @@ built-in credential remains HTTP 409 `provider_credential_missing`.
 | `GET /api/user-files/raw` | `get_raw_file` | 200 | Bounded UTF-8 text read |
 | `GET /api/user-files/content` | `download_file` | 200 | Binary response-snapshot download |
 | `GET /api/user-files/preview` | `preview_file` | 200 Arrow | One bounded file row page |
-| `GET /api/user-files/preview/schema` | `preview_file_schema` | 200 Arrow | Zero-row file schema stream |
 | `GET /api/user-files/worksheets` | `list_file_worksheets` | 200 | Excel worksheet names |
 | `GET /api/user-files/json-record-paths` | `list_json_record_paths` | 200 | Places in a JSON file (or a ZIP `member`) that hold records, default first |
 | `GET /api/sample-collections` | `list_sample_collections` | 200 | Validated remote sample catalogue |
 | `POST /api/sample-collections/{collection_id}/imports` | `submit_sample_import` | 202 | Create and queue a retained sample User File Import |
-| `POST /api/data-portal/search` | `search_data_portal` | 200 | Search Oni with an optional write-only request token |
-| `POST /api/data-portal/featured` | `list_featured_data_portal_collections` | 200 | Read featured collections with an optional write-only request token |
 | `POST /api/data-portal/imports` | `submit_data_portal_import` | 202 | Create and queue a retained portal User File Import using an optional write-only request token |
 
 `FileResource.loadable` is required for every resource. It is `false` for
@@ -267,7 +263,6 @@ below require the Workspace to be open.
 | `POST /api/workspaces/{workspace_id}/nodes/exports` | `export_data_blocks` | 200 file / ZIP | Export an ordered Data Block selection in one requested format |
 | `POST /api/workspaces/{workspace_id}/nodes` | `create_node` | 201 | Create a source or typed derived Data Block |
 | `POST /api/workspaces/{workspace_id}/nodes/previews` | `preview_node_creation` | 200 Arrow | Side-effect-free derived Data Block row page |
-| `PUT /api/workspaces/{workspace_id}/nodes/order` | `reorder_workspace_nodes_by_id` | 200 | Persist the complete Data Block order |
 | `GET /api/workspaces/{workspace_id}/nodes/{node_id}` | `get_node` | 200 | Read complete Data Block metadata |
 | `PATCH /api/workspaces/{workspace_id}/nodes/{node_id}` | `update_node` | 200 | Update Data Block name, document column, tokenizer model, or color metadata |
 | `POST /api/workspaces/{workspace_id}/nodes/{node_id}/edits` | `edit_node` | 200 | Replace the selected Data Block plan with a typed identity-preserving edit |
@@ -315,7 +310,6 @@ reset after load, clone, import, close/reopen, or backend restart.
 | `GET /api/workspaces/{workspace_id}/tabs/{tab_id}` | `get_tab` | 200 | Read one Tab |
 | `PATCH /api/workspaces/{workspace_id}/tabs/{tab_id}` | `update_tab` | 200 | Partially update one Tab's name or kind-specific presentation settings |
 | `DELETE /api/workspaces/{workspace_id}/tabs/{tab_id}` | `delete_tab` | 204 | Cancel and remove the Tab's Analysis forest, then delete the Tab |
-| `GET /api/workspaces/{workspace_id}/tabs/{tab_id}/analyses` | `list_tab_analyses` | 200 | Read the complete ordered Analysis forest |
 | `POST /api/workspaces/{workspace_id}/tabs/{tab_id}/analyses` | `submit_tab_analysis` | 201 | Create one scoped Analysis, optionally with a parent and supersession targets |
 | `DELETE /api/workspaces/{workspace_id}/tabs/{tab_id}/analyses` | `clear_tab_analysis` | 204 | Cancel and remove the complete Analysis forest |
 

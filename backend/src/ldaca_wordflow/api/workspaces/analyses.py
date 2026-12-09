@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, TypeAdapter
 from starlette.background import BackgroundTask
 
-from ...domain.workspace import Analysis, AnalysisResource
+from ...domain.workspace import Analysis
 from ...models.analysis_results import (
     AnalysisResult,
     AnalysisResultQuery,
@@ -206,26 +206,6 @@ async def submit_tab_analysis(
         analysis_id=analysis.id,
     )
     return analysis
-
-
-@router.get(
-    "/tabs/{tab_id}/analyses",
-    response_model=list[AnalysisResource],
-    responses=api_errors(403, 404, 422, 500),
-)
-async def list_tab_analyses(
-    workspace_id: uuid.UUID,
-    tab_id: uuid.UUID,
-    principal: CurrentSessionSecurityDep,
-    runtime: RuntimeDep,
-) -> list[AnalysisResource]:
-    """Return a Tab's complete Analysis forest in creation order."""
-
-    return await runtime.analysis_service.for_tab(
-        principal.user.id,
-        workspace_id,
-        tab_id,
-    )
 
 
 @router.delete(

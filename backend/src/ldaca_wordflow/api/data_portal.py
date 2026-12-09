@@ -8,9 +8,7 @@ from fastapi import APIRouter, Request, Response, status
 from ..domain import UserFileImport
 from ..models.data_sources import (
     DataPortalCollectionsRequest,
-    DataPortalFeaturedRequest,
     DataPortalImportSubmitRequest,
-    DataPortalSearchRequest,
     DataPortalSearchResource,
 )
 from .dependencies import RuntimeDep
@@ -22,21 +20,6 @@ router = APIRouter(
     tags=["data-portal"],
     responses=api_errors(401),
 )
-
-
-@router.post(
-    "/search",
-    response_model=DataPortalSearchResource,
-    responses=api_errors(400, 403, 422, 502),
-)
-async def search_data_portal(
-    request: DataPortalSearchRequest,
-    _principal: CurrentSessionSecurityDep,
-    runtime: RuntimeDep,
-) -> DataPortalSearchResource:
-    """Search the configured portal without holding file or workspace gates."""
-
-    return await runtime.data_portal_service.search(request)
 
 
 @router.post(
@@ -52,21 +35,6 @@ async def list_data_portal_collections(
     """Return every top-level collection with access for the current token."""
 
     return await runtime.data_portal_service.collections(request.api_token)
-
-
-@router.post(
-    "/featured",
-    response_model=DataPortalSearchResource,
-    responses=api_errors(400, 403, 422, 502),
-)
-async def list_featured_data_portal_collections(
-    request: DataPortalFeaturedRequest,
-    _principal: CurrentSessionSecurityDep,
-    runtime: RuntimeDep,
-) -> DataPortalSearchResource:
-    """Return configured featured collections through the same typed resource."""
-
-    return await runtime.data_portal_service.featured(request.api_token)
 
 
 @router.post(

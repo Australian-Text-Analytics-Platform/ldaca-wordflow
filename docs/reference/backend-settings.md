@@ -144,7 +144,6 @@ Single-user identity is not configurable. Startup always provisions and uses
 | `LDACA_ONI_API_TOKEN` | Optional deployment Data Portal bearer credential, used only by the provider adapter |
 | `LDACA_ONI_TIMEOUT` | Request timeout |
 | `LDACA_ONI_DOWNLOAD_CONCURRENCY` | Import download concurrency |
-| `LDACA_ONI_FEATURED_COLLECTION_IDS` | Featured collection identifiers |
 
 Single-user Data Portal calls use the root user's credential when configured,
 then this deployment token. Multi-user calls use a transient browser-supplied

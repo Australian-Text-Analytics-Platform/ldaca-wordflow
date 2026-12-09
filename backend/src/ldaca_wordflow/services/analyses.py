@@ -540,33 +540,6 @@ class AnalysisService:
             lease.workspace.remove_analysis(key.analysis_id)
             self._live_progress.pop((key.workspace_id, key.analysis_id), None)
 
-    async def for_tab(
-        self,
-        user_id: str,
-        workspace_id: uuid.UUID,
-        tab_id: uuid.UUID,
-    ) -> list[AnalysisResource]:
-        """Return a Tab's complete Analysis forest in creation order."""
-
-        async with self._workspaces.read_context(user_id, workspace_id) as lease:
-            tab = lease.workspace.tabs.get(tab_id)
-            if tab is None:
-                raise TabNotFoundError("Tab not found")
-            items: list[AnalysisResource] = []
-            for analysis_id in tab.analysis_ids:
-                record = lease.workspace.analyses.get(analysis_id)
-                if record is not None:
-                    items.append(self._project(lease, record))
-                elif analysis_id in lease.workspace.unavailable_analysis_ids:
-                    items.append(
-                        self._unavailable_resource(
-                            lease.workspace,
-                            analysis_id,
-                            tab.id,
-                        )
-                    )
-            return items
-
     async def get(
         self,
         user_id: str,

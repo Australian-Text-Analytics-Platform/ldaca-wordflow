@@ -218,7 +218,6 @@ def test_another_user_cannot_read_or_change_any_owned_resource(users: Users) -> 
             f"{base}/tabs/{tab}",
             {"json": {"kind": "concordance", "name": "taken"}},
         ),
-        ("GET", f"{base}/tabs/{tab}/analyses", {}),
         ("GET", f"{base}/analyses", {}),
         ("GET", f"{base}/analyses/{aid}", {}),
         ("GET", f"{base}/analyses/{aid}/result", {}),

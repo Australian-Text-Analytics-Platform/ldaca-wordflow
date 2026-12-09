@@ -9,7 +9,6 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 
-from ...models.data_sources import DataPortalSearchMethod
 from ...shared.errors import ResourceTooLargeError
 
 
@@ -28,8 +27,6 @@ DEFAULT_SOURCE_FIELDS = [
     "_access",
     "error",
 ]
-
-DEFAULT_SEARCH_FIELDS = ["name.@value", "description.@value", "_text", "@id"]
 
 
 def extract_ldaca_identifier(value: str) -> str | None:
@@ -74,64 +71,21 @@ def _require_offset(offset: int) -> int:
     return offset
 
 
-def build_search_body(
-    *,
-    method: DataPortalSearchMethod,
-    query: str,
-    limit: int,
-    offset: int,
-) -> dict[str, Any]:
-    """Build the exact OpenSearch request body for one validated search."""
-    search_query = query.strip()
-    body: dict[str, Any] = {
+def build_collections_body(*, limit: int, offset: int) -> dict[str, Any]:
+    """Build the OpenSearch request body for one page of top-level collections."""
+    return {
         "size": _require_page_size(limit),
         "from": _require_offset(offset),
         "_source": DEFAULT_SOURCE_FIELDS,
-    }
-
-    if method is DataPortalSearchMethod.IDENTIFIER:
-        identifier = extract_ldaca_identifier(search_query) or search_query
-        body["query"] = {
-            "bool": {
-                "should": [
-                    {"term": {"@id.keyword": identifier}},
-                    {"term": {"_crateId.@value.keyword": identifier}},
-                    {"term": {"_crateId.keyword": identifier}},
-                ],
-                "minimum_should_match": 1,
-            }
-        }
-        return body
-
-    if method is DataPortalSearchMethod.COLLECTION:
-        body["query"] = {
+        "query": {
             "bool": {
                 "filter": [
                     {"terms": {"@type.keyword": ["Dataset", "RepositoryCollection"]}},
                     {"terms": {"_isTopLevel.@value.keyword": ["true"]}},
                 ]
             }
-        }
-        return body
-
-    if method is DataPortalSearchMethod.FILE_FORMAT:
-        filters: list[dict[str, Any]] = [{"terms": {"@type.keyword": ["File"]}}]
-        if search_query:
-            filters.append({"terms": {"encodingFormat.@value.keyword": [search_query]}})
-        body["query"] = {"bool": {"filter": filters}}
-        return body
-
-    if method is DataPortalSearchMethod.ALL or not search_query:
-        body["query"] = {"match_all": {}}
-        return body
-
-    body["query"] = {
-        "multi_match": {
-            "query": search_query,
-            "fields": DEFAULT_SEARCH_FIELDS,
-        }
+        },
     }
-    return body
 
 
 def _string_list(value: Any) -> list[str]:
@@ -272,19 +226,6 @@ class OniClient:
             raise ValueError("Data Portal JSON response must be an object")
         return payload
 
-    async def get_object(self, identifier: str) -> dict[str, Any] | None:
-        """Return one object summary, or ``None`` when Oni reports it missing."""
-
-        try:
-            data = await self._request_json("GET", "/object", params={"id": identifier})
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code == 404:
-                return None
-            raise
-        if data.get("message") == "Not Found":
-            return None
-        return data
-
     async def get_metadata(self, identifier: str) -> dict[str, Any]:
         """Return one object's bounded metadata document."""
 
@@ -345,40 +286,6 @@ class OniClient:
         pairs = await asyncio.gather(*(fetch(path) for path in paths))
         return dict(pairs)
 
-    async def search(
-        self,
-        *,
-        method: DataPortalSearchMethod,
-        query: str,
-        limit: int,
-        offset: int,
-    ) -> tuple[list[dict[str, Any]], int]:
-        """Search Oni and normalize one result page."""
-
-        if method is DataPortalSearchMethod.IDENTIFIER:
-            identifier = extract_ldaca_identifier(query)
-            if identifier:
-                summary = await self.get_object(identifier)
-                if summary:
-                    return [_summary_to_result(summary)], 1
-
-        body = build_search_body(method=method, query=query, limit=limit, offset=offset)
-        data = await self._request_json("POST", "/search/index/items", json_body=body)
-        hits = data.get("hits", {})
-        if not isinstance(hits, dict):
-            raise ValueError("Data Portal search response is invalid")
-        raw_total = hits.get("total", 0)
-        total = raw_total.get("value", 0) if isinstance(raw_total, dict) else raw_total
-        raw_items = hits.get("hits", [])
-        if not isinstance(raw_items, list) or not all(
-            isinstance(item, dict) for item in raw_items
-        ):
-            raise ValueError("Data Portal search hits are invalid")
-        return (
-            [_hit_to_result(hit) for hit in raw_items],
-            int(total) if isinstance(total, int) and total >= 0 else 0,
-        )
-
     async def list_collections(self, *, max_collections: int = 500) -> list[dict[str, Any]]:
         """Return every top-level collection, with access for the current token.
 
@@ -390,12 +297,7 @@ class OniClient:
 
         records: list[dict[str, Any]] = []
         while len(records) < max_collections:
-            body = build_search_body(
-                method=DataPortalSearchMethod.COLLECTION,
-                query="",
-                limit=100,
-                offset=len(records),
-            )
+            body = build_collections_body(limit=100, offset=len(records))
             body["query"]["bool"]["must_not"] = [{"exists": {"field": "_memberOf.@id"}}]
             data = await self._request_json("POST", "/search/index/items", json_body=body)
             hits = data.get("hits", {})
@@ -477,18 +379,6 @@ class OniClient:
             if not sources or len(objects) >= int(total or 0):
                 break
         return objects
-
-    async def featured_collections(
-        self, collection_ids: list[str]
-    ) -> list[dict[str, Any]]:
-        """Resolve the configured featured collection summaries."""
-
-        summaries = await asyncio.gather(
-            *(self.get_object(collection_id) for collection_id in collection_ids)
-        )
-        return [
-            _summary_to_result(summary) for summary in summaries if summary is not None
-        ]
 
 
 def _reject_declared_size(response: httpx.Response, limit: int) -> None:

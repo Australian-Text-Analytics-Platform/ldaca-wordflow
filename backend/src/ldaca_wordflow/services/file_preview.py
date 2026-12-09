@@ -41,7 +41,6 @@ from ..shared.errors import (
 )
 from ..shared.table_transport import (
     IpcTablePage,
-    encode_schema_stream,
     materialize_page,
 )
 from .user_files import UserFileStore
@@ -158,21 +157,6 @@ class FileReadService:
                     WorkbookSheets(path=relative_path, sheets=[], error=str(exc))
                 )
         return WorkbookSheetsResource(workbooks=workbooks)
-
-    async def schema(
-        self,
-        user_id: str,
-        relative_path: str,
-        *,
-        sheet_name: str | None,
-        record_path: str | None = None,
-    ) -> bytes:
-        async with self._file_store.read_path(
-            user_id, relative_path, allow_directory=True
-        ) as path:
-            return await self._run_sync(
-                _file_schema, path, sheet_name, self._max_expanded_bytes, record_path
-            )
 
     async def worksheets(
         self,
@@ -336,25 +320,6 @@ def _json_record_paths(
             for candidate in candidates
         ]
     )
-
-
-def _file_schema(
-    path: Path,
-    sheet_name: str | None,
-    max_directory_bytes: int | None = None,
-    record_path: str | None = None,
-) -> bytes:
-    """Materialize the preview policy's schema and classify parser failures."""
-    try:
-        return encode_schema_stream(
-            _file_lazyframe(
-                path, sheet_name, max_directory_bytes, record_path
-            ).collect_schema()
-        )
-    except (InvalidInputError, ResourceTooLargeError):
-        raise
-    except (DataFileLoadError, pl.exceptions.PolarsError) as exc:
-        raise _preview_failure(path, exc) from exc
 
 
 def _excel_worksheets(path: Path) -> list[str]:

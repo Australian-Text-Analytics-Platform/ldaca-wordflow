@@ -19,7 +19,6 @@ from ..security import CurrentSessionSecurityDep
 from ..table_responses import (
     ARROW_STREAM_RESPONSE,
     arrow_page_response,
-    arrow_stream_response,
 )
 from .dependencies import UserFileStoreDep
 
@@ -61,29 +60,6 @@ async def preview_file(
         record_path=record_path,
     )
     return arrow_page_response(page_result)
-
-
-@router.get(
-    "/preview/schema",
-    response_class=Response,
-    responses={**api_errors(400, 403, 404, 413, 422), **ARROW_STREAM_RESPONSE},
-)
-async def preview_file_schema(
-    principal: CurrentSessionSecurityDep,
-    runtime: RuntimeDep,
-    path: str = Query(..., min_length=1),
-    sheet_name: str | None = Query(None),
-    record_path: str | None = RECORD_PATH_QUERY,
-) -> Response:
-    """Return one file preview schema as a zero-row Arrow IPC stream."""
-
-    content = await runtime.file_read_service.schema(
-        principal.user.id,
-        path,
-        sheet_name=sheet_name,
-        record_path=record_path,
-    )
-    return arrow_stream_response(content)
 
 
 @router.get(

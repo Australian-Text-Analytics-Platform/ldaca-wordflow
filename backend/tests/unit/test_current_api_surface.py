@@ -23,9 +23,7 @@ EXPECTED_OPERATIONS = {
     ("GET", "/api/auth/cilogon/login", "cilogon_login"),
     ("POST", "/api/auth/google/callback", "google_callback"),
     ("POST", "/api/data-portal/collections", "list_data_portal_collections"),
-    ("POST", "/api/data-portal/featured", "list_featured_data_portal_collections"),
     ("POST", "/api/data-portal/imports", "submit_data_portal_import"),
-    ("POST", "/api/data-portal/search", "search_data_portal"),
     ("GET", "/api/events", "backend_events"),
     ("GET", "/api/preferences", "get_preferences"),
     ("PATCH", "/api/preferences", "update_preferences"),
@@ -43,7 +41,6 @@ EXPECTED_OPERATIONS = {
     ("POST", "/api/embedding-endpoints/models", "list_embedding_endpoint_models"),
     ("GET", "/api/provider-credentials", "get_provider_credentials"),
     ("PATCH", "/api/provider-credentials", "update_data_portal_credential"),
-    ("DELETE", "/api/provider-credentials", "clear_provider_credentials"),
     (
         "POST",
         "/api/provider-credentials/annotation-providers",
@@ -71,7 +68,6 @@ EXPECTED_OPERATIONS = {
     ("GET", "/api/user-files/content", "download_file"),
     ("POST", "/api/user-files/folders", "create_folder"),
     ("GET", "/api/user-files/preview", "preview_file"),
-    ("GET", "/api/user-files/preview/schema", "preview_file_schema"),
     ("GET", "/api/user-files/worksheets", "list_file_worksheets"),
     ("POST", "/api/user-files/workbook-sheets", "list_workbook_sheets"),
     ("GET", "/api/user-files/zip-tables", "list_zip_table_members"),
@@ -207,11 +203,6 @@ EXPECTED_OPERATIONS = {
         "/api/workspaces/{workspace_id}/nodes/exports",
         "export_data_blocks",
     ),
-    (
-        "PUT",
-        "/api/workspaces/{workspace_id}/nodes/order",
-        "reorder_workspace_nodes_by_id",
-    ),
     ("POST", "/api/workspaces/{workspace_id}/nodes/previews", "preview_node_creation"),
     ("GET", "/api/workspaces/{workspace_id}/nodes/{node_id}", "get_node"),
     ("PATCH", "/api/workspaces/{workspace_id}/nodes/{node_id}", "update_node"),
@@ -292,11 +283,6 @@ EXPECTED_OPERATIONS = {
     ("GET", "/api/workspaces/{workspace_id}/tabs/{tab_id}", "get_tab"),
     ("PATCH", "/api/workspaces/{workspace_id}/tabs/{tab_id}", "update_tab"),
     ("DELETE", "/api/workspaces/{workspace_id}/tabs/{tab_id}", "delete_tab"),
-    (
-        "GET",
-        "/api/workspaces/{workspace_id}/tabs/{tab_id}/analyses",
-        "list_tab_analyses",
-    ),
     (
         "POST",
         "/api/workspaces/{workspace_id}/tabs/{tab_id}/analyses",
@@ -383,8 +369,7 @@ def test_transient_provider_secrets_are_write_only_and_absent_from_resources() -
         ("AnnotationModelsRequest", "api_key"),
         ("AnnotationAnalysisSubmission", "api_key"),
         ("AnnotationRunAllSubmission", "api_key"),
-        ("DataPortalFeaturedRequest", "api_token"),
-        ("DataPortalSearchRequest", "api_token"),
+        ("DataPortalCollectionsRequest", "api_token"),
         ("DataPortalImportSubmitRequest", "api_token"),
     ):
         field = schemas[schema_name]["properties"][field_name]

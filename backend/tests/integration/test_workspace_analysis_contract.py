@@ -350,9 +350,9 @@ def test_sequential_analysis_is_owned_by_its_tab_and_workspace(tmp_path: Path) -
 
         detail_payload = _wait_analysis(client, workspace_id, analysis_id)
         assert detail_payload["state"] == "succeeded", detail_payload
-        assert client.get(
-            f"/api/workspaces/{workspace_id}/tabs/{tab['id']}/analyses"
-        ).json() == [detail_payload]
+        assert client.get(f"/api/workspaces/{workspace_id}/analyses").json()[
+            "items"
+        ] == [detail_payload]
 
         listing = client.get(f"/api/workspaces/{workspace_id}/analyses")
         assert listing.status_code == 200
@@ -383,9 +383,7 @@ def test_sequential_analysis_is_owned_by_its_tab_and_workspace(tmp_path: Path) -
         assert cleared.status_code == 204
         assert cleared.content == b""
         assert (
-            client.get(
-                f"/api/workspaces/{workspace_id}/tabs/{tab['id']}/analyses"
-            ).json()
+            client.get(f"/api/workspaces/{workspace_id}/analyses").json()["items"]
             == []
         )
 
@@ -757,9 +755,13 @@ def test_concordance_run_all_group_stores_results_without_publishing_nodes(
         terminal = _wait_analysis(client, workspace_id, group_id)
         assert terminal["state"] == "succeeded", terminal
         assert terminal["output_node_ids"] == []
-        forest = client.get(
-            f"/api/workspaces/{workspace_id}/tabs/{tab_id}/analyses"
-        ).json()
+        forest = [
+            item
+            for item in client.get(f"/api/workspaces/{workspace_id}/analyses").json()[
+                "items"
+            ]
+            if item["tab_id"] == tab_id
+        ]
         assert len(forest) == 3
         children = [item for item in forest if item["execution_scope"] == "supporting"]
         assert len(children) == 2
@@ -771,9 +773,9 @@ def test_concordance_run_all_group_stores_results_without_publishing_nodes(
         assert root_result.status_code == 200, root_result.text
         assert root_result.json()["kind"] == "concordance_run_all"
         assert root_result.json()["result"]["variant"] == "group"
-        assert [
+        assert sorted(
             source["analysis_id"] for source in root_result.json()["result"]["sources"]
-        ] == [child["id"] for child in children]
+        ) == sorted(child["id"] for child in children)
 
         for child in children:
             result = client.get(

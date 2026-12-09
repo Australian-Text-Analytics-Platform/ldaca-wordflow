@@ -12,7 +12,6 @@ from ...models.workspace import (
     UnavailableWorkspaceListItem,
     WorkspaceCreateRequest,
     WorkspaceListItem,
-    WorkspaceNodeReorderRequest,
     WorkspaceResource,
     WorkspaceUpdateRequest,
 )
@@ -163,29 +162,6 @@ async def update_workspace_by_id(
     """Apply one narrow metadata command to the current open aggregate."""
 
     record = await workspace_service.update_metadata(
-        current_user.id,
-        workspace_id,
-        request,
-    )
-    response.headers["ETag"] = workspace_etag(record.revision)
-    return _resource(record)
-
-
-@router.put(
-    "/{workspace_id}/nodes/order",
-    response_model=WorkspaceResource,
-    responses=api_errors(400, 403, 404, 409, 422, 507),
-)
-async def reorder_workspace_nodes_by_id(
-    workspace_id: uuid.UUID,
-    request: WorkspaceNodeReorderRequest,
-    response: Response,
-    current_user: CurrentUserDep,
-    workspace_service: WorkspaceServiceDep,
-) -> WorkspaceResource:
-    """Persist one exact Data Block order under the Workspace gate."""
-
-    record = await workspace_service.reorder_nodes(
         current_user.id,
         workspace_id,
         request,
