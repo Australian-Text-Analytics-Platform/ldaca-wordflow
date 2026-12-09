@@ -19,6 +19,8 @@ import { portableFormatter } from '@/lib/chartHtml/portableFormatter';
 interface SequentialChartProps {
   model: SequentialChartModel;
   onToggleGroupIndices: (groupIndices: readonly number[]) => void;
+  /** Saves a colour chosen on the legend for a group, by its name (issue 557). */
+  onGroupColorChange?: (label: string, color: string) => void;
   onUncasedChange: (value: boolean) => void;
   minimumGroupCount: number;
   onMinimumGroupCountChange: (value: number) => void;
@@ -59,6 +61,7 @@ function referenceNoteText(reference: SequentialReferenceSummary, rows: boolean)
 export function SequentialChart({
   model,
   onToggleGroupIndices,
+  onGroupColorChange,
   onUncasedChange,
   minimumGroupCount,
   onMinimumGroupCountChange,
@@ -242,6 +245,14 @@ export function SequentialChart({
             const group = model.groups.find((candidate) => candidate.id === key);
             if (group) onToggleGroupIndices(group.memberGroupIndices);
           }}
+          onColorChange={
+            onGroupColorChange
+              ? (key, color) => {
+                  const group = model.groups.find((candidate) => candidate.id === key);
+                  if (group) onGroupColorChange(group.label, color);
+                }
+              : undefined
+          }
         />
       </div>
     </div>

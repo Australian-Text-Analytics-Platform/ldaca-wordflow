@@ -27,3 +27,6 @@ overrides:
   # rehype-katex 7.0.1 and micromark-extension-math 3.1.0 ask for katex ^0.16;
   # use the frontend's own katex (its CSS is already 0.18) and the 0.18.2 fix.
   'katex@<0.18.2': ^0.18.4
+  # @hey-api/shared 0.5.0 (openapi codegen) and eslint 10.9.1 pin 7.0.6
+  # (Dependabot 399, 401, 402, December 2026).
+  'cross-spawn@<7.1.1': ^7.1.2

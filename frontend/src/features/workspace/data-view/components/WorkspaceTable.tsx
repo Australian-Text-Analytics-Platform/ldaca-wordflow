@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   SortingState,
   PaginationState as TanstackPaginationState,
 } from '@tanstack/react-table';
-import { type ColumnPinningState, type ColumnSizingState, useTable } from '@tanstack/react-table';
+import { type ColumnPinningState, useTable } from '@tanstack/react-table';
 import { Loader2 } from 'lucide-react';
 import { renderColumnPart } from '@/lib/table/renderColumnPart';
 import { useStableTableHeight } from '@/lib/table/useStableTableHeight';
@@ -52,11 +52,7 @@ import {
   type ColumnCastType,
 } from '../services/schemaMutations';
 import { useColumnMutations, type CastRequestExtras } from '../hooks/useColumnMutations';
-import {
-  workspaceTableFeatures,
-  type WorkspaceTableColumn,
-  type WorkspaceTableColumnDef,
-} from './workspaceTableFeatures';
+import { workspaceTableFeatures, type WorkspaceTableColumnDef } from './workspaceTableFeatures';
 import { ErrorNotice } from '@/components/errors/ErrorNotice';
 import { Button } from '@/components/ui/button';
 import { formatCellValue } from '../services/formatCellValue';
@@ -160,10 +156,10 @@ export function WorkspaceTable({
   const stableTableRef = useStableTableHeight<HTMLDivElement>();
   const [expandedColumns, setExpandedColumns] = useState<Record<string, boolean>>({});
   const [columnPinning, setColumnPinning] = useState<ColumnPinningState>({ start: [], end: [] });
-  // Rendered widths of pinned columns. TanStack places a pinned column after
-  // the sizes of the pinned columns before it (150px each by default), but this
-  // table sizes columns to their content, so the offsets come from the headers.
-  const [pinnedWidths, setPinnedWidths] = useState<ColumnSizingState>({});
+  // Pinned columns sit in their own pane, at most half the width, that
+  // scrolls sideways on its own; rows scroll up and down together (issue 560).
+  const pinnedViewportRef = useRef<HTMLDivElement>(null);
+  const [hoveredRow, setHoveredRow] = useState<string | null>(null);
   const sanitizedData = useMemo(() => (Array.isArray(data) ? data : []), [data]);
   const backendColumns = useMemo(
     () => responseColumns.filter((column) => column.trim().length > 0),
@@ -173,9 +169,11 @@ export function WorkspaceTable({
   // A cached owner switch may not enter the loading branch, so reset the
   // viewport explicitly when the workspace or Data Block identity changes.
   useEffect(() => {
-    if (!viewportRef.current) return;
-    viewportRef.current.scrollLeft = 0;
-    viewportRef.current.scrollTop = 0;
+    for (const viewport of [viewportRef.current, pinnedViewportRef.current]) {
+      if (!viewport) continue;
+      viewport.scrollLeft = 0;
+      viewport.scrollTop = 0;
+    }
   }, [workspaceId, nodeId]);
 
   // Data Editor previews (issue 154): the source column goes to the left
@@ -202,7 +200,13 @@ export function WorkspaceTable({
     }
     const viewport = viewportRef.current;
     if (!viewport || scrolledKeyRef.current === scrollKey) return;
-    const headers = () => Array.from(viewport.querySelectorAll<HTMLElement>('th[data-column-id]'));
+    // Pinned columns are in their own pane (issue 560).
+    const headers = () => [
+      ...Array.from(viewport.querySelectorAll<HTMLElement>('th[data-column-id]')),
+      ...Array.from(
+        pinnedViewportRef.current?.querySelectorAll<HTMLElement>('th[data-column-id]') ?? [],
+      ),
+    ];
     // A new column appears once its preview arrives; try again then.
     if (scrollColumn !== null && !headers().some((h) => h.dataset.columnId === scrollColumn)) {
       return;
@@ -214,15 +218,12 @@ export function WorkspaceTable({
         viewport.scrollLeft = viewport.scrollWidth - viewport.clientWidth;
         return;
       }
-      const all = headers();
-      const cell = all.find((header) => header.dataset.columnId === scrollColumn);
+      const cell = headers().find((header) => header.dataset.columnId === scrollColumn);
       if (!cell) return;
-      const leftPinned = all
-        .filter((header) => header.dataset.pinned === 'start' && header !== cell)
-        .reduce((width, header) => width + header.getBoundingClientRect().width, 0);
-      const visibleLeft = viewport.getBoundingClientRect().left + leftPinned;
-      const delta = cell.getBoundingClientRect().left - visibleLeft;
-      viewport.scrollLeft = Math.max(0, viewport.scrollLeft + delta);
+      // A pinned column scrolls the pinned pane instead.
+      const pane = cell.dataset.pinned ? (pinnedViewportRef.current ?? viewport) : viewport;
+      const delta = cell.getBoundingClientRect().left - pane.getBoundingClientRect().left;
+      pane.scrollLeft = Math.max(0, pane.scrollLeft + delta);
     };
     let aligned = 0;
     const alignAndRemember = () => {
@@ -518,82 +519,72 @@ export function WorkspaceTable({
       pagination: { pageIndex, pageSize },
       sorting,
       columnPinning,
-      columnSizing: pinnedWidths,
     },
     onPaginationChange: handlePaginationChange,
     onSortingChange: handleSortingChangeInternal,
     onColumnPinningChange: setColumnPinning,
   });
 
-  // Measure pinned headers so each pinned column sticks at the real right edge
-  // of the ones before it, with no gap for scrolled columns to show through.
-  const pinnedKey = `${columnPinning.start.join('\u0001')}\u0000${columnPinning.end.join('\u0001')}`;
-  useLayoutEffect(() => {
-    const viewport = viewportRef.current;
-    if (!viewport || pinnedKey === '\u0000' || typeof ResizeObserver === 'undefined') return;
-    const record = (measured: [string, number][]) => {
-      setPinnedWidths((current) => {
-        const next = { ...current };
-        let changed = false;
-        for (const [id, width] of measured) {
-          if (width > 0 && Math.abs((next[id] ?? 0) - width) > 0.25) {
-            next[id] = width;
-            changed = true;
-          }
-        }
-        return changed ? next : current;
-      });
-    };
-    const observer = new ResizeObserver((entries) => {
-      record(
-        entries.flatMap((entry) => {
-          const target = entry.target as HTMLElement;
-          const id = target.dataset.columnId;
-          if (!id) return [];
-          // Border-box size ignores transforms and keeps sub-pixel widths; older
-          // Safari (and the test observer) report no box sizes.
-          const boxes = entry.borderBoxSize as readonly ResizeObserverSize[] | undefined;
-          const width = boxes?.[0]?.inlineSize ?? target.offsetWidth;
-          return [[id, width] as [string, number]];
-        }),
-      );
+  const tableRows = tableInstance.getRowModel().rows;
+  const hasPinnedColumns = tableInstance.getStartLeafColumns().length > 0;
+  const centerColumnCount = tableInstance.getCenterLeafColumns().length;
+
+  // The two panes (issue 560): each row is as tall as the taller of its two
+  // halves, and the panes scroll up and down together.
+  const panesRef = useRef<HTMLDivElement>(null);
+  const syncRowHeights = useCallback(() => {
+    const panes = panesRef.current;
+    if (!panes) return;
+    const rowsOf = (part: string) =>
+      Array.from(panes.querySelectorAll<HTMLTableRowElement>(`[data-table-part="${part}"] tr`));
+    const pinnedRows = rowsOf('start');
+    const mainRows = rowsOf('center');
+    for (const row of [...pinnedRows, ...mainRows]) row.style.height = '';
+    if (pinnedRows.length === 0) return;
+    const count = Math.min(pinnedRows.length, mainRows.length);
+    const heights = Array.from({ length: count }, (_, index) =>
+      Math.max(
+        pinnedRows[index]?.getBoundingClientRect().height ?? 0,
+        mainRows[index]?.getBoundingClientRect().height ?? 0,
+      ),
+    );
+    heights.forEach((height, index) => {
+      const pinnedRow = pinnedRows[index];
+      const mainRow = mainRows[index];
+      if (!pinnedRow || !mainRow || height <= 0) return;
+      pinnedRow.style.height = `${String(height)}px`;
+      mainRow.style.height = `${String(height)}px`;
     });
-    viewport.querySelectorAll<HTMLElement>('th[data-pinned]').forEach((header) => {
-      observer.observe(header);
+  }, []);
+  // Rows change with every page, sort, edit or expanded column.
+  useLayoutEffect(() => {
+    syncRowHeights();
+  });
+  useLayoutEffect(() => {
+    const panes = panesRef.current;
+    const pinned = pinnedViewportRef.current;
+    const main = viewportRef.current;
+    if (!hasPinnedColumns || !panes || !pinned || !main) return;
+    // Setting the same scrollTop back raises no further scroll, so no loop.
+    const follow = (from: HTMLElement, to: HTMLElement) => () => {
+      if (Math.abs(to.scrollTop - from.scrollTop) >= 1) to.scrollTop = from.scrollTop;
+    };
+    const fromMain = follow(main, pinned);
+    const fromPinned = follow(pinned, main);
+    main.addEventListener('scroll', fromMain, { passive: true });
+    pinned.addEventListener('scroll', fromPinned, { passive: true });
+    pinned.scrollTop = main.scrollTop;
+    const observer =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(syncRowHeights);
+    panes.querySelectorAll('[data-table-part] table').forEach((table) => {
+      observer?.observe(table);
     });
     return () => {
-      observer.disconnect();
+      main.removeEventListener('scroll', fromMain);
+      pinned.removeEventListener('scroll', fromPinned);
+      observer?.disconnect();
     };
-  }, [pinnedKey, loading]);
-
-  /**
-   * Computes sticky styles for pinned TanStack columns.
-   * Called while rendering pinned header and body cells.
-   * Flow: read the column pin state, set sticky offsets, then add edge shadows for pinned sides.
-   */
-  const getPinnedStyles = (
-    col: WorkspaceTableColumn,
-    variant: 'header' | 'cell',
-  ): React.CSSProperties | undefined => {
-    const pinState = col.getIsPinned();
-    if (!pinState) return undefined;
-    const style: React.CSSProperties = {
-      position: 'sticky',
-      zIndex: variant === 'header' ? 30 : 5,
-    };
-    if (variant === 'header') style.top = 0;
-    if (pinState === 'start') {
-      style.insetInlineStart = `${String(col.getStart('start'))}px`;
-      style.boxShadow = '2px 0 0 -1px var(--vscode-surface-border)';
-    } else {
-      style.insetInlineEnd = `${String(col.getStart('end'))}px`;
-      style.boxShadow = '-2px 0 0 -1px var(--vscode-surface-border)';
-    }
-    return style;
-  };
-
-  const tableRows = tableInstance.getRowModel().rows;
-  const visibleColumnCount = Math.max(tableInstance.getVisibleLeafColumns().length, 1);
+  }, [hasPinnedColumns, loading, syncRowHeights]);
   const hasPreviousPage = pageIndex > 0;
   const hasNextPage = usesLookaheadPagination
     ? hasNext
@@ -620,6 +611,143 @@ export function WorkspaceTable({
     },
   );
 
+  /**
+   * One half of the table (issue 560): the pinned columns, or the rest. The
+   * halves are two tables in two panes; their rows are kept the same height.
+   */
+  const renderTablePart = (part: 'start' | 'center') => {
+    const headerGroups =
+      part === 'start'
+        ? tableInstance.getStartHeaderGroups()
+        : tableInstance.getCenterHeaderGroups();
+    const cellsOf = (row: (typeof tableRows)[number]) =>
+      part === 'start' ? row.getStartVisibleCells() : row.getCenterVisibleCells();
+    return (
+      <Table disableContainer className="w-max table-auto">
+        <TableHeader className="sticky top-0 z-20 bg-panel">
+          {headerGroups.map((hg) => (
+            <TableRow key={hg.id}>
+              {hg.headers.map((header) => {
+                const meta = header.column.columnDef.meta;
+                return (
+                  <TableHead
+                    key={header.id}
+                    className={cn(
+                      meta?.headerClassName,
+                      'h-8 px-1 py-1 last:border-r-0',
+                      'bg-panel',
+                      highlighted.has(header.column.id) && 'bg-button/20',
+                    )}
+                    data-preview-column={highlighted.has(header.column.id) || undefined}
+                    data-column-id={header.column.id}
+                    data-pinned={header.column.getIsPinned() || undefined}
+                    style={{
+                      ...(meta?.headerMinWidth
+                        ? { minWidth: `${String(meta.headerMinWidth)}px` }
+                        : {}),
+                      ...(meta?.headerMaxWidth !== undefined
+                        ? {
+                            maxWidth: `${String(meta.headerMaxWidth)}px`,
+                            width: `${String(meta.headerMaxWidth)}px`,
+                            overflow: 'hidden',
+                          }
+                        : {}),
+                      ...(meta?.headerMinWidth || meta?.headerMaxWidth !== undefined
+                        ? {
+                            transition:
+                              'max-width 200ms ease, width 200ms ease, min-width 200ms ease',
+                          }
+                        : {}),
+                    }}
+                  >
+                    {header.isPlaceholder
+                      ? null
+                      : renderColumnPart(header.column.columnDef.header, header.getContext())}
+                  </TableHead>
+                );
+              })}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody className="divide-y divide-border/60 bg-surface">
+          {tableRows.map((row) => (
+            <TableRow
+              key={row.id}
+              data-row-id={row.id}
+              className={cn(
+                'cursor-pointer transition-colors duration-150 [&>td]:px-1 [&>td]:py-1',
+                hoveredRow === row.id && 'bg-panel/40',
+              )}
+              onMouseEnter={() => {
+                setHoveredRow(row.id);
+              }}
+              onMouseLeave={() => {
+                setHoveredRow((current) => (current === row.id ? null : current));
+              }}
+              onClick={() => {
+                openDetailAt(row.index);
+              }}
+            >
+              {cellsOf(row).map((cell) => {
+                const meta = cell.column.columnDef.meta;
+                return (
+                  <TableCell
+                    key={cell.id}
+                    className={cn(
+                      meta?.cellClassName,
+                      'last:border-r-0',
+                      highlighted.has(cell.column.id) && 'bg-button/10',
+                    )}
+                    style={{
+                      ...(meta?.cellMinWidth ? { minWidth: `${String(meta.cellMinWidth)}px` } : {}),
+                      ...(meta?.cellMaxWidth !== undefined
+                        ? {
+                            maxWidth: `${String(meta.cellMaxWidth)}px`,
+                            width: `${String(meta.cellMaxWidth)}px`,
+                            overflow: 'hidden',
+                          }
+                        : {}),
+                      ...(meta?.cellMinWidth || meta?.cellMaxWidth !== undefined
+                        ? {
+                            transition:
+                              'max-width 200ms ease, width 200ms ease, min-width 200ms ease',
+                          }
+                        : {}),
+                    }}
+                  >
+                    {renderColumnPart(cell.column.columnDef.cell, cell.getContext())}
+                  </TableCell>
+                );
+              })}
+            </TableRow>
+          ))}
+          {part === 'center' && tableRows.length === 0 && (
+            <TableRow>
+              <TableCell
+                colSpan={Math.max(centerColumnCount, 1)}
+                className="px-4 py-6 text-center text-body text-description"
+              >
+                {/* A failed page says so, with Retry (issue 205). */}
+                {pageError ? (
+                  <div className="mx-auto flex max-w-xl flex-col items-center gap-2 text-left">
+                    <ErrorNotice error={pageError} fallback="Couldn't load this page." />
+                    {onRetryPage ? (
+                      <Button type="button" variant="outline" size="sm" onClick={onRetryPage}>
+                        Retry
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : (
+                  'No rows to display'
+                )}
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+    );
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -634,127 +762,23 @@ export function WorkspaceTable({
   return (
     <>
       <div className="flex h-full w-full flex-col min-h-0">
-        <ScrollArea viewportRef={viewportRef} scrollbars="both" className="flex-1 bg-surface">
-          <div ref={stableTableRef}>
-            <Table disableContainer className="w-max table-auto">
-              <TableHeader className="sticky top-0 z-20 bg-panel">
-                {tableInstance.getHeaderGroups().map((hg) => (
-                  <TableRow key={hg.id}>
-                    {hg.headers.map((header) => {
-                      const meta = header.column.columnDef.meta;
-                      return (
-                        <TableHead
-                          key={header.id}
-                          className={cn(
-                            meta?.headerClassName,
-                            'h-8 px-1 py-1 last:border-r-0',
-                            'bg-panel',
-                            highlighted.has(header.column.id) && 'bg-button/20',
-                          )}
-                          data-preview-column={highlighted.has(header.column.id) || undefined}
-                          data-column-id={header.column.id}
-                          data-pinned={header.column.getIsPinned() || undefined}
-                          style={{
-                            ...(meta?.headerMinWidth
-                              ? { minWidth: `${String(meta.headerMinWidth)}px` }
-                              : {}),
-                            ...(meta?.headerMaxWidth !== undefined
-                              ? {
-                                  maxWidth: `${String(meta.headerMaxWidth)}px`,
-                                  width: `${String(meta.headerMaxWidth)}px`,
-                                  overflow: 'hidden',
-                                }
-                              : {}),
-                            ...(meta?.headerMinWidth || meta?.headerMaxWidth !== undefined
-                              ? {
-                                  transition:
-                                    'max-width 200ms ease, width 200ms ease, min-width 200ms ease',
-                                }
-                              : {}),
-                            ...getPinnedStyles(header.column, 'header'),
-                          }}
-                        >
-                          {header.isPlaceholder
-                            ? null
-                            : renderColumnPart(header.column.columnDef.header, header.getContext())}
-                        </TableHead>
-                      );
-                    })}
-                  </TableRow>
-                ))}
-              </TableHeader>
-              <TableBody className="divide-y divide-border/60 bg-surface">
-                {tableRows.map((row) => (
-                  <TableRow
-                    key={row.id}
-                    className="cursor-pointer transition-colors duration-150 hover:bg-panel/40 [&>td]:px-1 [&>td]:py-1"
-                    onClick={() => {
-                      openDetailAt(row.index);
-                    }}
-                  >
-                    {row.getVisibleCells().map((cell) => {
-                      const meta = cell.column.columnDef.meta;
-                      return (
-                        <TableCell
-                          key={cell.id}
-                          className={cn(
-                            meta?.cellClassName,
-                            'last:border-r-0',
-                            cell.column.getIsPinned() ? 'bg-surface' : undefined,
-                            highlighted.has(cell.column.id) && 'bg-button/10',
-                          )}
-                          style={{
-                            ...(meta?.cellMinWidth
-                              ? { minWidth: `${String(meta.cellMinWidth)}px` }
-                              : {}),
-                            ...(meta?.cellMaxWidth !== undefined
-                              ? {
-                                  maxWidth: `${String(meta.cellMaxWidth)}px`,
-                                  width: `${String(meta.cellMaxWidth)}px`,
-                                  overflow: 'hidden',
-                                }
-                              : {}),
-                            ...(meta?.cellMinWidth || meta?.cellMaxWidth !== undefined
-                              ? {
-                                  transition:
-                                    'max-width 200ms ease, width 200ms ease, min-width 200ms ease',
-                                }
-                              : {}),
-                            ...getPinnedStyles(cell.column, 'cell'),
-                          }}
-                        >
-                          {renderColumnPart(cell.column.columnDef.cell, cell.getContext())}
-                        </TableCell>
-                      );
-                    })}
-                  </TableRow>
-                ))}
-                {tableRows.length === 0 && (
-                  <TableRow>
-                    <TableCell
-                      colSpan={visibleColumnCount}
-                      className="px-4 py-6 text-center text-body text-description"
-                    >
-                      {/* A failed page says so, with Retry (issue 205). */}
-                      {pageError ? (
-                        <div className="mx-auto flex max-w-xl flex-col items-center gap-2 text-left">
-                          <ErrorNotice error={pageError} fallback="Couldn't load this page." />
-                          {onRetryPage ? (
-                            <Button type="button" variant="outline" size="sm" onClick={onRetryPage}>
-                              Retry
-                            </Button>
-                          ) : null}
-                        </div>
-                      ) : (
-                        'No rows to display'
-                      )}
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </ScrollArea>
+        <div ref={panesRef} className="flex min-h-0 flex-1 bg-surface">
+          {hasPinnedColumns ? (
+            <ScrollArea
+              viewportRef={pinnedViewportRef}
+              scrollbars="horizontal"
+              data-testid="pinned-columns-pane"
+              className="max-w-[50%] shrink-0 border-r-2 border-surface-border"
+            >
+              <div data-table-part="start">{renderTablePart('start')}</div>
+            </ScrollArea>
+          ) : null}
+          <ScrollArea viewportRef={viewportRef} scrollbars="both" className="min-w-0 flex-1">
+            <div ref={stableTableRef} data-table-part="center">
+              {renderTablePart('center')}
+            </div>
+          </ScrollArea>
+        </div>
         <ServerPaginationFooter
           table={tableInstance}
           pageIndex={pageIndex}

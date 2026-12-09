@@ -76,6 +76,10 @@ import { CONCORDANCE_COMBINED_NODE_KEY } from './concordanceTableDomain';
 import { concordanceDetachSort } from './concordanceTablePresentation';
 import { toastError } from '@/lib/toastError';
 import { ErrorNotice } from '@/components/errors/ErrorNotice';
+import { legendColorsFor, withLegendColor } from '../common/legendColors';
+
+/** What the dispersion legend's chosen colours are kept under (issue 557). */
+const CONCORDANCE_LEGEND_SCOPE = 'terms';
 
 /** Orchestrates the full Concordance Preview and Run All lifecycle. */
 /**
@@ -1038,6 +1042,23 @@ function ConcordanceFeature({ host }: AnalysisTabFeatureProps) {
               onToggleMatchedTexts: (matchedTexts) => {
                 setCombinedPage(1);
                 toggleMatchedTexts(matchedTexts);
+              },
+              // Colours chosen on the dispersion legend, saved with the tab
+              // (issue 557); with case ignored, under the lower-case term.
+              chosenTermColors: legendColorsFor(host.legendColors, CONCORDANCE_LEGEND_SCOPE),
+              onTermColorChange: (term, color) => {
+                host
+                  .setPresentationSettings({
+                    legendColors: withLegendColor(
+                      host.legendColors,
+                      CONCORDANCE_LEGEND_SCOPE,
+                      uncasedMatchedTexts ? term.toLowerCase() : term,
+                      color,
+                    ),
+                  })
+                  .catch((error: unknown) => {
+                    toastError(error, 'Try again.', { title: "Couldn't save the colour." });
+                  });
               },
               onBinSelect: (blockKey, index, shiftHeld) => {
                 if (blockKey === CONCORDANCE_COMBINED_NODE_KEY) setCombinedPage(1);

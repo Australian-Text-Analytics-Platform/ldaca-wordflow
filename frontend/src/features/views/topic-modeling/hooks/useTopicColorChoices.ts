@@ -1,51 +1,62 @@
 import { useState } from 'react';
 
+import type { LegendColors } from '@/api';
+import { legendColorsFor, withLegendColor } from '../../common/legendColors';
 import type { TopicColorChoices } from '../components/results/topicModelingGraph';
 
-interface TopicColorChoicesState {
+interface LeftOutState {
   analysisId: string | null;
-  byColumn: Record<string, TopicColorChoices>;
+  byColumn: Record<string, string[]>;
 }
 
-const NO_CHOICES: Record<string, TopicColorChoices> = {};
-const EMPTY_CHOICES: TopicColorChoices = { colors: {}, excluded: [] };
+const NO_LEFT_OUT: Record<string, string[]> = {};
 
 /**
- * What the user chose on the Colour by legend (Chao, 9 Dec 2026): a colour
- * for a value, and values left out of the colouring.
+ * What the user chose on the Colour by legend: a colour for a value, and
+ * values left out of the colouring.
  * Used by: TopicModelingFeature.
- * Why: like the Colour by column itself, these are view choices for one
- * Analysis, kept while its tab is open; a new run starts with the palette
- * colours and every value coloured. They are kept per column, so choosing
- * another column and coming back keeps them.
+ * Why: chosen colours belong to the value within the tab and are saved with
+ * it, so they survive a new Run and the Project being opened again (issue
+ * 557, Chao, 9 Dec 2026). Left-out values are a view of one Run, kept while
+ * the tab is open; both are kept per column.
  */
-export function useTopicColorChoices(analysisId: string | null) {
-  const [state, setState] = useState<TopicColorChoicesState>({ analysisId: null, byColumn: {} });
-  const byColumn = state.analysisId === analysisId ? state.byColumn : NO_CHOICES;
-
-  const change = (column: string, next: (choices: TopicColorChoices) => TopicColorChoices) => {
-    setState((current) => {
-      const kept = current.analysisId === analysisId ? current.byColumn : NO_CHOICES;
-      return { analysisId, byColumn: { ...kept, [column]: next(kept[column] ?? EMPTY_CHOICES) } };
-    });
-  };
+export function useTopicColorChoices(
+  analysisId: string | null,
+  saved: LegendColors | null,
+  save: (next: LegendColors) => void,
+) {
+  const [leftOut, setLeftOut] = useState<LeftOutState>({ analysisId: null, byColumn: {} });
+  const excludedByColumn = leftOut.analysisId === analysisId ? leftOut.byColumn : NO_LEFT_OUT;
 
   return {
     /** The choices for a column, or null when none were made. */
-    choicesFor: (column: string | null): TopicColorChoices | null =>
-      column === null ? null : (byColumn[column] ?? null),
+    choicesFor: (column: string | null): TopicColorChoices | null => {
+      if (column === null) return null;
+      const colors = legendColorsFor(saved, column);
+      const excluded = excludedByColumn[column] ?? [];
+      return Object.keys(colors).length === 0 && excluded.length === 0
+        ? null
+        : { colors, excluded };
+    },
     /** Gives a value its own colour; two values may share one. */
     setGroupColor: (column: string, key: string, color: string) => {
-      change(column, (choices) => ({ ...choices, colors: { ...choices.colors, [key]: color } }));
+      save(withLegendColor(saved, column, key, color));
     },
     /** Leaves a value out of the colouring, or brings it back. */
     toggleGroup: (column: string, key: string) => {
-      change(column, (choices) => ({
-        ...choices,
-        excluded: choices.excluded.includes(key)
-          ? choices.excluded.filter((excluded) => excluded !== key)
-          : [...choices.excluded, key],
-      }));
+      setLeftOut((current) => {
+        const kept = current.analysisId === analysisId ? current.byColumn : NO_LEFT_OUT;
+        const excluded = kept[column] ?? [];
+        return {
+          analysisId,
+          byColumn: {
+            ...kept,
+            [column]: excluded.includes(key)
+              ? excluded.filter((value) => value !== key)
+              : [...excluded, key],
+          },
+        };
+      });
     },
   };
 }

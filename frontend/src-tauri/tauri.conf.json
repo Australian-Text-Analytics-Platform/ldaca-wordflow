@@ -1,6 +1,6 @@
 {
   "productName": "Wordflow (by LDaCA)",
-  "version": "0.7.24",
+  "version": "0.7.25",
   "identifier": "au.edu.ldaca.wordflow",
   "build": {
     "beforeDevCommand": "pnpm dev:tauri",

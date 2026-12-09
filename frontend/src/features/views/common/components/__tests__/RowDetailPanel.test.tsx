@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -190,5 +190,47 @@ describe('RowDetailPanel', () => {
     (document.activeElement as HTMLElement | null)?.blur();
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     expect(controls.onPrevious).toHaveBeenCalledOnce();
+  });
+
+  it('keeps pinned fields at the top while stepping through rows, until it closes (issue 559)', async () => {
+    const user = userEvent.setup();
+    const row = (n: number) => ({
+      id: `row-${String(n)}`,
+      speaker: `S${String(n)}`,
+      col69: n * 10,
+    });
+    const panel = (record: Record<string, unknown>, open = true) => (
+      <RowDetailPanel
+        open={open}
+        onOpenChange={vi.fn()}
+        payload={{ record }}
+        navigation={navigation()}
+      />
+    );
+    const { rerender } = render(panel(row(1)));
+    expect(screen.queryByTestId('row-detail-pinned')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Pin col69 to the top' }));
+    const pinned = () => screen.getByTestId('row-detail-pinned');
+    expect(within(pinned()).getByText('col69')).toBeInTheDocument();
+    expect(within(pinned()).getByText('10')).toBeInTheDocument();
+    // A pinned field leaves the Metadata table.
+    expect(screen.getAllByText('col69')).toHaveLength(1);
+
+    // The next row keeps the same field pinned, with its own value.
+    rerender(panel(row(2)));
+    expect(within(pinned()).getByText('20')).toBeInTheDocument();
+    // A row without the field says so.
+    rerender(panel({ id: 'row-3', speaker: 'S3' }));
+    expect(within(pinned()).getByText('Not in this row')).toBeInTheDocument();
+
+    await user.click(within(pinned()).getByRole('button', { name: 'Unpin col69' }));
+    expect(screen.queryByTestId('row-detail-pinned')).not.toBeInTheDocument();
+
+    // Pins go when the viewer closes.
+    await user.click(screen.getByRole('button', { name: 'Pin speaker to the top' }));
+    rerender(panel(row(4), false));
+    rerender(panel(row(4)));
+    expect(screen.queryByTestId('row-detail-pinned')).not.toBeInTheDocument();
   });
 });

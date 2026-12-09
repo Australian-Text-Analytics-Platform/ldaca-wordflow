@@ -30,6 +30,7 @@ import {
 } from '../services/schemaMutations';
 import { presentError } from '@/lib/errorPresentation';
 import type { CastRequestExtras } from './useColumnMutations';
+import { normalizeNodeColor } from '@/lib/nodeColor';
 
 export interface WorkspaceDataTableHeaderInfo {
   nodeLabel: string;
@@ -78,6 +79,8 @@ interface WorkspaceSelectionTab {
   isPinned: boolean;
   /** Whether the Data Block is selected; unpinning an unselected one closes its tab. */
   isSelected: boolean;
+  /** The Data Block's colour, as in the Project Graph (issue 561), or null. */
+  color?: string | null;
 }
 
 export interface WorkspaceSelectionTabsState {
@@ -541,6 +544,7 @@ export const useWorkspaceDataTable = (): WorkspaceDataTableViewModel => {
       ),
       isPinned: pinnedNodeIds.includes(id),
       isSelected: selectedNodeIds.includes(id),
+      color: normalizeNodeColor(nodeById.get(id)?.color),
     })),
     tabPosition,
     totalTabs: tabNodeIds.length,

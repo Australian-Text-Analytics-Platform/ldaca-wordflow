@@ -551,10 +551,11 @@ are coloured by the values that remain, so you can compare two values out of
 four, or leave a single value to see which topics it is in. A bubble with none
 of the remaining values is drawn as an outline only.
 
-These choices are kept for each column while the tab is open. Like the
-**Colour by** column, they are not saved and reset when you run the analysis
-again. A downloaded graph shows the colours as chosen, with the values left
-out struck through in its legend.
+A colour you choose is saved with the tab, for that column and value: it is
+there after another run and when you open the Project again. Values left out
+are kept for each column while the tab is open, and come back when you run
+the analysis again. A downloaded graph shows the colours as chosen, with the
+values left out struck through in its legend.
 
 <h4 id="help-topic-modeling-color-by-opacity">What bubble opacity shows</h4>
 
@@ -843,10 +844,11 @@ matching topics as you type, with the same matching rules as the app's search
 with **Colour by** on, click a value in the legend to leave it out of the
 colouring or bring it back, as in the app (colours are chosen in the app
 before downloading);
-and drag to move, or
-hold Command (Mac) or Control (Windows) while scrolling to zoom. Once zoomed in,
-plain scrolling moves the graph in any direction; at full size it scrolls the
-page. **Reset view** returns to the whole graph. The last line
+and zoom with the **+** and **−** buttons, or hold Command (Mac) or Control
+(Windows) while scrolling. Once zoomed in, drag or plain scrolling moves the
+graph, up to its edges; at full size plain scrolling scrolls the page. A pinch
+on a trackpad zooms the whole page, as on any web page. **Reset view** returns
+to the whole graph. The last line
 links to the Wordflow home page. It cannot change the topics or
 add anything to a Project.
 

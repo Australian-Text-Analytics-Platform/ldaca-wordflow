@@ -9,6 +9,7 @@ import {
 } from '@/api';
 import type {
   AnalysisKind,
+  LegendColors,
   Tab,
   TabResource,
   TopicModelingProjectionSelection,
@@ -58,6 +59,7 @@ interface TabPresentationPatch {
   wordsPerTopic?: number;
   projectionSelection?: TopicModelingProjectionSelection | null;
   topicNames?: TopicModelingTopicNames | null;
+  legendColors?: LegendColors | null;
 }
 
 interface LocalTabState {
@@ -104,7 +106,11 @@ function presentationUpdate(
         ? {}
         : { projection_selection: patch.projectionSelection }),
       ...(patch.topicNames === undefined ? {} : { topic_names: patch.topicNames }),
+      ...(patch.legendColors === undefined ? {} : { legend_colors: patch.legendColors }),
     };
+  }
+  if ((kind === 'concordance' || kind === 'sequential') && patch.legendColors !== undefined) {
+    return { kind, legend_colors: patch.legendColors };
   }
   throw new Error(`Tab kind ${kind} has no presentation settings`);
 }
@@ -127,8 +133,15 @@ function withPresentationPatch(tab: Tab, patch: TabPresentationPatch): Tab {
           ? {}
           : { projection_selection: patch.projectionSelection }),
         ...(patch.topicNames === undefined ? {} : { topic_names: patch.topicNames }),
+        ...(patch.legendColors === undefined ? {} : { legend_colors: patch.legendColors }),
       },
     };
+  }
+  if (
+    (tab.settings.kind === 'concordance' || tab.settings.kind === 'sequential') &&
+    patch.legendColors !== undefined
+  ) {
+    return { ...tab, settings: { ...tab.settings, legend_colors: patch.legendColors } };
   }
   return tab;
 }

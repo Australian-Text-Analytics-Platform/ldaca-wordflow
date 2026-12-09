@@ -20,7 +20,12 @@
  * ownership or persisted state.
  */
 import { useEffect, useRef, type ComponentType } from 'react';
-import type { Analysis, TopicModelingProjectionSelection, TopicModelingTopicNames } from '@/api';
+import type {
+  Analysis,
+  LegendColors,
+  TopicModelingProjectionSelection,
+  TopicModelingTopicNames,
+} from '@/api';
 import { useWorkspaceData } from '@/features/workspace/common/hooks/useWorkspaceData';
 import { useUserPreferences } from '@/features/preferences/useUserPreferences';
 import { useTabAnalysisForest } from '../hooks/useTabAnalysisForest';
@@ -48,6 +53,8 @@ interface AnalysisFeatureHost {
   topicModelingWordsPerTopic: number | null;
   topicModelingProjectionSelection: TopicModelingProjectionSelection | null;
   topicModelingTopicNames: TopicModelingTopicNames | null;
+  /** Legend colours chosen in this tab, saved with the Project (issue 557). */
+  legendColors: LegendColors | null;
   setInputSet: (selectorId: string, inputs: AnalysisTabInput[]) => void;
   setSetting: (key: string, value: string) => void;
   setCorrectionColumn: (nodeId: string, column: string | null) => Promise<void>;
@@ -57,6 +64,7 @@ interface AnalysisFeatureHost {
     wordsPerTopic?: number;
     projectionSelection?: TopicModelingProjectionSelection | null;
     topicNames?: TopicModelingTopicNames | null;
+    legendColors?: LegendColors | null;
   }) => Promise<void>;
   refreshAnalyses: () => void;
 }
@@ -160,6 +168,7 @@ export function AnalysisTabsHost({ tabGroup, Feature }: AnalysisTabsHostProps) {
             topicModelingWordsPerTopic: activeTab.wordsPerTopic,
             topicModelingProjectionSelection: activeTab.projectionSelection,
             topicModelingTopicNames: activeTab.topicNames,
+            legendColors: activeTab.legendColors,
             setInputSet: (selectorId, inputs) => {
               setTabInputSet(activeTab.tab_id, selectorId, inputs);
             },

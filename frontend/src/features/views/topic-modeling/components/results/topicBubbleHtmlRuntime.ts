@@ -275,6 +275,8 @@ export function runTopicBubbleHtml(
   );
   let drag: { x: number; y: number } | null = null;
   svg.addEventListener('pointerdown', (event) => {
+    // A drag moves the chart, not a text selection across the page.
+    event.preventDefault();
     drag = { x: event.clientX, y: event.clientY };
     svg.setPointerCapture(event.pointerId);
   });
@@ -284,10 +286,29 @@ export function runTopicBubbleHtml(
     view.x -= ((event.clientX - drag.x) / box.width) * view.width;
     view.y -= ((event.clientY - drag.y) / box.height) * view.height;
     drag = { x: event.clientX, y: event.clientY };
+    // A drag stays within the chart's edges, as zooming does (issue 556).
+    clampView();
     applyView();
   });
   svg.addEventListener('pointerup', () => {
     drag = null;
+  });
+  // Zoom buttons (issue 556): about the middle of what is shown.
+  const zoomBy = (factor: number) => {
+    const middleX = view.x + view.width / 2;
+    const middleY = view.y + view.height / 2;
+    view.width = Math.min(payload.width, view.width * factor);
+    view.height = Math.min(payload.height, view.height * factor);
+    view.x = middleX - view.width / 2;
+    view.y = middleY - view.height / 2;
+    clampView();
+    applyView();
+  };
+  document.querySelector('#zoom-in')?.addEventListener('click', () => {
+    zoomBy(0.8);
+  });
+  document.querySelector('#zoom-out')?.addEventListener('click', () => {
+    zoomBy(1 / 0.8);
   });
   document.querySelector('#reset')?.addEventListener('click', () => {
     view.x = 0;

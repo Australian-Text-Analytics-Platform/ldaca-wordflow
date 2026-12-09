@@ -72,6 +72,7 @@ import {
   MAX_TRENDS_GROUPS,
   uniqueValueCountQuery,
 } from './trendsGroups';
+import { withLegendColor } from '../common/legendColors';
 
 /**
  * Renders the sequential-analysis workflow for live trends and result exploration.
@@ -493,8 +494,19 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
     selectedPeriodIndices,
     ungroupedLabel: resultNodeInfo?.name,
     scale,
+    legendColors: host.legendColors,
   });
   const { summary } = chartModel;
+  // A colour chosen on the legend is saved with the tab (issue 557).
+  const changeGroupColor = (label: string, color: string) => {
+    host
+      .setPresentationSettings({
+        legendColors: withLegendColor(host.legendColors, chartModel.legendScope, label, color),
+      })
+      .catch((error: unknown) => {
+        toastError(error, 'Try again.', { title: "Couldn't save the colour." });
+      });
+  };
 
   const resultsSummary = summary.timeColumn
     ? summary.columnType === 'numeric'
@@ -734,6 +746,7 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
             addToWorkspaceDisabled={chartModel.eligibleDocumentCount === 0}
             dataResetKey={tabTaskId ?? 'trends-result'}
             onToggleGroupIndices={chartControls.toggleGroupIndices}
+            onGroupColorChange={changeGroupColor}
             onUncasedChange={chartControls.setUncasedGroups}
             onPeriodClick={(index, shiftHeld) => {
               chartControls.selectPeriod(index, shiftHeld, chartModel.chartData.length);

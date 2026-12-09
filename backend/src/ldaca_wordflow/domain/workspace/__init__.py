@@ -41,6 +41,7 @@ from .tab import (
     TokenFrequencyTabSettings,
     TopicModelingProjectionSelection,
     TopicModelingTabSettings,
+    LegendColors,
     TopicModelingTopicNames,
     UnavailableTab,
 )
@@ -163,6 +164,7 @@ __all__ = [
     "TabResource",
     "TabSettings",
     "TopicModelingProjectionSelection",
+    "LegendColors",
     "TopicModelingTopicNames",
     "TokenFrequencyAnalysisRequest",
     "TokenFrequencyTabSettings",

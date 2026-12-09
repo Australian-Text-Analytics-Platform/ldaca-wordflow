@@ -205,7 +205,7 @@ The **Data Editor** fills the bottom-right area. It shows a Data Block as a tabl
   | list | List (of text, or of other values) |
   | pie chart | Topic coverage |
 
-  Use the pin button to keep a column at the left edge, click the sort button (the up and down arrows) to sort the table by that column (empty cells stay at the bottom either way), and expand or collapse a wide column. Any column whose values are too long for about 45 characters, a text column or a metadata column such as a file address, is shown at a limited width with its values cut short; the expand button in its header shows more, and resting the pointer on a cell shows the whole value. These operations update the selected Data Block without creating a new one.
+  Use the pin button to keep a column at the left edge. Pinned columns take at most half the Data Editor's width; when they need more, they scroll sideways on their own, while the other columns scroll in the rest and rows stay aligned. Click the sort button (the up and down arrows) to sort the table by that column (empty cells stay at the bottom either way), and expand or collapse a wide column. Any column whose values are too long for about 45 characters, a text column or a metadata column such as a file address, is shown at a limited width with its values cut short; the expand button in its header shows more, and resting the pointer on a cell shows the whole value. These operations update the selected Data Block without creating a new one.
 
 ![Column headers: pin, name, sort, data type, and settings](tutorials/assets/ui/column_header.png)
 
@@ -247,6 +247,7 @@ The **Data Editor** fills the bottom-right area. It shows a Data Block as a tabl
   - **Metadata**: shows all remaining columns as a two-column key/value table, making it easy to inspect metadata columns such as speaker, date, or source alongside the document text.
 - Use **Previous row** and **Next row** at the bottom of the Row Details panel to review adjacent displayed rows. The Data Editor changes table pages automatically when you move past the first or last row on a page.
 - The Left and Right arrow keys do the same, in every window with these buttons (Row Details, the Topic Modelling document view's **Previous passage** and **Next passage**, and the Concordance, Quotation and Annotation row views). While you are typing in a field or using a menu, the arrow keys stay with that control.
+- To check the same fields in row after row, click the pin beside a field's name. Pinned fields move to a **Pinned** list at the top of the panel and stay there as you step through rows, in every tool's Row Details. Click the pin again to unpin a field; pins are cleared when the panel closes.
 
 ![Row Details panel](tutorials/assets/ui/row_details.png)
 

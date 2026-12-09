@@ -644,8 +644,13 @@ function TopicModelingFeature({ host }: AnalysisTabFeatureProps) {
     column: string | null;
   }>({ analysisId: null, column: null });
   const colorByColumn = colorBySelection.analysisId === tabTaskId ? colorBySelection.column : null;
-  // Colours chosen and values left out on the legend, kept like the column.
-  const colorChoices = useTopicColorChoices(tabTaskId);
+  // Colours chosen on the legend are saved with the tab (issue 557); values
+  // left out are kept like the column, while the tab is open.
+  const colorChoices = useTopicColorChoices(tabTaskId, host.legendColors, (next) => {
+    host.setPresentationSettings({ legendColors: next }).catch((error: unknown) => {
+      toastError(error, 'Try again.', { title: "Couldn't save the colour." });
+    });
+  });
   const colorBy = useTopicColorGroups({
     workspaceId: currentWorkspaceId,
     analysisId: tabTaskId,

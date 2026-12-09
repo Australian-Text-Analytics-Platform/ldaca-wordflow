@@ -35,6 +35,8 @@ export interface SequentialAnalysisResultsPanelProps {
   dataResetKey: string;
 
   onToggleGroupIndices: (groupIndices: readonly number[]) => void;
+  /** Saves a colour chosen on the legend for a group, by its name (issue 557). */
+  onGroupColorChange?: (label: string, color: string) => void;
   onUncasedChange: (value: boolean) => void;
   onPeriodClick: (index: number, shiftHeld: boolean) => void;
   onClearSelection: () => void;
@@ -60,6 +62,7 @@ export function SequentialAnalysisResultsPanel({
   addToWorkspaceDisabled,
   dataResetKey,
   onToggleGroupIndices,
+  onGroupColorChange,
   onUncasedChange,
   onPeriodClick,
   onClearSelection,
@@ -92,6 +95,7 @@ export function SequentialAnalysisResultsPanel({
           minimumGroupCount={minimumGroupCount}
           onMinimumGroupCountChange={onMinimumGroupCountChange}
           onToggleGroupIndices={onToggleGroupIndices}
+          onGroupColorChange={onGroupColorChange}
           onUncasedChange={onUncasedChange}
           onPeriodClick={onPeriodClick}
           onClearSelection={onClearSelection}
