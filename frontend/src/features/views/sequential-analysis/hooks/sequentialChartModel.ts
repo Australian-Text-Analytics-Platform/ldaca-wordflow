@@ -298,7 +298,7 @@ export interface BuildSequentialChartModelInput {
  * What chosen legend colours are kept under: the grouping columns, so a
  * value keeps its colour for as long as the tab groups by the same columns.
  */
-export const sequentialLegendScope = (groupBy: readonly string[]): string =>
+const sequentialLegendScope = (groupBy: readonly string[]): string =>
   groupBy.length > 0 ? groupBy.join(', ') : '(ungrouped)';
 
 export interface SequentialChartModel {

@@ -26,10 +26,3 @@ export const withLegendColor = (
   key: string,
   color: string,
 ): LegendColors => ({ ...saved, [scope]: { ...saved?.[scope], [key]: color } });
-
-/** A value's chosen colour, or the colour the chart would give it. */
-export const legendColorOr = (
-  chosen: Record<string, string>,
-  key: string,
-  fallback: string,
-): string => chosen[key] ?? fallback;
