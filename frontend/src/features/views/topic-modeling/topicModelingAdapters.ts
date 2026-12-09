@@ -1,9 +1,5 @@
 import type { TopicModelingTopic } from '@/api';
 
-export function topicRepresentativeText(topic: TopicModelingTopic): string {
-  return topic.representative_words.map((term) => term.word).join(', ');
-}
-
 /**
  * Splits a search into its terms at spaces, commas and other punctuation
  * (issue 434): "chil, home house" is three terms. `*`, `?` and `\` stay in

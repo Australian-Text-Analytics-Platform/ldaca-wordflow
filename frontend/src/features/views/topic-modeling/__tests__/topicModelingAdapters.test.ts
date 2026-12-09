@@ -6,7 +6,6 @@ import {
   matchedTopicWords,
   sliceTopicRepresentativeWords,
   topicMatchColorVariable,
-  topicRepresentativeText,
   topicSearchTerms,
 } from '../topicModelingAdapters';
 
@@ -35,7 +34,6 @@ describe('topic representative-word projections', () => {
       'policy',
       'future',
     ]);
-    expect(topicRepresentativeText(displayed[0]!)).toBe('climate, policy, future');
   });
 
   it('keeps all filtered candidates available beside the visual projection', () => {

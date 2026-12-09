@@ -135,6 +135,23 @@ describe('tokenFrequencyExport', () => {
     expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:svg-export');
   });
 
+  it('sizes a word cloud with no width, height or layout at 400 by 200, not from its viewBox', async () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 123 67');
+
+    downloadWordCloudAs(svg, {
+      displayName: 'Sample Node',
+      fallbackKey: 'sample-node',
+      format: 'svg',
+    });
+
+    const blob = createObjectURLMock.mock.calls.at(-1)?.[0] as Blob;
+    const text = await blob.text();
+    expect(text).toContain('width="400"');
+    expect(text).toContain('height="200"');
+    expect(text).not.toContain('width="123"');
+  });
+
   it('bundles a primary export and stop words into a single zip download', async () => {
     vi.useRealTimers();
     usingFakeTimers = false;

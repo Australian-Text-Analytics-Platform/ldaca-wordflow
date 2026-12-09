@@ -26,7 +26,6 @@ declare global {
 export interface ApiEnvOptions {
   explicitBase?: string; // override (useful for tests)
   windowLocation?: Location; // injection for testability
-  localStorageGet?: (k: string) => string | null; // allow mock
 }
 
 /** Resolves the dev backend port used when the SPA is served separately from FastAPI. */

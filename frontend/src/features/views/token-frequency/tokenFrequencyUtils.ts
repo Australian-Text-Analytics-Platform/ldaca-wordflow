@@ -40,21 +40,6 @@ export const buildSelectionNameById = (
   return mapping;
 };
 
-/** Creates a stable cache key for selection display-name mappings. */
-/**
- * Used by: tokenFrequencyUtils.test.ts.
- */
-export const buildSelectionNameKey = (
-  selectedNodes: (NodeNameEntry | null | undefined)[],
-  panelSelectedNodes?: (NodeNameEntry | null | undefined)[] | null,
-): string => {
-  const mapping = buildSelectionNameById(selectedNodes, panelSelectedNodes);
-  return Object.keys(mapping)
-    .sort()
-    .map((nodeId) => `${nodeId}:${String(mapping[nodeId])}`)
-    .join('|');
-};
-
 /** Resolves the selected token-frequency node ids used for ordering and submission. */
 /**
  * Used by: TokenFrequencyFeature.tsx and tokenFrequencyUtils.test.ts because

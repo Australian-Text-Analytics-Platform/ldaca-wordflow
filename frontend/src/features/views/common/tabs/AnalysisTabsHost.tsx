@@ -70,8 +70,6 @@ export interface AnalysisTabsHostProps {
   tabGroup: string;
   /** The single-analysis panel mounted for the active tab. */
   Feature: ComponentType<AnalysisTabFeatureProps>;
-  /** A cross-view handoff may target a newly created tab before this host mounts. */
-  preferredTabId?: string | null;
 }
 
 /**
@@ -80,11 +78,7 @@ export interface AnalysisTabsHostProps {
  * keyed feature panel both need the same live tab list, active id, and mutators.
  * Flow: read tab group → ensure a tab exists → render optional bar + keyed panel.
  */
-export function AnalysisTabsHost({
-  tabGroup,
-  Feature,
-  preferredTabId = null,
-}: AnalysisTabsHostProps) {
+export function AnalysisTabsHost({ tabGroup, Feature }: AnalysisTabsHostProps) {
   const { currentWorkspaceId } = useWorkspaceData();
   const { preferences } = useUserPreferences();
   const analysisMultiTabEnabled = preferences.analysis_multi_tab_enabled ?? true;
@@ -123,27 +117,13 @@ export function AnalysisTabsHost({
     }
   }, [currentWorkspaceId, tabGroup, isLoading, tabs.length, createTab]);
 
-  useEffect(() => {
-    if (
-      preferredTabId &&
-      preferredTabId !== activeTabId &&
-      tabs.some((tab) => tab.tab_id === preferredTabId)
-    ) {
-      setActiveTab(preferredTabId);
-    }
-  }, [activeTabId, preferredTabId, setActiveTab, tabs]);
-
   // Disabled mode hides chrome only for the ordinary one-tab case. Programmatic
   // flows may still create additional tabs, which must immediately reveal the
   // complete tab UI so every persisted tab stays reachable.
   const showTabChrome = analysisMultiTabEnabled || tabs.length > 1;
   // Each tool can hold many tabs; the hint offers Turn off tabs (issue 359).
   useProgressiveContextualHints(showTabChrome ? [CONTEXTUAL_HINT_IDS.analysisTabs.newTab] : []);
-  const preferredTab = preferredTabId
-    ? (tabs.find((tab) => tab.tab_id === preferredTabId) ?? null)
-    : null;
-  const effectiveActiveTabId = preferredTab?.tab_id ?? activeTabId;
-  const activeTab = preferredTab ?? tabs.find((tab) => tab.tab_id === activeTabId) ?? null;
+  const activeTab = tabs.find((tab) => tab.tab_id === activeTabId) ?? null;
   const analysisForest = useTabAnalysisForest(
     activeTab ? (currentWorkspaceId ?? null) : null,
     activeTab?.tab_id ?? '__inactive__',
@@ -152,7 +132,7 @@ export function AnalysisTabsHost({
   return (
     <AnalysisTabbedPanel
       tabs={tabs}
-      activeTabId={effectiveActiveTabId}
+      activeTabId={activeTabId}
       onSelect={setActiveTab}
       onClose={closeTab}
       onCreate={() => {

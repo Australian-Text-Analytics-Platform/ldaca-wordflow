@@ -47,7 +47,7 @@ import { useTopicModelingTaskFlow } from './hooks/useTopicModelingTaskFlow';
 import {
   CHARACTERS_PER_TOKEN,
   segmentEstimateQuery,
-  suggestedTopicSampleSize,
+  TOPIC_SAMPLE_SUGGESTION,
 } from './topicSampling';
 import {
   nextTopicProjectionAttempt,
@@ -370,7 +370,7 @@ function TopicModelingFeature({ host }: AnalysisTabFeatureProps) {
             0,
           ) / CHARACTERS_PER_TOKEN,
         );
-  const suggestedSampleSize = suggestedTopicSampleSize(estimatedSegmentCount);
+  const suggestedSampleSize = TOPIC_SAMPLE_SUGGESTION;
   // Remote GPU (issue 412 follow-up): only while an endpoint serves the model.
   const embeddingEndpoints = useEmbeddingEndpoints();
   // A slow run that read its text on this computer's processor: suggest a

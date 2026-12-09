@@ -37,6 +37,23 @@ describe('chartExport', () => {
     expect(text).toContain('Alpha');
   });
 
+  it('sizes a chart with no width, height or layout at 800 by 400, not from its viewBox', async () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 123 67');
+    svg.innerHTML = '<path d="M0 10 L100 20" />';
+
+    const { blob } = await buildChartBlob(svg, {
+      nodeName: 'Corpus',
+      toolSuffix: 'trends',
+      format: 'svg',
+    });
+    const text = await blob.text();
+
+    expect(text).toContain('width="800"');
+    expect(text).toContain('height="400"');
+    expect(text).not.toContain('width="123"');
+  });
+
   it.each([
     ['png', 'image/png'],
     ['jpeg', 'image/jpeg'],

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { createWildcardMatcher, filterByWildcard } from '../wildcardFilter';
+import { createWildcardMatcher } from '../wildcardFilter';
+
+/** Filters as the column pickers do with the matcher. */
+const filterByWildcard = (values: string[], query: string): string[] => {
+  const matches = createWildcardMatcher(query);
+  return matches ? values.filter(matches) : values;
+};
 
 const COLUMNS = [
   'speaker_id',
@@ -18,7 +24,7 @@ describe('createWildcardMatcher', () => {
   });
 });
 
-describe('filterByWildcard', () => {
+describe('createWildcardMatcher filtering', () => {
   it('returns every value when the query is blank', () => {
     expect(filterByWildcard(COLUMNS, '  ')).toEqual(COLUMNS);
   });

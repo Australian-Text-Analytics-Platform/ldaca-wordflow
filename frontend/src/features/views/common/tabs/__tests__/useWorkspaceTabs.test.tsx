@@ -176,6 +176,35 @@ describe('useWorkspaceTabs', () => {
     });
   });
 
+  it('opens a tab another tool created, such as a Frequency handoff, when its view mounts', async () => {
+    mocks.createTab.mockImplementation(async () => {
+      mocks.listTabs.mockResolvedValue({
+        data: [serverTab('tab-1'), serverTab('tab-2')],
+        error: undefined,
+      });
+      return { data: serverTab('tab-2'), error: undefined };
+    });
+    // Frequency creates the Concordance tab while the Concordance view is closed.
+    let view = renderHook(() => useWorkspaceTabs('workspace-1', 'concordance'), {
+      wrapper,
+    });
+    await waitFor(() => expect(view.result.current.tabs).toHaveLength(1));
+    await act(async () => {
+      await view.result.current.createTab('From Frequency');
+    });
+    view.unmount();
+
+    // The Concordance view opens afterwards.
+    view = renderHook(() => useWorkspaceTabs('workspace-1', 'concordance'), {
+      wrapper,
+    });
+
+    await waitFor(() => {
+      expect(view.result.current.tabs).toHaveLength(2);
+      expect(view.result.current.activeTabId).toBe('tab-2');
+    });
+  });
+
   it('creates, renames, and deletes durable tabs through canonical endpoints', async () => {
     const { result } = renderHook(() => useWorkspaceTabs('workspace-1', 'concordance'), {
       wrapper,

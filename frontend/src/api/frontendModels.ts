@@ -24,7 +24,6 @@ import type {
   QuotationEngineSelection,
   WorkspaceNodeInfo,
   ListWorkspacesResponse,
-  UnavailableWorkspaceListItem,
   UnavailableDataBlock,
 } from './generated/types.gen';
 import type { ArrowField } from '@/lib/arrow/arrowTable';
@@ -94,9 +93,6 @@ export interface WorkspaceGraphResponse {
   unavailableNodes?: UnavailableDataBlock[];
 }
 export type WorkspaceSummary = AvailableWorkspaceListItem & { availability: 'available' };
-export type UnavailableWorkspaceSummary = UnavailableWorkspaceListItem & {
-  availability: 'unavailable';
-};
 export type WorkspaceCatalogueItem = ListWorkspacesResponse[number];
 
 export interface FileTreeNodeResponse {
@@ -140,7 +136,6 @@ export type PolarsExpressionRequest = Pick<
   ExpressionNodeCreateRequest,
   'context' | 'expressions' | 'group_by' | 'name'
 >;
-export type PolarsExpressionApplyResponse = WorkspaceNodeInfo;
 export type TokenFrequencyRequest = TokenFrequencyAnalysisRequest;
 export type TopicModelingRequest = TopicModelingAnalysisRequest;
 export type QuotationEngineConfig = QuotationEngineSelection;

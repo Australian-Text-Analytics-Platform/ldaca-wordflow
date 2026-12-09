@@ -219,9 +219,7 @@ export function ConcordanceDispersionNodeBlock({
           pageSizeLabel={
             reviewRowUnit === null
               ? 'Documents per page'
-              : panelSelectedNodes.length > 1
-                ? `${reviewRowUnit === 'documents' ? 'Documents' : 'Matches'} per page`
-                : `${reviewRowUnit === 'documents' ? 'Documents' : 'Matches'} per page`
+              : `${reviewRowUnit === 'documents' ? 'Documents' : 'Matches'} per page`
           }
           pageSizeOptions={[...PAGE_SIZE_OPTIONS_DEFAULT]}
           loading={combinedLoading}
@@ -398,9 +396,7 @@ export function ConcordanceDispersionNodeBlock({
         pageSizeLabel={
           reviewRowUnit === null
             ? 'Documents per page'
-            : panelSelectedNodes.length > 1
-              ? `${reviewRowUnit === 'documents' ? 'Documents' : 'Matches'} per page`
-              : `${reviewRowUnit === 'documents' ? 'Documents' : 'Matches'} per page`
+            : `${reviewRowUnit === 'documents' ? 'Documents' : 'Matches'} per page`
         }
         pageSizeOptions={[...PAGE_SIZE_OPTIONS_DEFAULT]}
         loading={nodeIsLoading}

@@ -648,7 +648,7 @@ export function WorkspaceTable({
                           className={cn(
                             meta?.headerClassName,
                             'h-8 px-1 py-1 last:border-r-0',
-                            header.column.getIsPinned() ? 'bg-panel' : 'bg-panel',
+                            'bg-panel',
                             highlighted.has(header.column.id) && 'bg-button/20',
                           )}
                           data-preview-column={highlighted.has(header.column.id) || undefined}

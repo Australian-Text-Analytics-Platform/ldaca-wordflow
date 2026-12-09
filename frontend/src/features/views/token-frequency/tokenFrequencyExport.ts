@@ -411,27 +411,17 @@ export type FrequencyFormat = 'csv' | 'markdown';
 /** Serializes the live word-cloud SVG with concrete dimensions for export rendering. */
 /**
  * Used by token-frequency download builders in this module.
- * Flow: read explicit/client/viewBox dimensions, clone the SVG with xmlns and dimensions, then serialize it with XMLSerializer.
+ * Flow: read explicit or client dimensions, clone the SVG with xmlns and dimensions, then serialize it with XMLSerializer.
  */
 const serializeSvg = (svg: SVGSVGElement): { svgString: string; width: number; height: number } => {
-  let width = Number(svg.getAttribute('width')) || svg.clientWidth || 400;
-  let height = Number(svg.getAttribute('height')) || svg.clientHeight || 200;
-  const viewBox = svg.getAttribute('viewBox');
-
-  if ((!width || !height) && viewBox) {
-    const parts = viewBox.split(' ').map((part) => Number(part));
-    if (parts.length === 4) {
-      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- a 0/NaN viewBox dimension must fall back to the existing width, so falsy values must fall through (?? would keep them)
-      width = parts[2] || width;
-      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- a 0/NaN viewBox dimension must fall back to the existing height, so falsy values must fall through (?? would keep them)
-      height = parts[3] || height;
-    }
-  }
+  // The viewBox is not read: a word cloud with no size of its own exports at 400 x 200.
+  const width = Number(svg.getAttribute('width')) || svg.clientWidth || 400;
+  const height = Number(svg.getAttribute('height')) || svg.clientHeight || 200;
 
   const clone = svg.cloneNode(true) as SVGSVGElement;
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-  if (width) clone.setAttribute('width', String(width));
-  if (height) clone.setAttribute('height', String(height));
+  clone.setAttribute('width', String(width));
+  clone.setAttribute('height', String(height));
 
   return { svgString: new XMLSerializer().serializeToString(clone), width, height };
 };

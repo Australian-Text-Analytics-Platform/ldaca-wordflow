@@ -72,7 +72,17 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         const failureTime = Date.now();
         refreshFailures += 1;
         const current = get().session;
-        if (current && !treatAsBootstrap && refreshFailures < REFRESH_FAILURE_THRESHOLD) {
+        if (treatAsBootstrap || refreshFailures >= REFRESH_FAILURE_THRESHOLD) {
+          set({
+            session: current,
+            phase: {
+              status: 'fatal',
+              attempts: bootstrapAttempts,
+              lastFailureAt: failureTime,
+              error: message,
+            },
+          });
+        } else {
           set({
             phase: {
               status: 'degraded',
@@ -82,28 +92,6 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
               error: message,
             },
           });
-        } else {
-          if (refreshFailures >= REFRESH_FAILURE_THRESHOLD || treatAsBootstrap) {
-            set({
-              session: current,
-              phase: {
-                status: 'fatal',
-                attempts: bootstrapAttempts,
-                lastFailureAt: failureTime,
-                error: message,
-              },
-            });
-          } else {
-            set({
-              phase: {
-                status: 'degraded',
-                info: current,
-                attempts: refreshFailures,
-                lastFailureAt: failureTime,
-                error: message,
-              },
-            });
-          }
         }
         throw error;
       } finally {
