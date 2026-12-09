@@ -108,12 +108,6 @@ class WorkspaceArchiveStorage(Protocol):
         workspace_id: uuid.UUID,
     ) -> AbstractAsyncContextManager[Any]: ...
 
-    async def resolve_owned_workspace_dir(
-        self,
-        user_id: str,
-        workspace_id: uuid.UUID,
-    ) -> Path: ...
-
     def closed_read_context(
         self,
         user_id: str,

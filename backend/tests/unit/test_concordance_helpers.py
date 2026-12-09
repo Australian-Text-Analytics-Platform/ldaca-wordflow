@@ -3,24 +3,43 @@ import pytest
 from ldaca_wordflow.analysis.concordance_core import (
     build_concordance_lazyframe,
     build_concordance_search_pattern,
+    _serialize_grouped_concordance_rows,
     compute_concordance_page,
-    concordance_non_empty_expr,
 )
 from ldaca_wordflow.shared.errors import InvalidInputError
 
 
-def test_filter_concordance_rows_removes_blank_entries():
+def _hit(matched: str | None, left: str | None, right: str | None) -> dict:
+    return {
+        "left_context": left,
+        "matched_text": matched,
+        "right_context": right,
+        "start_idx": 0,
+        "end_idx": 1,
+        "l1": None,
+        "r1": None,
+    }
+
+
+def test_preview_drops_blank_hits_and_documents_left_with_none():
+    """Preview keeps a hit with any text: matched, or context only."""
+
     df = pl.DataFrame(
         {
-            "CONC_matched_text": ["alpha", None, "   ", ""],
-            "CONC_left_context": ["", "", "", ""],
-            "CONC_right_context": ["", "context", "\t", None],
+            "doc": ["one", "two", "three"],
+            "concordance": [
+                [_hit("alpha", "", ""), _hit("   ", "", "\t")],
+                [_hit(None, "", "context")],
+                [_hit("", "", None)],
+            ],
         }
     )
 
-    filtered = df.filter(concordance_non_empty_expr())
+    grouped, _columns = _serialize_grouped_concordance_rows(df)
 
-    assert filtered.height == 2
+    assert [[hit["doc"] for hit in group] for group in grouped] == [["one"], ["two"]]
+    assert grouped[0][0]["CONC_matched_text"] == "alpha"
+    assert grouped[1][0]["CONC_right_context"] == "context"
 
 
 def test_build_concordance_search_pattern_wraps_whole_word_literals():

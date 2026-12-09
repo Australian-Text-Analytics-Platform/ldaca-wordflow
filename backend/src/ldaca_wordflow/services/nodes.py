@@ -589,20 +589,6 @@ class NodeService:
             info = await self._run_io(canonical_node_info, node)
         return WorkspaceNodeInfo.model_validate(info), lease.revision
 
-    async def edit(
-        self,
-        user_id: str,
-        workspace_id: uuid.UUID,
-        node_id: uuid.UUID,
-        request: NodeEditRequest,
-    ) -> tuple[WorkspaceNodeInfo, int]:
-        """Replace one Data Block plan without changing its graph identity."""
-
-        info, revision, _report = await self.edit_with_report(
-            user_id, workspace_id, node_id, request
-        )
-        return info, revision
-
     async def edit_with_report(
         self,
         user_id: str,

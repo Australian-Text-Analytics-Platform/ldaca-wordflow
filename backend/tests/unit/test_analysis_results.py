@@ -23,7 +23,7 @@ from ldaca_wordflow.services.analysis_results import (
     _projected_artifact_page,
     _projected_artifact_schema,
     _query_topics as _query_topics_impl,
-    _sort_and_page,
+    _sort_rows,
 )
 from ldaca_wordflow.services.topic_projection_cache import TopicProjectionBasisCache
 from ldaca_wordflow.shared.errors import (
@@ -457,10 +457,8 @@ def test_result_sort_preserves_numeric_order_and_keeps_nulls_last(
         {"value": 2},
     ]
 
-    page, _pagination = _sort_and_page(
+    page = _sort_rows(
         rows,
-        page=1,
-        page_size=10,
         sort_by="value",
         descending=descending,
         columns={"value"},
@@ -471,10 +469,8 @@ def test_result_sort_preserves_numeric_order_and_keeps_nulls_last(
 
 def test_result_sort_rejects_unknown_columns() -> None:
     with pytest.raises(InvalidInputError):
-        _sort_and_page(
+        _sort_rows(
             [{"value": 1}],
-            page=1,
-            page_size=10,
             sort_by="missing",
             descending=False,
             columns={"value"},

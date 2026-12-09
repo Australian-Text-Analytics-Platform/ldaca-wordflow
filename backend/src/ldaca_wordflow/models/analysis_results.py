@@ -206,13 +206,6 @@ class StoredArtifactIdentity(_StrictModel):
     media_type: str | None = Field(default=None, max_length=200)
 
 
-class ResultPagination(_StrictModel):
-    page: int = Field(ge=1)
-    page_size: int = Field(ge=1)
-    total_rows: int = Field(ge=0)
-    total_pages: int = Field(ge=0)
-
-
 class SourcePagePagination(_StrictModel):
     page: int = Field(ge=1)
     page_size: int = Field(ge=1)
@@ -1016,7 +1009,6 @@ __all__ = [
     "RunAllSourceDescriptor",
     "RunAllSourceTable",
     "PreviewReadyStoredResult",
-    "ResultPagination",
     "SequentialResult",
     "SequentialDataBlockCreationResult",
     "SequentialSourceDescriptor",

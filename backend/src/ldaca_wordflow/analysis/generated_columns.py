@@ -301,46 +301,6 @@ def tokenization_column_name(source_column: str, model: str) -> str:
     return TOKENIZATION_SEPARATOR.join((TOKENS_COLUMN_MARKER, source_column, model))
 
 
-def tokens_struct_dtype() -> pl.DataType:
-    """The canonical Polars dtype for a tokens-with-offsets column.
-
-    ``List[Struct{token: String, start: Int64, end: Int64}]`` — must match
-    the Rust output type emitted by ``polars_text::expressions::
-    list_token_struct_output``. Tests assert schema equality, so keep these
-    two definitions in sync.
-
-    """
-    return pl.List(
-        pl.Struct(
-            [
-                pl.Field(TOKENS_TOKEN_FIELD, pl.String),
-                pl.Field(TOKENS_START_FIELD, pl.Int64),
-                pl.Field(TOKENS_END_FIELD, pl.Int64),
-            ]
-        )
-    )
-
-
-def tokens_struct_projection(struct_column: str) -> tuple[pl.Expr, ...]:
-    """Project the struct fields out of a tokens row (list-of-struct).
-
-    Returns expressions that, applied after ``.explode(struct_column)``,
-    flatten each token into separate ``token`` / ``start`` / ``end``
-    columns. Useful for ad-hoc inspection; production token-consuming
-    paths typically operate on the list-of-struct directly.
-
-    """
-    return (
-        pl.col(struct_column)
-        .struct.field(TOKENS_TOKEN_FIELD)
-        .alias(TOKENS_TOKEN_FIELD),
-        pl.col(struct_column)
-        .struct.field(TOKENS_START_FIELD)
-        .alias(TOKENS_START_FIELD),
-        pl.col(struct_column).struct.field(TOKENS_END_FIELD).alias(TOKENS_END_FIELD),
-    )
-
-
 def prefix_quote_struct_fields(frame: pl.LazyFrame, column: str = "quotation") -> pl.LazyFrame:
     """Name a Quotation Result's nested quote fields ``QUOTE_*`` before they are unnested.
 

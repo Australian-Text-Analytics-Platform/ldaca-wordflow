@@ -7,10 +7,6 @@ import pytest
 import rtoml
 
 from ldaca_wordflow.domain.annotation import AnnotationProviderSnapshot
-from ldaca_wordflow.infrastructure.storage.layout import (
-    user_preferences_path,
-    user_provider_credentials_path,
-)
 from ldaca_wordflow.infrastructure.storage.private_toml import PrivateTomlPersistence
 from ldaca_wordflow.models.provider_credentials import (
     AnnotationProviderConfigurationCreate,
@@ -31,6 +27,7 @@ from ldaca_wordflow.shared.errors import (
     UserPreferencesCorruptError,
 )
 
+from ._user_files import user_preferences_path, user_provider_credentials_path
 from ._storage import unlimited_storage_admission
 
 

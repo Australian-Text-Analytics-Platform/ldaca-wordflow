@@ -146,7 +146,8 @@ async def _opened_workspace_with_tab(
             )
         )
 
-    await workspaces.mutate_workspace("user", created.id, add_node)
+    async with workspaces.mutation_context("user", created.id) as lease:
+        add_node(lease.workspace)
     tab = await workspaces.create_tab(
         "user",
         created.id,
@@ -1062,7 +1063,8 @@ async def test_active_analysis_reservation_blocks_input_and_ancestor_mutation(
             )
         )
 
-    await workspaces.mutate_workspace("user", workspace_id, add_child)
+    async with workspaces.mutation_context("user", workspace_id) as lease:
+        add_child(lease.workspace)
     analyses = _analysis_service(tmp_path, workspaces, _ExecutionControl())
     await _submit(
         analyses,
@@ -1092,7 +1094,7 @@ async def test_active_analysis_reservation_blocks_input_and_ancestor_mutation(
     with pytest.raises(DataBlockInUseError):
         await nodes.delete("user", workspace_id, source_id)
     with pytest.raises(DataBlockInUseError):
-        await nodes.edit(
+        await nodes.edit_with_report(
             "user",
             workspace_id,
             child_id,

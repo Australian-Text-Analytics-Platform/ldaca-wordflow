@@ -59,10 +59,6 @@ def quotation_progress_operation(node: Node) -> QuotationProgressDerivation | No
     return None
 
 
-def is_quotation_progress_node(node: Node) -> bool:
-    return quotation_progress_operation(node) is not None
-
-
 def _source_id(node: Node) -> uuid.UUID | None:
     provenance = node.provenance
     if not isinstance(provenance, DerivationProvenance) or not provenance.inputs:
@@ -184,7 +180,6 @@ def discard_quotation_progress(
 __all__ = [
     "PROGRESS_NAME_SUFFIX",
     "discard_quotation_progress",
-    "is_quotation_progress_node",
     "matching_progress_nodes",
     "resume_frame",
     "save_quotation_progress",

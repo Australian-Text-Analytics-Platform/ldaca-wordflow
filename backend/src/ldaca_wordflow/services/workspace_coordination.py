@@ -130,14 +130,6 @@ class WorkspaceLease:
     commit_cleanup_analysis_directories: list[Path] = field(default_factory=list)
 
 
-@dataclass(frozen=True, slots=True)
-class WorkspaceMutationResult[T]:
-    """Materialized callback value paired with its committed revision."""
-
-    value: T
-    revision: int
-
-
 def _incompatible_metadata_text(
     error: WorkspaceSchemaVersionError,
     field: str,
