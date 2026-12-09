@@ -844,10 +844,11 @@ matching topics as you type, with the same matching rules as the app's search
 with **Colour by** on, click a value in the legend to leave it out of the
 colouring or bring it back, as in the app (colours are chosen in the app
 before downloading);
-and drag to move, or
-hold Command (Mac) or Control (Windows) while scrolling to zoom. Once zoomed in,
-plain scrolling moves the graph in any direction; at full size it scrolls the
-page. **Reset view** returns to the whole graph. The last line
+and zoom with the **+** and **−** buttons, or hold Command (Mac) or Control
+(Windows) while scrolling. Once zoomed in, drag or plain scrolling moves the
+graph, up to its edges; at full size plain scrolling scrolls the page. A pinch
+on a trackpad zooms the whole page, as on any web page. **Reset view** returns
+to the whole graph. The last line
 links to the Wordflow home page. It cannot change the topics or
 add anything to a Project.
 

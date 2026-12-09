@@ -133,7 +133,7 @@ describe('topic bubble interactive HTML (issue 279)', () => {
 
   it('filters with wildcards, fades the rest, shows sized words, and pans', () => {
     document.body.innerHTML =
-      '<input id="filter"><span id="filter-status"></span><button id="reset"></button><div id="chart"></div><div id="card" hidden></div>';
+      '<input id="filter"><span id="filter-status"></span><button id="zoom-in"></button><button id="zoom-out"></button><button id="reset"></button><div id="chart"></div><div id="card" hidden></div>';
     document.querySelector('#chart')?.append(exportSvg());
     const run = standalone<typeof runTopicBubbleHtml>(runTopicBubbleHtml);
     const option = standalone<typeof matchChecklistOption>(matchChecklistOption);
@@ -201,6 +201,22 @@ describe('topic bubble interactive HTML (issue 279)', () => {
     );
     expect(svg?.getAttribute('viewBox')).not.toBe(before);
     document.querySelector<HTMLButtonElement>('#reset')?.click();
+    expect(svg?.getAttribute('viewBox')).toBe('0 0 400 300');
+
+    // The zoom buttons zoom about the middle (issue 556).
+    document.querySelector<HTMLButtonElement>('#zoom-in')?.click();
+    expect(svg?.getAttribute('viewBox')).toBe('40 30 320 240');
+    // A drag cannot take the chart past its edges. (jsdom has no pointer capture.)
+    if (svg && !('setPointerCapture' in svg)) {
+      Object.assign(svg, { setPointerCapture: () => undefined });
+    }
+    svg?.dispatchEvent(new PointerEvent('pointerdown', { clientX: 0, clientY: 0, pointerId: 1 }));
+    svg?.dispatchEvent(
+      new PointerEvent('pointermove', { clientX: 5000, clientY: 5000, pointerId: 1 }),
+    );
+    svg?.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 }));
+    expect(svg?.getAttribute('viewBox')).toBe('0 0 320 240');
+    document.querySelector<HTMLButtonElement>('#zoom-out')?.click();
     expect(svg?.getAttribute('viewBox')).toBe('0 0 400 300');
   });
 
