@@ -22,8 +22,11 @@ import { queryKeys } from '@/lib/queryKeys';
  * segment count to the power 1.5. Slower computers take several times longer.
  */
 
-/** The suggested sample: clusters in well under a minute on a recent laptop. */
-const TOPIC_SAMPLE_SUGGESTION = 100_000;
+/**
+ * The suggested sample, the grey value in the Segments to sample field: it
+ * clusters in well under a minute on a recent laptop, whatever the corpus size.
+ */
+export const TOPIC_SAMPLE_SUGGESTION = 100_000;
 
 /** Above this many estimated segments (about 80 s of clustering on the M5 Pro) the note suggests sampling. */
 export const TOPIC_SAMPLING_SUGGEST_ABOVE = 150_000;
@@ -37,10 +40,6 @@ export const TOPIC_FIRST_RUN_NOTE_TOKENS = 5_000_000;
 
 /** The smallest sample the backend accepts. */
 const TOPIC_SAMPLE_MIN = 1_000;
-
-/** The grey suggestion in the Segments to sample field for a corpus of about this many segments. */
-export const suggestedTopicSampleSize = (_estimatedSegments: number | null): number =>
-  TOPIC_SAMPLE_SUGGESTION;
 
 /** A whole sample size of at least TOPIC_SAMPLE_MIN, or `null` (use the suggestion) when blank or unreadable. */
 export const sanitizeTopicSampleSize = (value: string): number | null => {

@@ -14,19 +14,14 @@ import { immer } from 'zustand/middleware/immer';
  */
 interface PinnedNodesState {
   pinnedNodeIds: string[];
-  isPinned: (nodeId: string) => boolean;
   togglePinnedNode: (nodeId: string) => void;
-  unpinNode: (nodeId: string) => void;
   prune: (nodeIds: readonly string[]) => void;
   reset: () => void;
 }
 
 export const usePinnedNodesStore = create<PinnedNodesState>()(
-  immer((set, get) => ({
+  immer((set) => ({
     pinnedNodeIds: [],
-
-    /** Consumed by row renderers to choose pinned styling and resting pin visibility. */
-    isPinned: (nodeId) => get().pinnedNodeIds.includes(nodeId),
 
     /** Appends newly pinned nodes and removes already-pinned nodes. */
     togglePinnedNode: (nodeId) => {
@@ -38,13 +33,6 @@ export const usePinnedNodesStore = create<PinnedNodesState>()(
           return;
         }
         state.pinnedNodeIds.push(nodeId);
-      });
-    },
-
-    /** Removes one node from the pin lane without changing other pin order. */
-    unpinNode: (nodeId) => {
-      set((state) => {
-        state.pinnedNodeIds = state.pinnedNodeIds.filter((id) => id !== nodeId);
       });
     },
 

@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   SortingState,
   PaginationState as TanstackPaginationState,
 } from '@tanstack/react-table';
-import { type ColumnPinningState, useTable } from '@tanstack/react-table';
+import { type ColumnPinningState, type ColumnSizingState, useTable } from '@tanstack/react-table';
 import { Loader2 } from 'lucide-react';
 import { renderColumnPart } from '@/lib/table/renderColumnPart';
 import { useStableTableHeight } from '@/lib/table/useStableTableHeight';
@@ -27,7 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { ConversionPanel } from '@/features/views/common/components/ConversionPanel';
+import { ConversionPanel } from '@/features/workspace/data-view/components/ConversionPanel';
 import { RowDetailPanel } from '@/features/views/common/components/RowDetailPanel';
 import { useRowDetailDialog } from '@/features/views/common/components/useRowDetailDialog';
 import { ServerPaginationFooter } from '@/features/views/common/components/ServerPaginationFooter';
@@ -43,7 +43,7 @@ import {
   isArrowTimestampField,
   type ArrowField,
 } from '@/lib/arrow/arrowTable';
-import { CategoryOrderPanel } from '@/features/views/common/components/CategoryOrderPanel';
+import { CategoryOrderPanel } from '@/features/workspace/data-view/components/CategoryOrderPanel';
 import { isTopicCoverageField } from '@/lib/arrow/semanticTypes';
 import {
   castTypeLabel,
@@ -160,6 +160,10 @@ export function WorkspaceTable({
   const stableTableRef = useStableTableHeight<HTMLDivElement>();
   const [expandedColumns, setExpandedColumns] = useState<Record<string, boolean>>({});
   const [columnPinning, setColumnPinning] = useState<ColumnPinningState>({ start: [], end: [] });
+  // Rendered widths of pinned columns. TanStack places a pinned column after
+  // the sizes of the pinned columns before it (150px each by default), but this
+  // table sizes columns to their content, so the offsets come from the headers.
+  const [pinnedWidths, setPinnedWidths] = useState<ColumnSizingState>({});
   const sanitizedData = useMemo(() => (Array.isArray(data) ? data : []), [data]);
   const backendColumns = useMemo(
     () => responseColumns.filter((column) => column.trim().length > 0),
@@ -214,7 +218,7 @@ export function WorkspaceTable({
       const cell = all.find((header) => header.dataset.columnId === scrollColumn);
       if (!cell) return;
       const leftPinned = all
-        .filter((header) => header.dataset.pinned === 'left' && header !== cell)
+        .filter((header) => header.dataset.pinned === 'start' && header !== cell)
         .reduce((width, header) => width + header.getBoundingClientRect().width, 0);
       const visibleLeft = viewport.getBoundingClientRect().left + leftPinned;
       const delta = cell.getBoundingClientRect().left - visibleLeft;
@@ -514,11 +518,53 @@ export function WorkspaceTable({
       pagination: { pageIndex, pageSize },
       sorting,
       columnPinning,
+      columnSizing: pinnedWidths,
     },
     onPaginationChange: handlePaginationChange,
     onSortingChange: handleSortingChangeInternal,
     onColumnPinningChange: setColumnPinning,
   });
+
+  // Measure pinned headers so each pinned column sticks at the real right edge
+  // of the ones before it, with no gap for scrolled columns to show through.
+  const pinnedKey = `${columnPinning.start.join('\u0001')}\u0000${columnPinning.end.join('\u0001')}`;
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || pinnedKey === '\u0000' || typeof ResizeObserver === 'undefined') return;
+    const record = (measured: [string, number][]) => {
+      setPinnedWidths((current) => {
+        const next = { ...current };
+        let changed = false;
+        for (const [id, width] of measured) {
+          if (width > 0 && Math.abs((next[id] ?? 0) - width) > 0.25) {
+            next[id] = width;
+            changed = true;
+          }
+        }
+        return changed ? next : current;
+      });
+    };
+    const observer = new ResizeObserver((entries) => {
+      record(
+        entries.flatMap((entry) => {
+          const target = entry.target as HTMLElement;
+          const id = target.dataset.columnId;
+          if (!id) return [];
+          // Border-box size ignores transforms and keeps sub-pixel widths; older
+          // Safari (and the test observer) report no box sizes.
+          const boxes = entry.borderBoxSize as readonly ResizeObserverSize[] | undefined;
+          const width = boxes?.[0]?.inlineSize ?? target.offsetWidth;
+          return [[id, width] as [string, number]];
+        }),
+      );
+    });
+    viewport.querySelectorAll<HTMLElement>('th[data-pinned]').forEach((header) => {
+      observer.observe(header);
+    });
+    return () => {
+      observer.disconnect();
+    };
+  }, [pinnedKey, loading]);
 
   /**
    * Computes sticky styles for pinned TanStack columns.
@@ -602,7 +648,7 @@ export function WorkspaceTable({
                           className={cn(
                             meta?.headerClassName,
                             'h-8 px-1 py-1 last:border-r-0',
-                            header.column.getIsPinned() ? 'bg-panel' : 'bg-panel',
+                            'bg-panel',
                             highlighted.has(header.column.id) && 'bg-button/20',
                           )}
                           data-preview-column={highlighted.has(header.column.id) || undefined}

@@ -302,17 +302,11 @@ async def test_workspace_revisions_are_server_ordered_and_monotonic(
 
     assert created.revision == 1
     await service.open_workspace("user", created.id)
-    updated = await service.mutate_workspace(
-        "user",
-        created.id,
-        lambda workspace: setattr(workspace, "description", "second"),
-    )
+    async with service.mutation_context("user", created.id) as updated:
+        updated.workspace.description = "second"
     assert updated.revision == 2
-    later = await service.mutate_workspace(
-        "user",
-        created.id,
-        lambda workspace: setattr(workspace, "description", "third"),
-    )
+    async with service.mutation_context("user", created.id) as later:
+        later.workspace.description = "third"
     assert later.revision == 3
     detail = await service.get_workspace("user", created.id)
     assert detail.revision == 3
@@ -593,7 +587,8 @@ async def test_failed_metadata_commit_removes_published_mutation_files(
     service = _service(tmp_path)
     created = await service.create_workspace("user", "Rollback", "")
     await service.open_workspace("user", created.id)
-    workspace_path = await service.resolve_workspace_dir("user", created.id)
+    async with service.read_context("user", created.id) as lease:
+        workspace_path = lease.path
     published = workspace_path / "data" / f"{uuid.uuid4()}.parquet"
     published.parent.mkdir()
 

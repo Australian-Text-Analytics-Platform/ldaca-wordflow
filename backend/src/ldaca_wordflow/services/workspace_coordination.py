@@ -130,14 +130,6 @@ class WorkspaceLease:
     commit_cleanup_analysis_directories: list[Path] = field(default_factory=list)
 
 
-@dataclass(frozen=True, slots=True)
-class WorkspaceMutationResult[T]:
-    """Materialized callback value paired with its committed revision."""
-
-    value: T
-    revision: int
-
-
 def _incompatible_metadata_text(
     error: WorkspaceSchemaVersionError,
     field: str,
@@ -491,6 +483,8 @@ def _remove_analysis_directories(paths: list[Path], workspace_root: Path) -> Non
 
 
 def _remove_private_entry(path: Path) -> None:
+    """Remove one backend-owned staging or trash entry without following links."""
+
     try:
         metadata = path.lstat()
     except FileNotFoundError:

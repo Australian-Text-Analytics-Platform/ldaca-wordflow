@@ -7,7 +7,7 @@ interface TopicModelingResultControlState {
   selectedTopicIds: Set<number>;
   /** The search box's text: highlighting follows it at once. */
   topicSearchQuery: string;
-  /** The search last applied with Apply or Enter: filtering follows it. */
+  /** The search last run with Search or Enter: filtering follows it. Empty after Show all. */
   appliedTopicSearchQuery: string;
   /** Each term's colour slot, kept until the term is removed. */
   topicSearchTermSlots: ReadonlyMap<string, number>;
@@ -17,7 +17,8 @@ export type TopicModelingResultControlAction =
   | { type: 'topicSelectionToggled'; id: number }
   | { type: 'topicSelectionCleared' }
   | { type: 'topicSearchChanged'; query: string }
-  | { type: 'topicSearchApplied' };
+  | { type: 'topicSearchApplied' }
+  | { type: 'topicSearchShowAll' };
 
 /**
  * Creates reducer-owned state for topic-modeling result controls.
@@ -56,7 +57,7 @@ export const topicModelingResultControlReducer = (
         ...state,
         topicSearchQuery: action.query,
         // An empty box clears the filter at once; anything else waits for
-        // Apply or Enter (Chao, 15 Nov 2026).
+        // Search or Enter (Chao, 15 Nov 2026).
         appliedTopicSearchQuery: action.query.trim() === '' ? '' : state.appliedTopicSearchQuery,
         topicSearchTermSlots: assignSearchTermSlots(
           topicSearchTerms(state.topicSearchQuery),
@@ -69,6 +70,12 @@ export const topicModelingResultControlReducer = (
       return state.appliedTopicSearchQuery === state.topicSearchQuery
         ? state
         : { ...state, appliedTopicSearchQuery: state.topicSearchQuery };
+    // Show all: every topic comes back and the box keeps its terms, so the
+    // same search can be run again (Chao, 9 Dec 2026).
+    case 'topicSearchShowAll':
+      return state.appliedTopicSearchQuery === ''
+        ? state
+        : { ...state, appliedTopicSearchQuery: '' };
     default:
       return state;
   }
@@ -102,11 +109,16 @@ export const useTopicModelingResultControls = () => {
     dispatch({ type: 'topicSearchApplied' });
   };
 
+  const showAllTopics = () => {
+    dispatch({ type: 'topicSearchShowAll' });
+  };
+
   return {
     ...state,
     handleToggleTopicSelection,
     handleClearTopicSelection,
     setTopicSearchQuery,
     applyTopicSearch,
+    showAllTopics,
   };
 };

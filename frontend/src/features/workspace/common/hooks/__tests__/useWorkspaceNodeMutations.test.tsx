@@ -13,7 +13,6 @@ const workspaceSdkMock = vi.hoisted(() => ({
   editNode: vi.fn(),
   openWorkspaceById: vi.fn(),
   previewNodeCreationTable: vi.fn(),
-  reorderWorkspaceNodesById: vi.fn(),
   redoNode: vi.fn(),
   submitTabAnalysis: vi.fn(),
   updateNode: vi.fn(),

@@ -13,7 +13,7 @@ const allowedRawColorFiles = new Set([
   'components/help/PartnerLogos.tsx',
   'features/theme/themeRuntime.ts',
   // The downloaded reliability matrix draws its text on the image's fixed white background.
-  'features/views/common/agreementMatrixImage.ts',
+  'features/views/annotation/agreementMatrixImage.ts',
   'features/views/common/components/MultiSeriesChart.tsx',
   'features/views/common/components/NodeColorPicker.tsx',
   'features/views/common/components/NodeSelectionList.tsx',

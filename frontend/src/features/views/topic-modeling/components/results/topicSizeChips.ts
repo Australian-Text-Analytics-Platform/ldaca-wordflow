@@ -30,6 +30,12 @@ interface TopicSizeChip {
   textColor: string;
   /** "House: 296 of 3,729 documents (7.9%)"; a Data Block chip has no label. */
   title?: string;
+  /**
+   * Its value is left out of the colouring on the legend: the count still
+   * shows, on a grey outline chip (Chao, 9 Dec 2026). The colours are kept so
+   * the HTML download can bring the value back.
+   */
+  muted?: boolean;
 }
 
 const countFormat = new Intl.NumberFormat('en');
@@ -102,6 +108,7 @@ export function topicSizeChips({
           color: group.color,
           textColor: getReadableTextColor(group.color),
           title: `${group.label}: ${detail}`,
+          ...(group.excluded ? { muted: true } : {}),
         };
       }),
     };

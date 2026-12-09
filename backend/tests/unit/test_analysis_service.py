@@ -146,13 +146,25 @@ async def _opened_workspace_with_tab(
             )
         )
 
-    await workspaces.mutate_workspace("user", created.id, add_node)
+    async with workspaces.mutation_context("user", created.id) as lease:
+        add_node(lease.workspace)
     tab = await workspaces.create_tab(
         "user",
         created.id,
         TabCreate(kind=kind, name=kind.value),
     )
     return workspaces, created.id, node_id, tab.id
+
+
+async def _tab_analysis_ids(
+    workspaces: WorkspaceService,
+    workspace_id: uuid.UUID,
+    tab_id: uuid.UUID,
+) -> list[uuid.UUID]:
+    """The Tab's Analysis forest, in creation order, as the Project holds it."""
+
+    async with workspaces.read_context("user", workspace_id) as lease:
+        return list(lease.workspace.tabs[tab_id].analysis_ids)
 
 
 def _request(node_id: uuid.UUID) -> ConcordanceAnalysisRequest:
@@ -384,7 +396,7 @@ async def test_annotation_submission_immediately_replaces_the_previous_analysis(
         execution_scope=AnalysisExecutionScope.RUN_ALL,
     )
 
-    assert [item.id for item in await service.for_tab("user", workspace_id, tab_id)] == [
+    assert await _tab_analysis_ids(workspaces, workspace_id, tab_id) == [
         first_run_all.id
     ]
     await _mark_succeeded(workspaces, workspace_id, first_run_all.id)
@@ -401,7 +413,7 @@ async def test_annotation_submission_immediately_replaces_the_previous_analysis(
         execution_scope=AnalysisExecutionScope.RUN_ALL,
     )
 
-    assert [item.id for item in await service.for_tab("user", workspace_id, tab_id)] == [
+    assert await _tab_analysis_ids(workspaces, workspace_id, tab_id) == [
         second_run_all.id
     ]
 
@@ -548,9 +560,7 @@ async def test_supporting_analyses_allow_arbitrary_depth_in_one_tab(
     assert child.parent_analysis_id == root.id
     assert grandchild.parent_analysis_id == child.id
     assert execution.enqueued[-1][0].analysis_id == grandchild.id
-    assert [
-        item.id for item in await service.for_tab("user", workspace_id, tab_id)
-    ] == [
+    assert await _tab_analysis_ids(workspaces, workspace_id, tab_id) == [
         root.id,
         child.id,
         grandchild.id,
@@ -574,9 +584,7 @@ async def test_queued_cancel_is_terminal_and_retained_on_the_tab(
     assert cancelled.state is AnalysisState.CANCELLED
     assert cancelled.started_at is None
     assert cancelled.cancellation_requested_at == cancelled.finished_at
-    assert [
-        item.id for item in await service.for_tab("user", workspace_id, tab_id)
-    ] == [created.id]
+    assert await _tab_analysis_ids(workspaces, workspace_id, tab_id) == [created.id]
     assert execution.cancelled[-1].analysis_id == created.id
 
 
@@ -1008,7 +1016,9 @@ async def test_unavailable_analysis_is_preserved_until_explicit_clear(
     analysis_path.write_bytes(invalid_bytes)
 
     await workspaces.open_workspace("user", workspace_id)
-    resources = await service.for_tab("user", workspace_id, tab_id)
+    resources = (
+        await service.list_analyses("user", workspace_id, page=1, page_size=50)
+    ).items
 
     assert len(resources) == 1
     assert resources[0].availability == "unavailable"
@@ -1017,7 +1027,9 @@ async def test_unavailable_analysis_is_preserved_until_explicit_clear(
 
     await service.clear_tab("user", workspace_id, tab_id)
 
-    assert await service.for_tab("user", workspace_id, tab_id) == []
+    assert (
+        await service.list_analyses("user", workspace_id, page=1, page_size=50)
+    ).items == []
     assert not analysis_path.exists()
 
 
@@ -1051,7 +1063,8 @@ async def test_active_analysis_reservation_blocks_input_and_ancestor_mutation(
             )
         )
 
-    await workspaces.mutate_workspace("user", workspace_id, add_child)
+    async with workspaces.mutation_context("user", workspace_id) as lease:
+        add_child(lease.workspace)
     analyses = _analysis_service(tmp_path, workspaces, _ExecutionControl())
     await _submit(
         analyses,
@@ -1081,7 +1094,7 @@ async def test_active_analysis_reservation_blocks_input_and_ancestor_mutation(
     with pytest.raises(DataBlockInUseError):
         await nodes.delete("user", workspace_id, source_id)
     with pytest.raises(DataBlockInUseError):
-        await nodes.edit(
+        await nodes.edit_with_report(
             "user",
             workspace_id,
             child_id,

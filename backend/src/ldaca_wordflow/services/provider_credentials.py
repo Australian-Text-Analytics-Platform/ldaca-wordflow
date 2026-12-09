@@ -172,12 +172,6 @@ class ProviderCredentialStore(EmbeddingEndpointMethods):
             await self._write(updated)
         return self._summary(updated)
 
-    async def clear(self) -> None:
-        self._require_backend_storage()
-        async with self._lock:
-            await self._load()
-            await self._write(StoredProviderCredentials(schema_version=2))
-
     async def resolve_annotation_provider(
         self,
         snapshot: AnnotationProviderSnapshot,

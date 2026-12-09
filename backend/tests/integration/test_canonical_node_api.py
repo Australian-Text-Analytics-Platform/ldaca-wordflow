@@ -447,10 +447,9 @@ def test_derivation_preview_reports_safe_operation_errors(tmp_path: Path) -> Non
         assert uneven_pairs.status_code == 422
 
         other_polars_error = client.post(
-            f"/api/workspaces/{workspace_id}/nodes/previews",
+            f"/api/workspaces/{workspace_id}/nodes/{node_ids[0]}/edits/preview",
             json={
                 "kind": "expression",
-                "source_node_id": node_ids[0],
                 "context": "with_columns",
                 "expressions": [
                     {
@@ -470,7 +469,7 @@ def test_derivation_preview_reports_safe_operation_errors(tmp_path: Path) -> Non
         assert other_polars_error.status_code == 400
         assert other_polars_error.json()["code"] == "invalid_input"
         assert other_polars_error.json()["message"] == (
-            "The Data Block operation could not be applied to the selected data"
+            "The edit could not be applied to this Data Block"
         )
         assert "alice" not in other_polars_error.text
 

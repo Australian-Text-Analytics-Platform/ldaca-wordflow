@@ -28,6 +28,25 @@ export const APP_COMMIT_URL: string = /^[0-9a-f]{7,40}$/.test(APP_BUILD)
 /** Deployment identifier used by the feedback panel. */
 export const DEPLOYMENT_ID: string = import.meta.env.VITE_DEPLOYMENT_ID ?? '';
 
+/** Sentry DSN for error monitoring; when empty, Sentry stays off. */
+export const SENTRY_DSN: string = import.meta.env.VITE_SENTRY_DSN ?? '';
+
+/**
+ * Google sign-in client id for split development, used only when the server
+ * enables Google sign-in without sending its own id. No built-in id.
+ */
+export const GOOGLE_CLIENT_ID: string = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '';
+
+/**
+ * The Built-in / Remote engine choice is hidden unless a build sets
+ * VITE_SHOW_QUOTATION_ENGINE=true: Remote needs a quotation service listed in
+ * the server's QUOTATION_REMOTE_ENGINES, which no public Wordflow build
+ * configures, so the choice only confused people. The backend still accepts
+ * operator-configured engines. Revisit with issue 270.
+ */
+export const SHOW_QUOTATION_ENGINE_CHOICE: boolean =
+  import.meta.env.VITE_SHOW_QUOTATION_ENGINE === 'true';
+
 /** Explicit backend port override (defaults to 8001). */
 export const BACKEND_PORT: string = import.meta.env.VITE_BACKEND_PORT ?? '';
 

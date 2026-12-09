@@ -108,14 +108,6 @@ def test_workspace_resource_uses_explicit_open_and_server_ordered_mutations(
         )
         assert empty_patch.status_code == 422
 
-        same_order = client.put(
-            f"/api/workspaces/{workspace_id}/nodes/order",
-            headers=unsafe,
-            json={"ordered_ids": []},
-        )
-        assert same_order.status_code == 200
-        assert same_order.headers["ETag"] == '"2"'
-
         exported = client.get(f"/api/workspaces/{workspace_id}/archive")
         assert exported.status_code == 200
         assert exported.headers["etag"] == '"2"'

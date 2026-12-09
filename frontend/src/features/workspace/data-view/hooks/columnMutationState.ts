@@ -1,6 +1,6 @@
 import type { ArrowField } from '@/lib/arrow/arrowTable';
 import type { ColumnCastType } from '../services/schemaMutations';
-import type { ConversionMode } from '@/features/views/common/components/ConversionPanel';
+import type { ConversionMode } from '@/features/workspace/data-view/components/ConversionPanel';
 
 /** The conversion window (issue 322): which column, to which type, in which mode. */
 export interface DatetimeModalState {

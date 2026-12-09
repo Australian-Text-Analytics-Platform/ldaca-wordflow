@@ -2,23 +2,21 @@
 
 from __future__ import annotations
 
-import uuid
 
 import polars as pl
 import pytest
 from pydantic import ValidationError
 from ldaca_wordflow.shared.errors import InvalidInputError
-from ldaca_wordflow.models.node_resources import ExpressionNodeCreateRequest
+from ldaca_wordflow.domain.workspace.provenance import ExpressionDerivation
 from ldaca_wordflow.services.node_operations import _apply_expression
 
 
 def test_typed_expression_is_compiled_without_python_evaluation() -> None:
     """Supported arithmetic compiles into a Polars plan with an explicit alias."""
 
-    request = ExpressionNodeCreateRequest.model_validate(
+    request = ExpressionDerivation.model_validate(
         {
             "kind": "expression",
-            "source_node_id": str(uuid.uuid4()),
             "context": "with_columns",
             "expressions": [
                 {
@@ -46,11 +44,10 @@ def test_python_code_and_unknown_operations_are_not_part_of_the_contract() -> No
 
     base = {
         "kind": "expression",
-        "source_node_id": str(uuid.uuid4()),
         "context": "select",
     }
     with pytest.raises(ValidationError):
-        ExpressionNodeCreateRequest.model_validate(
+        ExpressionDerivation.model_validate(
             {
                 **base,
                 "expressions": [
@@ -62,7 +59,7 @@ def test_python_code_and_unknown_operations_are_not_part_of_the_contract() -> No
             }
         )
     with pytest.raises(ValidationError):
-        ExpressionNodeCreateRequest.model_validate(
+        ExpressionDerivation.model_validate(
             {
                 **base,
                 "expressions": [
@@ -73,10 +70,9 @@ def test_python_code_and_unknown_operations_are_not_part_of_the_contract() -> No
 
 
 def test_expression_columns_must_exist_in_the_source_schema() -> None:
-    request = ExpressionNodeCreateRequest.model_validate(
+    request = ExpressionDerivation.model_validate(
         {
             "kind": "expression",
-            "source_node_id": str(uuid.uuid4()),
             "context": "select",
             "expressions": [{"expression": {"op": "column", "name": "missing"}}],
         }

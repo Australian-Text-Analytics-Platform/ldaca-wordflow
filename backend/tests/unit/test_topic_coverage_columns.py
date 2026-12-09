@@ -39,7 +39,8 @@ from ldaca_wordflow.services.data_block_exports import (
 )
 from ldaca_wordflow.shared.errors import InvalidInputError
 from ldaca_wordflow.shared.topic_types import (
-    is_topic_coverage_dtype,
+    TOPIC_COVERAGE_EXTENSION,
+    is_topic_coverage_storage_dtype,
     topic_coverage_dtype,
 )
 from ldaca_wordflow.shared.unsupported_columns import (
@@ -48,6 +49,17 @@ from ldaca_wordflow.shared.unsupported_columns import (
 )
 from ldaca_wordflow.workers.concordance import run_concordance_run_all
 from ldaca_wordflow.workers.quotation import run_quotation_run_all
+
+
+def is_topic_coverage_dtype(dtype: pl.DataType) -> bool:
+    """Whether ``dtype`` still carries Wordflow's Topic Coverage extension."""
+
+    return (
+        isinstance(dtype, pl.Extension)
+        and dtype.ext_name() == TOPIC_COVERAGE_EXTENSION
+        and is_topic_coverage_storage_dtype(dtype)
+    )
+
 
 COVERAGE = "TOPIC_coverage"
 NODE_ID = "11111111-1111-4111-8111-111111111111"

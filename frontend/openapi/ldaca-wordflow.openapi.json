@@ -5193,30 +5193,6 @@
         "title": "DataPortalCredentialStatus",
         "type": "object"
       },
-      "DataPortalFeaturedRequest": {
-        "additionalProperties": false,
-        "description": "Optional request-only token for configured featured collections.",
-        "properties": {
-          "api_token": {
-            "anyOf": [
-              {
-                "format": "password",
-                "maxLength": 4000,
-                "minLength": 1,
-                "type": "string",
-                "writeOnly": true
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Api Token",
-            "writeOnly": true
-          }
-        },
-        "title": "DataPortalFeaturedRequest",
-        "type": "object"
-      },
       "DataPortalImportSubmitRequest": {
         "additionalProperties": false,
         "description": "Portal import request with a token excluded from retained import state.",
@@ -5380,65 +5356,6 @@
           "importable"
         ],
         "title": "DataPortalRecord",
-        "type": "object"
-      },
-      "DataPortalSearchMethod": {
-        "description": "Supported Data Portal search semantics.",
-        "enum": [
-          "keyword",
-          "identifier",
-          "collection",
-          "file_format",
-          "all"
-        ],
-        "title": "DataPortalSearchMethod",
-        "type": "string"
-      },
-      "DataPortalSearchRequest": {
-        "additionalProperties": false,
-        "description": "One one-based portal search with an optional request-only token.",
-        "properties": {
-          "api_token": {
-            "anyOf": [
-              {
-                "format": "password",
-                "maxLength": 4000,
-                "minLength": 1,
-                "type": "string",
-                "writeOnly": true
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Api Token",
-            "writeOnly": true
-          },
-          "method": {
-            "$ref": "#/components/schemas/DataPortalSearchMethod",
-            "default": "keyword"
-          },
-          "page": {
-            "default": 1,
-            "minimum": 1.0,
-            "title": "Page",
-            "type": "integer"
-          },
-          "page_size": {
-            "default": 25,
-            "maximum": 100.0,
-            "minimum": 1.0,
-            "title": "Page Size",
-            "type": "integer"
-          },
-          "query": {
-            "default": "",
-            "maxLength": 2000,
-            "title": "Query",
-            "type": "string"
-          }
-        },
-        "title": "DataPortalSearchRequest",
         "type": "object"
       },
       "DataPortalSearchResource": {
@@ -6837,69 +6754,6 @@
           "expression"
         ],
         "title": "ExpressionItem",
-        "type": "object"
-      },
-      "ExpressionNodeCreateRequest": {
-        "additionalProperties": false,
-        "description": "Create a child from a typed expression tree compiled by the server.",
-        "properties": {
-          "context": {
-            "enum": [
-              "filter",
-              "with_columns",
-              "select",
-              "sort",
-              "group_by_agg"
-            ],
-            "title": "Context",
-            "type": "string"
-          },
-          "expressions": {
-            "items": {
-              "$ref": "#/components/schemas/ExpressionItem-Input"
-            },
-            "minItems": 1,
-            "title": "Expressions",
-            "type": "array"
-          },
-          "group_by": {
-            "items": {
-              "$ref": "#/components/schemas/ExpressionItem-Input"
-            },
-            "title": "Group By",
-            "type": "array"
-          },
-          "kind": {
-            "const": "expression",
-            "default": "expression",
-            "title": "Kind",
-            "type": "string"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "maxLength": 500,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "source_node_id": {
-            "format": "uuid",
-            "title": "Source Node Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "context",
-          "expressions",
-          "source_node_id"
-        ],
-        "title": "ExpressionNodeCreateRequest",
         "type": "object"
       },
       "ExpressionNodeEditRequest": {
@@ -14069,7 +13923,7 @@
         "description": "Partial update; only explicitly provided fields are changed.",
         "properties": {
           "analysis_multi_tab_enabled": {
-            "default": false,
+            "default": true,
             "title": "Analysis Multi Tab Enabled",
             "type": "boolean"
           },
@@ -14405,25 +14259,6 @@
         "title": "WorkspaceNodeInfo",
         "type": "object"
       },
-      "WorkspaceNodeReorderRequest": {
-        "additionalProperties": false,
-        "description": "Complete desired workspace node order.",
-        "properties": {
-          "ordered_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "title": "Ordered Ids",
-            "type": "array"
-          }
-        },
-        "required": [
-          "ordered_ids"
-        ],
-        "title": "WorkspaceNodeReorderRequest",
-        "type": "object"
-      },
       "WorkspaceResource": {
         "additionalProperties": false,
         "description": "Lightweight Workspace metadata plus process-local runtime state.",
@@ -14749,7 +14584,7 @@
   "info": {
     "description": "Workspace-oriented text analysis API",
     "title": "Wordflow API",
-    "version": "0.7.22"
+    "version": "0.7.23"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -15207,93 +15042,6 @@
         ]
       }
     },
-    "/api/data-portal/featured": {
-      "post": {
-        "description": "Return configured featured collections through the same typed resource.",
-        "operationId": "list_featured_data_portal_collections",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DataPortalFeaturedRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DataPortalSearchResource"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Invalid request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Authentication required"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Origin, CSRF, or access check failed"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Upstream provider unavailable"
-          }
-        },
-        "security": [
-          {
-            "WordflowSession": []
-          }
-        ],
-        "summary": "List Featured Data Portal Collections",
-        "tags": [
-          "data-portal"
-        ]
-      }
-    },
     "/api/data-portal/imports": {
       "post": {
         "description": "Queue a process import while keeping the portal token out of persistence.",
@@ -15386,93 +15134,6 @@
           }
         ],
         "summary": "Submit Data Portal Import",
-        "tags": [
-          "data-portal"
-        ]
-      }
-    },
-    "/api/data-portal/search": {
-      "post": {
-        "description": "Search the configured portal without holding file or workspace gates.",
-        "operationId": "search_data_portal",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DataPortalSearchRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DataPortalSearchResource"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Invalid request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Authentication required"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Origin, CSRF, or access check failed"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Upstream provider unavailable"
-          }
-        },
-        "security": [
-          {
-            "WordflowSession": []
-          }
-        ],
-        "summary": "Search Data Portal",
         "tags": [
           "data-portal"
         ]
@@ -16373,63 +16034,6 @@
       }
     },
     "/api/provider-credentials": {
-      "delete": {
-        "operationId": "clear_provider_credentials",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Invalid request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Authentication required"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Origin, CSRF, or access check failed"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Stored resource is corrupt"
-          }
-        },
-        "security": [
-          {
-            "WordflowSession": []
-          }
-        ],
-        "summary": "Clear Provider Credentials",
-        "tags": [
-          "provider-credentials"
-        ]
-      },
       "get": {
         "operationId": "get_provider_credentials",
         "responses": {
@@ -18886,140 +18490,6 @@
           }
         ],
         "summary": "Preview File",
-        "tags": [
-          "user-files"
-        ]
-      }
-    },
-    "/api/user-files/preview/schema": {
-      "get": {
-        "description": "Return one file preview schema as a zero-row Arrow IPC stream.",
-        "operationId": "preview_file_schema",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "path",
-            "required": true,
-            "schema": {
-              "minLength": 1,
-              "title": "Path",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sheet_name",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Sheet Name"
-            }
-          },
-          {
-            "in": "query",
-            "name": "record_path",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 4000,
-                  "pattern": "^(|/.*)$",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Record Path"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/vnd.apache.arrow.stream": {
-                "schema": {
-                  "format": "binary",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Arrow IPC stream"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Invalid request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Authentication required"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Origin, CSRF, or access check failed"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Resource not found"
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Request or resource exceeds the configured size limit"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "WordflowSession": []
-          }
-        ],
-        "summary": "Preview File Schema",
         "tags": [
           "user-files"
         ]
@@ -23012,7 +22482,6 @@
                     "clone": "#/components/schemas/CloneNodeCreateRequest",
                     "concat": "#/components/schemas/ConcatNodeCreateRequest",
                     "deduplicate": "#/components/schemas/DeduplicateNodeCreateRequest",
-                    "expression": "#/components/schemas/ExpressionNodeCreateRequest",
                     "file": "#/components/schemas/FileNodeCreateRequest",
                     "files": "#/components/schemas/FilesNodeCreateRequest",
                     "filter": "#/components/schemas/FilterNodeCreateRequest",
@@ -23046,9 +22515,6 @@
                   },
                   {
                     "$ref": "#/components/schemas/ReplaceNodeCreateRequest"
-                  },
-                  {
-                    "$ref": "#/components/schemas/ExpressionNodeCreateRequest"
                   },
                   {
                     "$ref": "#/components/schemas/ConcatNodeCreateRequest"
@@ -23319,125 +22785,6 @@
         ]
       }
     },
-    "/api/workspaces/{workspace_id}/nodes/order": {
-      "put": {
-        "description": "Persist one exact Data Block order under the Workspace gate.",
-        "operationId": "reorder_workspace_nodes_by_id",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "workspace_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Workspace Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WorkspaceNodeReorderRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkspaceResource"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Invalid request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Authentication required"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Origin, CSRF, or access check failed"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Resource not found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Resource state conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          },
-          "507": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Storage capacity is exhausted"
-          }
-        },
-        "security": [
-          {
-            "WordflowSession": []
-          }
-        ],
-        "summary": "Reorder Workspace Nodes By Id",
-        "tags": [
-          "workspaces"
-        ]
-      }
-    },
     "/api/workspaces/{workspace_id}/nodes/previews": {
       "post": {
         "description": "Preview a derived-node plan without changing workspace state.",
@@ -23486,7 +22833,6 @@
                     "clone": "#/components/schemas/CloneNodeCreateRequest",
                     "concat": "#/components/schemas/ConcatNodeCreateRequest",
                     "deduplicate": "#/components/schemas/DeduplicateNodeCreateRequest",
-                    "expression": "#/components/schemas/ExpressionNodeCreateRequest",
                     "filter": "#/components/schemas/FilterNodeCreateRequest",
                     "group_summary": "#/components/schemas/GroupSummaryNodeCreateRequest",
                     "join": "#/components/schemas/JoinNodeCreateRequest",
@@ -23508,9 +22854,6 @@
                   },
                   {
                     "$ref": "#/components/schemas/ReplaceNodeCreateRequest"
-                  },
-                  {
-                    "$ref": "#/components/schemas/ExpressionNodeCreateRequest"
                   },
                   {
                     "$ref": "#/components/schemas/ConcatNodeCreateRequest"
@@ -26697,107 +26040,6 @@
           }
         ],
         "summary": "Clear Tab Analysis",
-        "tags": [
-          "analyses"
-        ]
-      },
-      "get": {
-        "description": "Return a Tab's complete Analysis forest in creation order.",
-        "operationId": "list_tab_analyses",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "workspace_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Workspace Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "tab_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Tab Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/AnalysisResource"
-                  },
-                  "title": "Response List Tab Analyses",
-                  "type": "array"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Authentication required"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Origin, CSRF, or access check failed"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Resource not found"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Stored resource is corrupt"
-          }
-        },
-        "security": [
-          {
-            "WordflowSession": []
-          }
-        ],
-        "summary": "List Tab Analyses",
         "tags": [
           "analyses"
         ]

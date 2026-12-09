@@ -65,6 +65,27 @@ describe('applied search (Chao, 15 Nov 2026)', () => {
     state = topicModelingResultControlReducer(state, { type: 'topicSearchChanged', query: ' ' });
     expect(state.appliedTopicSearchQuery).toBe('');
   });
+
+  it('Show all removes the filter and keeps the terms and their colours (Chao, 9 Dec 2026)', () => {
+    let state = createTopicModelingResultControlState();
+    state = topicModelingResultControlReducer(state, {
+      type: 'topicSearchChanged',
+      query: 'house, rent',
+    });
+    state = topicModelingResultControlReducer(state, { type: 'topicSearchApplied' });
+    expect(state.appliedTopicSearchQuery).toBe('house, rent');
+
+    state = topicModelingResultControlReducer(state, { type: 'topicSearchShowAll' });
+    expect(state.appliedTopicSearchQuery).toBe('');
+    expect(state.topicSearchQuery).toBe('house, rent');
+    expect(state.topicSearchTermSlots.get('rent')).toBe(1);
+    // Nothing filtered: Show all again changes nothing.
+    expect(topicModelingResultControlReducer(state, { type: 'topicSearchShowAll' })).toBe(state);
+
+    // The same terms can be searched again.
+    state = topicModelingResultControlReducer(state, { type: 'topicSearchApplied' });
+    expect(state.appliedTopicSearchQuery).toBe('house, rent');
+  });
 });
 
 describe('useTopicModelingResultControls', () => {

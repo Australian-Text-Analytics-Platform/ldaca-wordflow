@@ -244,30 +244,6 @@ describe('AnalysisTabsHost', () => {
     expect(screen.getByText('Active tab tab-2')).toBeInTheDocument();
   });
 
-  it('renders and activates a tab targeted by a cross-view handoff', async () => {
-    const setActiveTab = vi.fn();
-    mocks.useWorkspaceTabs.mockReturnValue(
-      makeTabsResult({
-        tabs: [tab, secondTab],
-        activeTabId: tab.tab_id,
-        setActiveTab,
-      }),
-    );
-
-    render(
-      <AnalysisTabsHost
-        tabGroup="concordance"
-        Feature={FeatureWithTask}
-        preferredTabId={secondTab.tab_id}
-      />,
-    );
-
-    expect(screen.getByText('Active tab tab-2')).toBeInTheDocument();
-    await waitFor(() => {
-      expect(setActiveTab).toHaveBeenCalledWith(secondTab.tab_id);
-    });
-  });
-
   it('binds required feature commands to the active persisted tab', () => {
     const setTabInputSet = vi.fn();
     const setTabSetting = vi.fn();

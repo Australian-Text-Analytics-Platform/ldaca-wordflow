@@ -23,11 +23,13 @@ flowchart LR
     API --> SAMPLES["sample collections"]
     API --> PORTAL["data portal"]
     API --> IMPORTS["user-file-imports"]
+    API --> NOTICES["app update and server notice"]
+    API --> CACHES["tool caches"]
     API --> WORKSPACES["workspaces"]
 
     SAMPLES --> SAMPLE_IMPORT["collection imports"]
-    PORTAL --> PORTAL_IMPORT["search, featured, imports"]
-    IMPORTS --> IMPORT_CANCEL["read, list, cancel, delete"]
+    PORTAL --> PORTAL_IMPORT["collections, imports"]
+    IMPORTS --> IMPORT_CANCEL["read, list, cancel, delete, clear finished"]
 
     WORKSPACES --> OPEN["explicit open state"]
     WORKSPACES --> ARCHIVE["archive"]
@@ -37,8 +39,9 @@ flowchart LR
     WORKSPACES --> ANALYSES["analyses"]
 
     NODES --> SCHEMA["Arrow schema"]
-    NODES --> PREVIEWS["Arrow creation preview"]
+    NODES --> PREVIEWS["Arrow creation and edit previews"]
     NODES --> EDITS["identity-preserving edits, Undo, Redo"]
+    NODES --> INSPECT["column inspection and conversion checks"]
     NODES --> EXPORTS["bounded file or ZIP export"]
 
     TABS --> FOREST["ordered Analysis forest"]
@@ -47,6 +50,7 @@ flowchart LR
     TABLES --> PROJECTIONS["document and match projections"]
     RESULT --> DENSITY["whole-Result Concordance density"]
     RESULT --> ARTIFACTS["download Artifacts"]
+    RESULT --> DOWNLOAD["Result table download as a file"]
     ANALYSES --> SUB["optional Sub-Analyses"]
     ANALYSES --> CANCEL["cancel"]
 ```
@@ -136,7 +140,7 @@ boundary only as Arrow IPC streams with media type
 
 Explicit Data Block downloads are response-lifetime artifacts rather than an
 interactive table transport. A requested stable Workspace view is materialized
-as CSV, JSON, NDJSON, Parquet, or Arrow IPC file. A single Data Block returns
+as a CSV, Excel workbook (`xlsx`), JSON, or Parquet file. A single Data Block returns
 that file directly; multiple Data Blocks are written into one bounded ZIP on
 the backend. These export files do not become Workspace persistence or a query
 cache.
@@ -162,8 +166,7 @@ policy are recorded in
 Data Block creation and edit are separate control-plane commands. Creation
 requests identify their source Data Blocks and may name a new resource. Edit
 requests identify the target only in the URL and contain neither a source ID
-nor a new Data Block name. Creation previews remain side-effect-free and are
-shared by both frontend apply modes. Node resources return required
+nor a new Data Block name. Creation and edit previews are side-effect-free. Node resources return required
 `can_undo` and `can_redo` flags; history availability is backend-owned and
 runtime-only. The lineage/history rationale is recorded in
 [ADR 0007](../../adr/0007-data-block-edits-and-session-history.md).

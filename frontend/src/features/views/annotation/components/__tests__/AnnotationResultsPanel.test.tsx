@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { Field, Int64, Utf8 } from 'apache-arrow';
 import { type ComponentProps, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IntercoderReliabilityMetric } from '@/features/views/common/columnComparisonModel';
+import type { IntercoderReliabilityMetric } from '@/features/views/annotation/columnComparisonModel';
 import { toBgColor } from '@/features/views/common/vizPalette';
 import { AnnotationResultsPanel } from '../AnnotationResultsPanel';
 

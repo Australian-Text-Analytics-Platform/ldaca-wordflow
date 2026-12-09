@@ -463,10 +463,10 @@ normalization; ordinary table cells retain the generic display conversion.
 Preview document controls and Run All Review controls keep independent page
 requests and defaults.
 
-Filter, Find, Create, and Expression keep their create/update choice in
-local component state. Create is the default, and changing the tool or selected
-Data Block resets the choice; it is not an account or device preference.
-Sample, Join, and Stack expose no update mode. Successful edits and history
+No tool offers a choice between creating and updating. The Data Builder tools
+(Filter, Group, Join, Segment, Aggregate, Sample, Deduplicate, and Stack)
+always create Derived Data Blocks, and the Data Editor's column tools always
+edit the selected Data Block in place. Successful edits and history
 commands invalidate the graph, dependent row and preview data, and schema
 queries together.
 Data View uses the selected Data Block's graph-owned shape as its exact row

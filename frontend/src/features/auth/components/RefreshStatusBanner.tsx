@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { REFRESH_CHIP_DELAY_MS } from '@/config/timings';
-import { formatAttemptLabel, formatTimestamp } from '../authPhaseCopy';
+import { formatAttemptLabel, formatRetryTime } from '../authPhaseCopy';
 
 /**
  * Top-of-screen auth recovery status used by the app shell while background
@@ -34,7 +34,7 @@ export function RefreshStatusBanner() {
 
   const bannerAttemptsLabel = degradedPhase ? formatAttemptLabel(degradedPhase.attempts) : null;
   const bannerMessage = degradedPhase?.error ?? 'Having trouble refreshing your session.';
-  const bannerTime = degradedPhase ? formatTimestamp(degradedPhase.lastFailureAt) : null;
+  const bannerTime = degradedPhase ? formatRetryTime(degradedPhase.lastFailureAt) : null;
 
   return (
     <div className="pointer-events-none fixed left-1/2 top-4 z-50 flex -translate-x-1/2 flex-col gap-2">

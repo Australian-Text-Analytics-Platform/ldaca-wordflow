@@ -288,3 +288,11 @@ export const createTokenFilterMatcher = (pattern: string): ((token: string) => b
   }
   return (token) => regex.test(token);
 };
+
+/** A statistics cell as a number: "+Inf" and "-Inf" are infinities, a missing value NaN. */
+export const parseStatisticsNumericValue = (value: unknown): number => {
+  if (value === null || value === undefined) return NaN;
+  if (value === '+Inf') return Number.POSITIVE_INFINITY;
+  if (value === '-Inf') return Number.NEGATIVE_INFINITY;
+  return Number(value);
+};

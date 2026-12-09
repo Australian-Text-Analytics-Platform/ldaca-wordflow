@@ -3,7 +3,6 @@ import type { TokenFrequencyResponse } from '@/api';
 import {
   buildNodeIdDisplayNameMap,
   buildSelectionNameById,
-  buildSelectionNameKey,
   deriveBackendTokenLimit,
   derivePanelNodeIds,
   deriveStudyNodeOrder,
@@ -34,16 +33,6 @@ describe('tokenFrequencyUtils', () => {
       a: 'Panel A',
       b: 'Beta',
     });
-  });
-
-  it('buildSelectionNameKey produces a stable key from merged names', () => {
-    const selected = [
-      { id: 'b', name: 'Beta' },
-      { id: 'a', name: 'Alpha' },
-    ];
-    const panel = [{ id: 'a', name: 'Panel A' }];
-
-    expect(buildSelectionNameKey(selected, panel)).toBe('a:Panel A|b:Beta');
   });
 
   it('derivePanelNodeIds keeps the first two live project node ids', () => {

@@ -120,9 +120,10 @@ cargo metadata --format-version 1 --no-deps
 ```
 
 Some tokenizer and embedding features download model assets on first use. The
-local Quotation pipeline likewise downloads its compatible spaCy model data to
-the OS-native `au.edu.ldaca.wordflow` application cache; it is not a Python
-package dependency.
+local Quotation pipeline likewise downloads its compatible spaCy model data,
+into the Data Root's `.cache/models/spacy/` (the server image keeps it in the
+OS-native `au.edu.ldaca.wordflow` cache instead); it is not a Python package
+dependency. See [Files and storage](../domain/files-and-storage.md).
 
 ## Change Discipline
 

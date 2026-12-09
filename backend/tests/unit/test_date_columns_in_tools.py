@@ -8,7 +8,7 @@ import io
 import polars as pl
 import pytest
 
-from ldaca_wordflow.analysis.sequential_core import _run_sequential_analysis
+from ldaca_wordflow.analysis.sequential_core import _build_sequential_result_frames
 from ldaca_wordflow.services.data_block_exports import _excel_workbook_bytes
 
 DATES = pl.LazyFrame(
@@ -24,7 +24,7 @@ DATES = pl.LazyFrame(
     ["second", "minute", "hourly", "daily", "weekly", "monthly", "quarterly", "yearly"],
 )
 def test_trends_accepts_a_date_time_column(frequency: str) -> None:
-    result = _run_sequential_analysis(
+    result, _publication = _build_sequential_result_frames(
         DATES, time_column="published", frequency=frequency
     )
     assert int(result["sequential_count"].sum()) == 3
@@ -32,7 +32,7 @@ def test_trends_accepts_a_date_time_column(frequency: str) -> None:
 
 @pytest.mark.parametrize("unit", ["days", "weeks", "hours"])
 def test_trends_custom_interval_accepts_a_date_column(unit: str) -> None:
-    result = _run_sequential_analysis(
+    result, _publication = _build_sequential_result_frames(
         DATES,
         time_column="published",
         frequency="custom",

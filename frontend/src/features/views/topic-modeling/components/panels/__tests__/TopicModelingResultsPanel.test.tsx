@@ -184,42 +184,61 @@ const interruptedPointerGestures: [string, (root: HTMLElement) => void][] = [
 ];
 
 describe('TopicModelingResultsPanel', () => {
-  it('applies the search on Apply or Enter, not on leaving the box (Chao, 15 Nov 2026)', async () => {
+  it('searches on Search or Enter, not on leaving the box (Chao, 15 Nov 2026)', async () => {
     const user = userEvent.setup();
     const onTopicSearchApply = vi.fn();
-    const { rerender } = render(
+    const onTopicSearchShowAll = vi.fn();
+    const panel = (box: string, searched: string) => (
       <TooltipProvider>
         <TopicModelingResultsPanel
           {...baseProps}
-          topicSearchQuery="house"
-          appliedTopicSearchQuery=""
+          topicSearchQuery={box}
+          appliedTopicSearchQuery={searched}
           onTopicSearchApply={onTopicSearchApply}
+          onTopicSearchShowAll={onTopicSearchShowAll}
         />
-      </TooltipProvider>,
+      </TooltipProvider>
     );
+    const { rerender } = render(panel('house', ''));
 
-    const input = screen.getByLabelText('Search term');
-    const apply = screen.getByRole('button', { name: 'Apply search term' });
-    expect(apply).toBeEnabled();
+    const input = screen.getByLabelText('Highlight terms');
+    const search = screen.getByRole('button', { name: 'Search topics' });
+    expect(search).toBeEnabled();
     fireEvent.blur(input);
     expect(onTopicSearchApply).not.toHaveBeenCalled();
     await user.type(input, '{Enter}');
     expect(onTopicSearchApply).toHaveBeenCalledTimes(1);
-    await user.click(apply);
+    await user.click(search);
     expect(onTopicSearchApply).toHaveBeenCalledTimes(2);
+    expect(onTopicSearchShowAll).not.toHaveBeenCalled();
 
-    // Nothing new to apply: the button rests.
-    rerender(
-      <TooltipProvider>
-        <TopicModelingResultsPanel
-          {...baseProps}
-          topicSearchQuery="House "
-          appliedTopicSearchQuery="house"
-          onTopicSearchApply={onTopicSearchApply}
-        />
-      </TooltipProvider>,
-    );
-    expect(screen.getByRole('button', { name: 'Apply search term' })).toBeDisabled();
+    // The topics are filtered by the box's terms: the same button shows them
+    // all again and keeps the terms; Enter still searches (Chao, 9 Dec 2026).
+    rerender(panel('House ', 'house'));
+    expect(screen.queryByRole('button', { name: 'Search topics' })).not.toBeInTheDocument();
+    const showAll = screen.getByRole('button', { name: 'Show all topics' });
+    expect(showAll).toBeEnabled();
+    expect(showAll).toHaveAttribute('title', expect.stringContaining('the terms stay in the box'));
+    await user.click(showAll);
+    expect(onTopicSearchShowAll).toHaveBeenCalledTimes(1);
+    expect(onTopicSearchApply).toHaveBeenCalledTimes(2);
+    await user.type(input, '{Enter}');
+    expect(onTopicSearchApply).toHaveBeenCalledTimes(3);
+    expect(onTopicSearchShowAll).toHaveBeenCalledTimes(1);
+
+    // After Show all the terms are still there, ready to search again.
+    rerender(panel('House ', ''));
+    expect(screen.getByRole('button', { name: 'Search topics' })).toBeEnabled();
+
+    // Terms changed after a search: Search again, for the new terms.
+    rerender(panel('house, rent', 'house'));
+    expect(screen.getByRole('button', { name: 'Search topics' })).toBeEnabled();
+
+    // An empty box with every topic shown: nothing to do, and Enter does nothing.
+    rerender(panel('', ''));
+    expect(screen.getByRole('button', { name: 'Search topics' })).toBeDisabled();
+    await user.type(input, '{Enter}');
+    expect(onTopicSearchApply).toHaveBeenCalledTimes(3);
   });
 
   it('shows the usage tip on the magnifier, and the whole term list when the box overflows', () => {
@@ -229,7 +248,7 @@ describe('TopicModelingResultsPanel', () => {
       </TooltipProvider>,
     );
 
-    const input = screen.getByLabelText('Search term');
+    const input = screen.getByLabelText('Highlight terms');
     expect(screen.getByTestId('topic-find-usage')).toHaveAttribute(
       'title',
       expect.stringContaining('Words or parts of words'),
@@ -745,7 +764,7 @@ describe('TopicModelingResultsPanel', () => {
       </TooltipProvider>,
     );
 
-    const find = screen.getByRole('searchbox', { name: 'Search term' });
+    const find = screen.getByRole('searchbox', { name: 'Highlight terms' });
     expect(find).toHaveValue('hous');
     expect(screen.getByRole('region', { name: 'Display options' })).toContainElement(find);
     fireEvent.change(find, { target: { value: 'housing' } });
@@ -789,7 +808,7 @@ describe('TopicModelingResultsPanel', () => {
     expect(screen.getByTestId('topic-result-settings-summary')).toHaveTextContent(
       /15 words per topic · .*Stop words on/,
     );
-    expect(screen.getByRole('searchbox', { name: 'Search term' })).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Highlight terms' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Add to Project/ })).toBeInTheDocument();
   });
 
@@ -802,9 +821,9 @@ describe('TopicModelingResultsPanel', () => {
         </TooltipProvider>,
       );
       const words = screen.getByLabelText('Words per topic');
-      const search = screen.getByRole('searchbox', { name: 'Search term' });
+      const search = screen.getByRole('searchbox', { name: 'Highlight terms' });
       const add = screen.getByRole('button', { name: /Add to Project/ });
-      expect(screen.getByText('Search term')).not.toHaveClass('sr-only');
+      expect(screen.getByText('Highlight terms')).not.toHaveClass('sr-only');
       expect(search).toHaveClass('w-full');
       expect(screen.getByText('Stop words')).toBeInTheDocument();
       // Document order: the settings, then the search term, then Add to Project.

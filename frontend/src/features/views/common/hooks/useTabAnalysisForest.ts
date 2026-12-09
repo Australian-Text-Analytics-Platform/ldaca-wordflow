@@ -13,10 +13,18 @@ export interface TabAnalysisForest {
   refresh: () => void;
 }
 
+/**
+ * Orders two Analyses by when they were created, as times: the server writes
+ * a whole second without a fraction ("12:00:00Z"), which as text sorts after
+ * a later time in the same second ("12:00:00.500000Z").
+ */
+export const compareCreatedAt = (left: Analysis, right: Analysis): number =>
+  Date.parse(left.created_at) - Date.parse(right.created_at);
+
 const newest = (analyses: Analysis[]): Analysis | null =>
   analyses.reduce<Analysis | null>(
     (latest, analysis) =>
-      latest === null || analysis.created_at > latest.created_at ? analysis : latest,
+      latest === null || compareCreatedAt(analysis, latest) > 0 ? analysis : latest,
     null,
   );
 
@@ -41,7 +49,7 @@ export function useTabAnalysisForest(workspaceId: string | null, tabId: string):
   });
   const analyses = (query.data?.pages.flatMap((page) => page.items) ?? [])
     .filter((item): item is Analysis => 'request' in item && item.tab_id === tabId)
-    .toSorted((left, right) => left.created_at.localeCompare(right.created_at));
+    .toSorted(compareCreatedAt);
   const previews = analyses.filter((analysis) => analysis.execution_scope === 'preview');
   const runAll = analyses.filter((analysis) => analysis.execution_scope === 'run_all');
   const supporting = analyses.filter((analysis) => analysis.execution_scope === 'supporting');

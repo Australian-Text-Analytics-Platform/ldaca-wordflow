@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { toast } from 'sonner';
 import type { WorkspaceNodeMetadata } from '@/features/workspace/common/workspaceNodeMetadata';
 import { normalizeNodeColor } from '@/lib/nodeColor';
 import { GREY, VIZ_PALETTE, pickRandomColor } from '../vizPalette';
+import { toastError } from '@/lib/toastError';
 
 interface NodeColorControlsParams {
   nodeIds: readonly string[];
@@ -91,7 +91,7 @@ export function useNodeColorControls({
             prev[nodeId] === color ? withoutNodeColor(prev, nodeId) : prev,
           );
           if (reportFailure) {
-            toast.error("Couldn't save the Data Block colour.");
+            toastError(error, 'Try again.', { title: "Couldn't save the Data Block colour." });
           }
         }
         throw error;

@@ -1,8 +1,8 @@
 import { useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { updateNode } from '@/api';
 import { updateNodePreferenceCache } from './nodePreferenceCache';
+import { toastError } from '@/lib/toastError';
 
 /**
  * Returns the mutation used by node/column selectors to persist a preferred
@@ -35,8 +35,10 @@ export function usePersistNodeDocumentColumn({
           data.document ?? null,
         );
         return data;
-      } catch {
-        toast.error("Couldn't save the document column for this Data Block.");
+      } catch (error) {
+        toastError(error, 'Try again.', {
+          title: "Couldn't save the document column for this Data Block.",
+        });
         return null;
       }
     },

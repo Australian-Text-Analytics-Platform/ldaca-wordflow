@@ -714,36 +714,6 @@ def _build_sequential_result_frames(
     return result_df, publication_df
 
 
-def _run_sequential_analysis(
-    lf: pl.LazyFrame,
-    *,
-    time_column: str,
-    group_by_columns: list[str] | None = None,
-    frequency: str = "monthly",
-    sort_by_time: bool = True,
-    column_type: str = "datetime",
-    numeric_origin: float | None = None,
-    numeric_interval: float | None = None,
-    custom_interval_value: int | None = None,
-    custom_interval_unit: str | None = None,
-) -> pl.DataFrame:
-    """Return the public aggregate while preserving the established core API."""
-
-    result, _publication = _build_sequential_result_frames(
-        lf,
-        time_column=time_column,
-        group_by_columns=group_by_columns,
-        frequency=frequency,
-        sort_by_time=sort_by_time,
-        column_type=column_type,
-        numeric_origin=numeric_origin,
-        numeric_interval=numeric_interval,
-        custom_interval_value=custom_interval_value,
-        custom_interval_unit=custom_interval_unit,
-    )
-    return result
-
-
 __all__ = [
     "MAX_TRENDS_CELLS",
     "SEQUENTIAL_GROUP_INDEX_COLUMN",
@@ -753,6 +723,5 @@ __all__ = [
     "SEQUENTIAL_REFERENCE_ROWS_COLUMN",
     "SEQUENTIAL_REFERENCE_WORDS_COLUMN",
     "_build_sequential_result_frames",
-    "_run_sequential_analysis",
     "reference_group_columns",
 ]

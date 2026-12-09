@@ -1156,26 +1156,6 @@ def _concordance_density(
     )
 
 
-def _sort_and_page(
-    rows: list[dict[str, JsonData]],
-    *,
-    page: int,
-    page_size: int,
-    sort_by: str | None,
-    descending: bool,
-    columns: set[str],
-) -> tuple[list[dict[str, JsonData]], dict[str, JsonData]]:
-    rows = _sort_rows(rows, sort_by=sort_by, descending=descending, columns=columns)
-    total = len(rows)
-    start = (page - 1) * page_size
-    return rows[start : start + page_size], {
-        "page": page,
-        "page_size": page_size,
-        "total_rows": total,
-        "total_pages": math.ceil(total / page_size) if total else 0,
-    }
-
-
 def _sort_rows(
     rows: list[dict[str, JsonData]],
     *,

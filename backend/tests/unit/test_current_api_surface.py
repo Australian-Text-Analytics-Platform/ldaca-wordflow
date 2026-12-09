@@ -8,12 +8,15 @@ explicit contract decision here and in the generated OpenAPI document.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from ldaca_wordflow.asgi import app
+from ldaca_wordflow.settings import Settings
 from ldaca_wordflow.spa import _runtime_config_js
 
 
 HTTP_METHODS = {"delete", "get", "patch", "post", "put"}
+REFERENCE_DOCS = Path(__file__).resolve().parents[3] / "docs" / "reference"
 EXPECTED_OPERATIONS = {
     ("GET", "/api/data-root", "get_data_root"),
     ("PUT", "/api/data-root", "update_data_root"),
@@ -23,9 +26,7 @@ EXPECTED_OPERATIONS = {
     ("GET", "/api/auth/cilogon/login", "cilogon_login"),
     ("POST", "/api/auth/google/callback", "google_callback"),
     ("POST", "/api/data-portal/collections", "list_data_portal_collections"),
-    ("POST", "/api/data-portal/featured", "list_featured_data_portal_collections"),
     ("POST", "/api/data-portal/imports", "submit_data_portal_import"),
-    ("POST", "/api/data-portal/search", "search_data_portal"),
     ("GET", "/api/events", "backend_events"),
     ("GET", "/api/preferences", "get_preferences"),
     ("PATCH", "/api/preferences", "update_preferences"),
@@ -43,7 +44,6 @@ EXPECTED_OPERATIONS = {
     ("POST", "/api/embedding-endpoints/models", "list_embedding_endpoint_models"),
     ("GET", "/api/provider-credentials", "get_provider_credentials"),
     ("PATCH", "/api/provider-credentials", "update_data_portal_credential"),
-    ("DELETE", "/api/provider-credentials", "clear_provider_credentials"),
     (
         "POST",
         "/api/provider-credentials/annotation-providers",
@@ -71,7 +71,6 @@ EXPECTED_OPERATIONS = {
     ("GET", "/api/user-files/content", "download_file"),
     ("POST", "/api/user-files/folders", "create_folder"),
     ("GET", "/api/user-files/preview", "preview_file"),
-    ("GET", "/api/user-files/preview/schema", "preview_file_schema"),
     ("GET", "/api/user-files/worksheets", "list_file_worksheets"),
     ("POST", "/api/user-files/workbook-sheets", "list_workbook_sheets"),
     ("GET", "/api/user-files/zip-tables", "list_zip_table_members"),
@@ -207,11 +206,6 @@ EXPECTED_OPERATIONS = {
         "/api/workspaces/{workspace_id}/nodes/exports",
         "export_data_blocks",
     ),
-    (
-        "PUT",
-        "/api/workspaces/{workspace_id}/nodes/order",
-        "reorder_workspace_nodes_by_id",
-    ),
     ("POST", "/api/workspaces/{workspace_id}/nodes/previews", "preview_node_creation"),
     ("GET", "/api/workspaces/{workspace_id}/nodes/{node_id}", "get_node"),
     ("PATCH", "/api/workspaces/{workspace_id}/nodes/{node_id}", "update_node"),
@@ -293,11 +287,6 @@ EXPECTED_OPERATIONS = {
     ("PATCH", "/api/workspaces/{workspace_id}/tabs/{tab_id}", "update_tab"),
     ("DELETE", "/api/workspaces/{workspace_id}/tabs/{tab_id}", "delete_tab"),
     (
-        "GET",
-        "/api/workspaces/{workspace_id}/tabs/{tab_id}/analyses",
-        "list_tab_analyses",
-    ),
-    (
         "POST",
         "/api/workspaces/{workspace_id}/tabs/{tab_id}/analyses",
         "submit_tab_analysis",
@@ -323,6 +312,27 @@ def _operations() -> set[tuple[str, str, str]]:
 
 def test_openapi_surface_is_exactly_the_canonical_resource_api() -> None:
     assert _operations() == EXPECTED_OPERATIONS
+
+
+def test_reference_documents_name_every_operation_and_setting() -> None:
+    """docs/reference/ names every operation ID and every setting's variable.
+
+    Keeps the reference from falling behind the code (tidy-up audit T-06).
+    """
+
+    text = "\n".join(
+        path.read_text(encoding="utf-8") for path in sorted(REFERENCE_DOCS.glob("*.md"))
+    )
+    missing_operations = sorted(
+        operation_id
+        for _method, _path, operation_id in _operations()
+        if f"`{operation_id}`" not in text
+    )
+    missing_settings = sorted(
+        name.upper() for name in Settings.model_fields if f"`{name.upper()}`" not in text
+    )
+    assert missing_operations == []
+    assert missing_settings == []
 
 
 def test_cookie_security_is_explicit_and_no_bearer_or_query_token_is_advertised() -> (
@@ -383,8 +393,7 @@ def test_transient_provider_secrets_are_write_only_and_absent_from_resources() -
         ("AnnotationModelsRequest", "api_key"),
         ("AnnotationAnalysisSubmission", "api_key"),
         ("AnnotationRunAllSubmission", "api_key"),
-        ("DataPortalFeaturedRequest", "api_token"),
-        ("DataPortalSearchRequest", "api_token"),
+        ("DataPortalCollectionsRequest", "api_token"),
         ("DataPortalImportSubmitRequest", "api_token"),
     ):
         field = schemas[schema_name]["properties"][field_name]

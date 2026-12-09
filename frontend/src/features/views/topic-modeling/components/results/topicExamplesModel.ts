@@ -1,3 +1,4 @@
+import { escapeRegExp } from '@/lib/regexp';
 /**
  * Helpers for a Topic's example segments (issue 353): picking out the
  * Topic's words in a snippet, the "Top N%" typicality badge, and turning the
@@ -9,8 +10,6 @@ export interface TextPiece {
   /** True for one of the Topic's words. */
   word: boolean;
 }
-
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * Splits `text` into pieces, marking whole-word occurrences of `words`

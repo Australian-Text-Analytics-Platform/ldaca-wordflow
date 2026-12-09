@@ -8,9 +8,6 @@ import pytest
 import rtoml
 from pydantic import ValidationError
 
-from ldaca_wordflow.infrastructure.storage.layout import (
-    user_provider_credentials_path,
-)
 from ldaca_wordflow.infrastructure.storage.private_toml import PrivateTomlPersistence
 from ldaca_wordflow.domain.annotation import AnnotationProviderSnapshot
 from ldaca_wordflow.models.provider_credentials import (
@@ -27,6 +24,7 @@ from ldaca_wordflow.shared.errors import (
     ProviderCredentialsCorruptError,
 )
 
+from ._user_files import user_provider_credentials_path
 from ._storage import unlimited_storage_admission
 
 

@@ -123,18 +123,9 @@ const serializeChartSvg = (
   svg: SVGSVGElement,
 ): { svgString: string; width: number; height: number } => {
   const rect = svg.getBoundingClientRect();
-  let width = rect.width || Number(svg.getAttribute('width')) || svg.clientWidth || 800;
-  let height = rect.height || Number(svg.getAttribute('height')) || svg.clientHeight || 400;
-  const viewBox = svg.getAttribute('viewBox');
-  if ((!width || !height) && viewBox) {
-    const parts = viewBox.split(' ').map(Number);
-    if (parts.length === 4) {
-      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- fall back on 0/NaN viewBox dimensions, not only undefined
-      width = parts[2] || width;
-      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- fall back on 0/NaN viewBox dimensions, not only undefined
-      height = parts[3] || height;
-    }
-  }
+  // The viewBox is not read: a chart with no size of its own exports at 800 x 400.
+  const width = rect.width || Number(svg.getAttribute('width')) || svg.clientWidth || 800;
+  const height = rect.height || Number(svg.getAttribute('height')) || svg.clientHeight || 400;
   const clone = svg.cloneNode(true) as SVGSVGElement;
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   clone.setAttribute('width', String(Math.round(width)));

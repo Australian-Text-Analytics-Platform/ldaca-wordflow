@@ -2675,18 +2675,6 @@ export type DataPortalCredentialStatus = {
 };
 
 /**
- * DataPortalFeaturedRequest
- *
- * Optional request-only token for configured featured collections.
- */
-export type DataPortalFeaturedRequest = {
-    /**
-     * Api Token
-     */
-    api_token?: string | null;
-};
-
-/**
  * DataPortalImportSubmitRequest
  *
  * Portal import request with a token excluded from retained import state.
@@ -2764,34 +2752,6 @@ export type DataPortalRecord = {
      * Types
      */
     types?: Array<string>;
-};
-
-/**
- * DataPortalSearchMethod
- *
- * Supported Data Portal search semantics.
- */
-export type DataPortalSearchMethod = 'keyword' | 'identifier' | 'collection' | 'file_format' | 'all';
-
-/**
- * DataPortalSearchRequest
- *
- * One one-based portal search with an optional request-only token.
- */
-export type DataPortalSearchRequest = {
-    method?: DataPortalSearchMethod;
-    /**
-     * Page
-     */
-    page?: number;
-    /**
-     * Page Size
-     */
-    page_size?: number;
-    /**
-     * Query
-     */
-    query?: string;
 };
 
 /**
@@ -3535,38 +3495,6 @@ export type ExpressionItemOutput = {
     } & RoundExpressionOutput) | ({
         op: 'concat_string';
     } & ConcatStringExpressionOutput);
-};
-
-/**
- * ExpressionNodeCreateRequest
- *
- * Create a child from a typed expression tree compiled by the server.
- */
-export type ExpressionNodeCreateRequest = {
-    /**
-     * Context
-     */
-    context: 'filter' | 'with_columns' | 'select' | 'sort' | 'group_by_agg';
-    /**
-     * Expressions
-     */
-    expressions: Array<ExpressionItemInput>;
-    /**
-     * Group By
-     */
-    group_by?: Array<ExpressionItemInput>;
-    /**
-     * Kind
-     */
-    kind?: 'expression';
-    /**
-     * Name
-     */
-    name?: string | null;
-    /**
-     * Source Node Id
-     */
-    source_node_id: string;
 };
 
 /**
@@ -7494,18 +7422,6 @@ export type WorkspaceNodeInfo = {
 };
 
 /**
- * WorkspaceNodeReorderRequest
- *
- * Complete desired workspace node order.
- */
-export type WorkspaceNodeReorderRequest = {
-    /**
-     * Ordered Ids
-     */
-    ordered_ids: Array<string>;
-};
-
-/**
  * WorkspaceResource
  *
  * Lightweight Workspace metadata plus process-local runtime state.
@@ -8133,31 +8049,6 @@ export type DataPortalImportSubmitRequestWritable = {
 };
 
 /**
- * DataPortalSearchRequest
- *
- * One one-based portal search with an optional request-only token.
- */
-export type DataPortalSearchRequestWritable = {
-    /**
-     * Api Token
-     */
-    api_token?: string | null;
-    method?: DataPortalSearchMethod;
-    /**
-     * Page
-     */
-    page?: number;
-    /**
-     * Page Size
-     */
-    page_size?: number;
-    /**
-     * Query
-     */
-    query?: string;
-};
-
-/**
  * EmbeddingEndpointCreate
  */
 export type EmbeddingEndpointCreateWritable = {
@@ -8455,47 +8346,6 @@ export type ListDataPortalCollectionsResponses = {
 
 export type ListDataPortalCollectionsResponse = ListDataPortalCollectionsResponses[keyof ListDataPortalCollectionsResponses];
 
-export type ListFeaturedDataPortalCollectionsData = {
-    body: DataPortalFeaturedRequest;
-    path?: never;
-    query?: never;
-    url: '/api/data-portal/featured';
-};
-
-export type ListFeaturedDataPortalCollectionsErrors = {
-    /**
-     * Invalid request
-     */
-    400: ApiError;
-    /**
-     * Authentication required
-     */
-    401: ApiError;
-    /**
-     * Origin, CSRF, or access check failed
-     */
-    403: ApiError;
-    /**
-     * Request validation failed
-     */
-    422: ApiError;
-    /**
-     * Upstream provider unavailable
-     */
-    502: ApiError;
-};
-
-export type ListFeaturedDataPortalCollectionsError = ListFeaturedDataPortalCollectionsErrors[keyof ListFeaturedDataPortalCollectionsErrors];
-
-export type ListFeaturedDataPortalCollectionsResponses = {
-    /**
-     * Successful Response
-     */
-    200: DataPortalSearchResource;
-};
-
-export type ListFeaturedDataPortalCollectionsResponse = ListFeaturedDataPortalCollectionsResponses[keyof ListFeaturedDataPortalCollectionsResponses];
-
 export type SubmitDataPortalImportData = {
     body: DataPortalImportSubmitRequestWritable;
     path?: never;
@@ -8540,47 +8390,6 @@ export type SubmitDataPortalImportResponses = {
 };
 
 export type SubmitDataPortalImportResponse = SubmitDataPortalImportResponses[keyof SubmitDataPortalImportResponses];
-
-export type SearchDataPortalData = {
-    body: DataPortalSearchRequestWritable;
-    path?: never;
-    query?: never;
-    url: '/api/data-portal/search';
-};
-
-export type SearchDataPortalErrors = {
-    /**
-     * Invalid request
-     */
-    400: ApiError;
-    /**
-     * Authentication required
-     */
-    401: ApiError;
-    /**
-     * Origin, CSRF, or access check failed
-     */
-    403: ApiError;
-    /**
-     * Request validation failed
-     */
-    422: ApiError;
-    /**
-     * Upstream provider unavailable
-     */
-    502: ApiError;
-};
-
-export type SearchDataPortalError = SearchDataPortalErrors[keyof SearchDataPortalErrors];
-
-export type SearchDataPortalResponses = {
-    /**
-     * Successful Response
-     */
-    200: DataPortalSearchResource;
-};
-
-export type SearchDataPortalResponse = SearchDataPortalResponses[keyof SearchDataPortalResponses];
 
 export type GetDataRootData = {
     body?: never;
@@ -9049,43 +8858,6 @@ export type SetAiDefaultModelResponses = {
 };
 
 export type SetAiDefaultModelResponse = SetAiDefaultModelResponses[keyof SetAiDefaultModelResponses];
-
-export type ClearProviderCredentialsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/provider-credentials';
-};
-
-export type ClearProviderCredentialsErrors = {
-    /**
-     * Invalid request
-     */
-    400: ApiError;
-    /**
-     * Authentication required
-     */
-    401: ApiError;
-    /**
-     * Origin, CSRF, or access check failed
-     */
-    403: ApiError;
-    /**
-     * Stored resource is corrupt
-     */
-    500: ApiError;
-};
-
-export type ClearProviderCredentialsError = ClearProviderCredentialsErrors[keyof ClearProviderCredentialsErrors];
-
-export type ClearProviderCredentialsResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type ClearProviderCredentialsResponse = ClearProviderCredentialsResponses[keyof ClearProviderCredentialsResponses];
 
 export type GetProviderCredentialsData = {
     body?: never;
@@ -10379,64 +10151,6 @@ export type PreviewFileResponses = {
 };
 
 export type PreviewFileResponse = PreviewFileResponses[keyof PreviewFileResponses];
-
-export type PreviewFileSchemaData = {
-    body?: never;
-    path?: never;
-    query: {
-        /**
-         * Path
-         */
-        path: string;
-        /**
-         * Sheet Name
-         */
-        sheet_name?: string | null;
-        /**
-         * Record Path
-         */
-        record_path?: string | null;
-    };
-    url: '/api/user-files/preview/schema';
-};
-
-export type PreviewFileSchemaErrors = {
-    /**
-     * Invalid request
-     */
-    400: ApiError;
-    /**
-     * Authentication required
-     */
-    401: ApiError;
-    /**
-     * Origin, CSRF, or access check failed
-     */
-    403: ApiError;
-    /**
-     * Resource not found
-     */
-    404: ApiError;
-    /**
-     * Request or resource exceeds the configured size limit
-     */
-    413: ApiError;
-    /**
-     * Request validation failed
-     */
-    422: ApiError;
-};
-
-export type PreviewFileSchemaError = PreviewFileSchemaErrors[keyof PreviewFileSchemaErrors];
-
-export type PreviewFileSchemaResponses = {
-    /**
-     * Arrow IPC stream
-     */
-    200: Blob | File;
-};
-
-export type PreviewFileSchemaResponse = PreviewFileSchemaResponses[keyof PreviewFileSchemaResponses];
 
 export type GetRawFileData = {
     body?: never;
@@ -12293,8 +12007,6 @@ export type CreateNodeData = {
     } & FilterNodeCreateRequest) | ({
         kind: 'replace';
     } & ReplaceNodeCreateRequest) | ({
-        kind: 'expression';
-    } & ExpressionNodeCreateRequest) | ({
         kind: 'concat';
     } & ConcatNodeCreateRequest) | ({
         kind: 'join';
@@ -12415,60 +12127,6 @@ export type ExportDataBlocksResponses = {
 
 export type ExportDataBlocksResponse = ExportDataBlocksResponses[keyof ExportDataBlocksResponses];
 
-export type ReorderWorkspaceNodesByIdData = {
-    body: WorkspaceNodeReorderRequest;
-    path: {
-        /**
-         * Workspace Id
-         */
-        workspace_id: string;
-    };
-    query?: never;
-    url: '/api/workspaces/{workspace_id}/nodes/order';
-};
-
-export type ReorderWorkspaceNodesByIdErrors = {
-    /**
-     * Invalid request
-     */
-    400: ApiError;
-    /**
-     * Authentication required
-     */
-    401: ApiError;
-    /**
-     * Origin, CSRF, or access check failed
-     */
-    403: ApiError;
-    /**
-     * Resource not found
-     */
-    404: ApiError;
-    /**
-     * Resource state conflict
-     */
-    409: ApiError;
-    /**
-     * Request validation failed
-     */
-    422: ApiError;
-    /**
-     * Storage capacity is exhausted
-     */
-    507: ApiError;
-};
-
-export type ReorderWorkspaceNodesByIdError = ReorderWorkspaceNodesByIdErrors[keyof ReorderWorkspaceNodesByIdErrors];
-
-export type ReorderWorkspaceNodesByIdResponses = {
-    /**
-     * Successful Response
-     */
-    200: WorkspaceResource;
-};
-
-export type ReorderWorkspaceNodesByIdResponse = ReorderWorkspaceNodesByIdResponses[keyof ReorderWorkspaceNodesByIdResponses];
-
 export type PreviewNodeCreationData = {
     /**
      * Request
@@ -12482,8 +12140,6 @@ export type PreviewNodeCreationData = {
     } & FilterNodeCreateRequest) | ({
         kind: 'replace';
     } & ReplaceNodeCreateRequest) | ({
-        kind: 'expression';
-    } & ExpressionNodeCreateRequest) | ({
         kind: 'concat';
     } & ConcatNodeCreateRequest) | ({
         kind: 'join';
@@ -14055,58 +13711,6 @@ export type ClearTabAnalysisResponses = {
 };
 
 export type ClearTabAnalysisResponse = ClearTabAnalysisResponses[keyof ClearTabAnalysisResponses];
-
-export type ListTabAnalysesData = {
-    body?: never;
-    path: {
-        /**
-         * Workspace Id
-         */
-        workspace_id: string;
-        /**
-         * Tab Id
-         */
-        tab_id: string;
-    };
-    query?: never;
-    url: '/api/workspaces/{workspace_id}/tabs/{tab_id}/analyses';
-};
-
-export type ListTabAnalysesErrors = {
-    /**
-     * Authentication required
-     */
-    401: ApiError;
-    /**
-     * Origin, CSRF, or access check failed
-     */
-    403: ApiError;
-    /**
-     * Resource not found
-     */
-    404: ApiError;
-    /**
-     * Request validation failed
-     */
-    422: ApiError;
-    /**
-     * Stored resource is corrupt
-     */
-    500: ApiError;
-};
-
-export type ListTabAnalysesError = ListTabAnalysesErrors[keyof ListTabAnalysesErrors];
-
-export type ListTabAnalysesResponses = {
-    /**
-     * Response List Tab Analyses
-     *
-     * Successful Response
-     */
-    200: Array<AnalysisResource>;
-};
-
-export type ListTabAnalysesResponse = ListTabAnalysesResponses[keyof ListTabAnalysesResponses];
 
 export type SubmitTabAnalysisData = {
     body: AnalysisCreateWritable;

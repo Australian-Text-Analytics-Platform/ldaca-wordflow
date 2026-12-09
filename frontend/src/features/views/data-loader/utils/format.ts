@@ -1,12 +1,11 @@
 /**
- * 1024-based byte formatter used by Data Loader file/workspace sizes.
- * `lib/utils.ts` exports a 1000-based variant; do not merge — they target
- * different displays.
- * Used by: Data Loader components and tests because file lists and progress surfaces must display byte counts consistently.
- * Steps: reject missing values, choose the largest 1024 unit, and format precision by display size.
+ * 1024-based byte formatter for every size the Data Loader, Sample Data,
+ * uploads and the tool caches show: "0 B", "512 B", "1.5 KB", "24 MB",
+ * "1.0 GB". A missing size is a dash.
  */
 export const formatBytes = (bytes?: number | null): string => {
-  if (!bytes || Number.isNaN(bytes)) return '—';
+  if (bytes == null || Number.isNaN(bytes)) return '—';
+  if (bytes < 1024) return `${String(Math.max(0, Math.round(bytes)))} B`;
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   const idx = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
   const value = bytes / 1024 ** idx;
@@ -19,7 +18,7 @@ export const formatBytes = (bytes?: number | null): string => {
  * Used by Data Loader status copy and `ActiveWorkspaceCard` metadata.
  * Steps: normalize epoch seconds/milliseconds or ISO text into a Date, then fall back when parsing fails.
  */
-export const formatTimestamp = (value?: number | string | null): string => {
+export const formatProjectDateTime = (value?: number | string | null): string => {
   if (!value) return '—';
   let date: Date | null = null;
   if (typeof value === 'number') {

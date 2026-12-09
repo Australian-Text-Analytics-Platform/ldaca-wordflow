@@ -14,19 +14,9 @@ import { BACKEND_PORT, BACKEND_API_BASE } from '@/config/env';
  *  6. Default: same-origin /api
  */
 
-declare global {
-  interface Window {
-    __BACKEND_URL__?: string;
-    __WORDFLOW_CONFIG__?: {
-      basePath?: string;
-    };
-  }
-}
-
 export interface ApiEnvOptions {
   explicitBase?: string; // override (useful for tests)
   windowLocation?: Location; // injection for testability
-  localStorageGet?: (k: string) => string | null; // allow mock
 }
 
 /** Resolves the dev backend port used when the SPA is served separately from FastAPI. */

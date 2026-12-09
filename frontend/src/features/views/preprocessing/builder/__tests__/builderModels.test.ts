@@ -4,9 +4,6 @@ import { buildSegmentBody } from '../../segment/segmentModel';
 import {
   canCombineGroups,
   combineValueGroups,
-  type DateBinsGrouping,
-  type DateIntervalGrouping,
-  type GroupColumnSpec,
   mergeGroups,
   mergeScope,
   madeUnder,
@@ -18,17 +15,20 @@ import {
   removeValueFromGroup,
   renameValueGroup,
   splitValueGroup,
+  groupBlockName,
+  toPairGroups,
+  tooManyGroupsMessage,
+} from '../../split-group/groupCombine';
+import {
+  type DateBinsGrouping,
+  type DateIntervalGrouping,
+  type GroupColumnSpec,
   dateBinCut,
   dateIntervalCount,
-  dateRangeSql,
-  elapsedRangeSql,
   formatDay,
   formatMinute,
-  groupBlockName,
   equalRangeCount,
   formatNumber,
-  groupCountSql,
-  groupPairCountSql,
   MAX_GROUPS,
   momentFromMicros,
   numberIntervalCount,
@@ -39,10 +39,14 @@ import {
   suggestElapsedMinutes,
   suggestNumberSize,
   toGroups,
-  toPairGroups,
-  tooManyGroupsMessage,
   utcMoment,
 } from '../../split-group/splitGroups';
+import {
+  dateRangeSql,
+  elapsedRangeSql,
+  groupCountSql,
+  groupPairCountSql,
+} from '../../split-group/groupSql';
 import { buildGroupSummaryBody, defaultSummary } from '../../summarise/groupSummaryModel';
 import type { BuilderInput } from '../builderTypes';
 

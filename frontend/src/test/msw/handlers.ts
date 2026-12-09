@@ -71,11 +71,9 @@ export const handlers = [
   http.patch(apiPath('/provider-credentials'), () =>
     HttpResponse.json(providerCredentialResponse()),
   ),
-  http.delete(apiPath('/provider-credentials'), () => new HttpResponse(null, { status: 204 })),
   http.get(apiPath('/tokenizer-models'), () => HttpResponse.json(tokenizerModelsResponse())),
   http.get(apiPath('/sample-collections'), () => HttpResponse.json(sampleCatalogueResponse())),
-  http.post(apiPath('/data-portal/featured'), () => HttpResponse.json(dataPortalResponse())),
-  http.post(apiPath('/data-portal/search'), () => HttpResponse.json(dataPortalResponse())),
+  http.post(apiPath('/data-portal/collections'), () => HttpResponse.json(dataPortalResponse())),
   http.post(apiPath('/data-portal/imports'), () => HttpResponse.json(acceptedAnalysis())),
   http.get(apiPath('/user-files'), () => HttpResponse.json([])),
   http.get(apiPath('/user-file-imports'), ({ request }) => {
@@ -106,7 +104,6 @@ export const handlers = [
   http.get(apiPath('/user-files/raw'), () => new HttpResponse('text')),
   http.get(apiPath('/user-files/content'), () => new HttpResponse(new Blob(['text']))),
   http.get(apiPath('/user-files/preview'), arrowPageResponse),
-  http.get(apiPath('/user-files/preview/schema'), arrowSchemaResponse),
   http.get(apiPath('/user-files/worksheets'), () =>
     HttpResponse.json({ sheets: ['Sheet1'], default_sheet: 'Sheet1' }),
   ),

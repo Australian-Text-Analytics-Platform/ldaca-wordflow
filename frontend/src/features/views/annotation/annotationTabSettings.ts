@@ -1,7 +1,7 @@
 import {
   type IntercoderReliabilityMetric,
   isIntercoderReliabilityMetric,
-} from '@/features/views/common/columnComparisonModel';
+} from '@/features/views/annotation/columnComparisonModel';
 import type { AnnotationProviderType } from './aiProviders';
 
 export const ANNOTATION_TAB_SETTINGS_KEY = 'annotation.settings';

@@ -13,16 +13,14 @@ import anyio
 import pytest
 import rtoml
 
-from ldaca_wordflow.infrastructure.storage.layout import (
-    user_preferences_path,
-    user_root,
-)
+from ldaca_wordflow.infrastructure.storage.layout import user_root
 from ldaca_wordflow.infrastructure.storage.private_toml import PrivateTomlPersistence
 from ldaca_wordflow.models.user_preferences import MAX_AI_DEFAULT_MODELS
 from ldaca_wordflow.services.user_preferences import UserPreferenceStore
 from ldaca_wordflow.settings import Settings
 from ldaca_wordflow.shared.errors import InvalidInputError
 
+from ._user_files import user_preferences_path
 from ._storage import unlimited_storage_admission
 
 PROVIDER = uuid.UUID("11111111-2222-4333-8444-555555555555")

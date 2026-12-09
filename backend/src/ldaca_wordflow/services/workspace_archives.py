@@ -78,6 +78,7 @@ from ..infrastructure.storage.durable_fs import (
     atomic_write_json as _atomic_json_write,
     fsync_directory as _fsync_directory,
     fsync_file as _fsync_file,
+    write_all as _write_all,
 )
 from ..infrastructure.storage.layout import (
     SAFE_WORKSPACE_IMPORT_MARKER,
@@ -107,12 +108,6 @@ class WorkspaceArchiveStorage(Protocol):
         user_id: str,
         workspace_id: uuid.UUID,
     ) -> AbstractAsyncContextManager[Any]: ...
-
-    async def resolve_owned_workspace_dir(
-        self,
-        user_id: str,
-        workspace_id: uuid.UUID,
-    ) -> Path: ...
 
     def closed_read_context(
         self,
@@ -792,15 +787,6 @@ def _workspace_root_prefix(
             "ZIP contains ambiguous project metadata roots"
         )
     return shallow_candidates[0].parts[:-1]
-
-
-def _write_all(descriptor: int, content: bytes) -> None:
-    view = memoryview(content)
-    while view:
-        written = os.write(descriptor, view)
-        if written <= 0:  # pragma: no cover - OS contract guard
-            raise OSError("Archive upload write made no progress")
-        view = view[written:]
 
 
 def _create_archive_temp(root: Path) -> tuple[int, Path]:

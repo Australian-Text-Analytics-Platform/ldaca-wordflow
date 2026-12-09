@@ -58,31 +58,10 @@ def is_topic_coverage_storage_dtype(dtype: pl.DataType) -> bool:
     return isinstance(storage, pl.Array) and storage.inner == TOPIC_COVERAGE_ENTRY_DTYPE
 
 
-def is_topic_coverage_dtype(dtype: pl.DataType) -> bool:
-    """Whether ``dtype`` carries Wordflow's exact semantic extension identity."""
-
-    return (
-        isinstance(dtype, pl.Extension)
-        and dtype.ext_name() == TOPIC_COVERAGE_EXTENSION
-        and is_topic_coverage_storage_dtype(dtype)
-    )
-
-
-def topic_count_from_storage_dtype(dtype: pl.DataType) -> int:
-    """Read the real-Topic count from canonical storage or fail clearly."""
-
-    storage = topic_coverage_storage(dtype)
-    if not isinstance(storage, pl.Array) or storage.inner != TOPIC_COVERAGE_ENTRY_DTYPE:
-        raise ValueError("Topic Coverage storage is not a canonical fixed-size array")
-    return storage.size - 1
-
-
 __all__ = [
     "TOPIC_COVERAGE_EXTENSION",
     "TOPIC_COVERAGE_ENTRY_DTYPE",
-    "is_topic_coverage_dtype",
     "is_topic_coverage_storage_dtype",
-    "topic_count_from_storage_dtype",
     "topic_coverage_dtype",
     "topic_coverage_storage",
     "topic_coverage_storage_dtype",

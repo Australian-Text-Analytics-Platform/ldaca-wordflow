@@ -109,17 +109,4 @@ async def delete_annotation_provider_configuration(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.delete(
-    "",
-    status_code=status.HTTP_204_NO_CONTENT,
-    responses=api_errors(400, 403, 500),
-)
-async def clear_provider_credentials(
-    principal: CurrentSessionSecurityDep,
-    runtime: RuntimeDep,
-) -> Response:
-    await runtime.provider_credential_store.clear()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
 __all__ = ["router"]

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { GREY, RANDOMIZABLE_FG } from '@/features/views/common/vizPalette';
+import { interpolateColor } from '../../../topicModelingAdapters';
 import { topicLabel, UNGROUPED_BUBBLE_OPACITY, ungroupedTopic } from '../../../ungrouped';
 import {
   buildTopicBubbleModels,
@@ -10,10 +11,13 @@ import {
   topicGraphPlaneFor,
   DEFAULT_TOPIC_GRAPH_PLANE,
   relaxTopicPositions,
+  topicColorGroupKey,
   topicColorSchemeFill,
   topicColorSchemeOpacity,
+  topicColouring,
   topicValueConcentration,
   TOPIC_OPACITY_DEFAULT,
+  TOPIC_OPACITY_FLOOR,
   TOPIC_OPACITY_MAX,
   TOPIC_OPACITY_MIN,
 } from '../topicModelingGraph';
@@ -263,6 +267,120 @@ describe('topicModelingGraph', () => {
     expect(buildTopicColorScheme({ columns: [], column: null, groups: [], topic_counts: [] })).toBe(
       null,
     );
+  });
+
+  it('keeps a colour chosen on the legend, and marks the values left out (Chao, 9 Dec 2026)', () => {
+    const data = {
+      columns: ['party'],
+      column: 'party',
+      groups: [
+        { value: 'Labor', label: 'Labor', document_count: 6, missing: false },
+        { value: 'Greens', label: 'Greens', document_count: 2, missing: false },
+        { value: null, label: '(missing)', document_count: 1, missing: true },
+      ],
+      topic_counts: [[3, 0, 0]],
+    };
+    const scheme = buildTopicColorScheme(data, {
+      // Two values may share a colour; the others keep their palette colour.
+      colors: { 'value:Labor': RANDOMIZABLE_FG[1] ?? '', 'missing:': '#123456' },
+      excluded: ['value:Greens'],
+    });
+    expect(scheme?.groups.map((group) => group.key)).toEqual([
+      'value:Labor',
+      'value:Greens',
+      'missing:',
+    ]);
+    expect(scheme?.groups.map((group) => group.color)).toEqual([
+      RANDOMIZABLE_FG[1],
+      RANDOMIZABLE_FG[1],
+      '#123456',
+    ]);
+    expect(scheme?.groups.map((group) => group.excluded)).toEqual([false, true, false]);
+    expect(topicColorGroupKey({ label: 'missing:', missing: false })).toBe('value:missing:');
+  });
+
+  it('colours by the values still included, fainter the less of the bubble they are', () => {
+    const group = (label: string, color: string, excluded: boolean) => ({
+      key: `value:${label}`,
+      label,
+      color,
+      documentCount: 100,
+      missing: false,
+      excluded,
+    });
+    const topicCounts = [
+      [40, 0, 0], // only A
+      [10, 30, 0], // a quarter A
+      [0, 5, 5], // no A
+      [60, 58, 10], // A and B close, a little C
+    ];
+    // One value left: every bubble with it has its colour, strong where the
+    // bubble is mostly that value; a bubble without it is an outline.
+    const onlyA = {
+      column: 'party',
+      groups: [
+        group('A', '#ff0000', false),
+        group('B', '#0000ff', true),
+        group('C', '#00ff00', true),
+      ],
+      topicCounts,
+    };
+    expect(topicColouring(onlyA, 0)).toMatchObject({ fill: '#ff0000', outlineOnly: false });
+    expect(topicColouring(onlyA, 0).opacity).toBeCloseTo(TOPIC_OPACITY_MAX, 5);
+    expect(topicColouring(onlyA, 1).fill).toBe('#ff0000');
+    expect(topicColouring(onlyA, 1).opacity).toBeCloseTo(
+      TOPIC_OPACITY_FLOOR + (TOPIC_OPACITY_MAX - TOPIC_OPACITY_FLOOR) * Math.sqrt(0.25),
+      5,
+    );
+    expect(topicColouring(onlyA, 2)).toEqual({
+      fill: null,
+      opacity: 0,
+      concentration: null,
+      outlineOnly: true,
+    });
+
+    // Two of three: the blend and the evenness are among A and B only.
+    const withoutC = {
+      ...onlyA,
+      groups: [onlyA.groups[0]!, group('B', '#0000ff', false), onlyA.groups[2]!],
+    };
+    const mixed = topicColouring(withoutC, 3);
+    expect(mixed.fill).toBe(interpolateColor('#ff0000', '#0000ff', 0.58 / 1.18));
+    expect(mixed.concentration).toBeCloseTo(0.0002, 3);
+    const even =
+      TOPIC_OPACITY_MIN +
+      (TOPIC_OPACITY_MAX - TOPIC_OPACITY_MIN) * Math.sqrt(mixed.concentration ?? 0);
+    expect(mixed.opacity).toBeCloseTo(
+      TOPIC_OPACITY_FLOOR + (even - TOPIC_OPACITY_FLOOR) * Math.sqrt(118 / 128),
+      5,
+    );
+    // A bubble of C only is an outline once C is left out.
+    expect(topicColouring({ ...withoutC, topicCounts: [[0, 0, 7]] }, 0).outlineOnly).toBe(true);
+
+    // Nothing left out: as before, and never an outline.
+    const all = { ...onlyA, groups: onlyA.groups.map((entry) => ({ ...entry, excluded: false })) };
+    expect(topicColouring(all, 0).opacity).toBe(TOPIC_OPACITY_MAX);
+    expect(topicColouring({ ...all, topicCounts: [[0, 0, 0]] }, 0)).toMatchObject({
+      fill: null,
+      opacity: TOPIC_OPACITY_DEFAULT,
+      outlineOnly: false,
+    });
+
+    const bubbles = buildTopicBubbleModels({
+      topics: [0, 1, 2].map((id) => ({ ...topics[0]!, id })),
+      corpusSizes: [4],
+      panelNodeIds: ['node-a'],
+      nodeColors: { 'node-a': '#999999' },
+      defaultPalette: ['#999999'],
+      selectedTopicIds: new Set(),
+      lassoTopicIds: new Set(),
+      hoveredTopicId: null,
+      topicSearchQuery: '',
+      colorScheme: onlyA,
+    });
+    const byId = new Map(bubbles.map((bubble) => [bubble.id, bubble]));
+    expect(byId.get(0)).toMatchObject({ fill: '#ff0000', outlineOnly: false });
+    expect(byId.get(2)).toMatchObject({ fill: '#999999', fillOpacity: 0, outlineOnly: true });
   });
 
   it('sets opacity from how evenly a topic spreads across the values (issue 188)', () => {

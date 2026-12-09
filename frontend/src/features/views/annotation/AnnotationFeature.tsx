@@ -29,14 +29,14 @@ import { useProviderCredentials } from '@/features/provider-credentials/useProvi
 import {
   comparisonScale,
   DEFAULT_INTERCODER_RELIABILITY_METRIC,
-} from '@/features/views/common/columnComparisonModel';
+} from '@/features/views/annotation/columnComparisonModel';
 import HelpIcon from '@/components/help/HelpIcon';
 import { AnalysisCardLayout } from '@/features/views/common/components/AnalysisCardLayout';
 import type { NodeInputColumnAddonArgs } from '@/features/views/common/components/NodeInputsPanel';
 import { ColumnTypeLabel } from '@/features/workspace/common/ColumnTypeLabel';
 import type { ArrowField } from '@/lib/arrow/arrowTable';
 import { NodeInputsPanel } from '@/features/views/common/components/NodeInputsPanel';
-import { RunAllReviewTable } from '@/features/views/common/components/RunAllReviewTable';
+import { RunAllReviewTable } from '@/features/views/annotation/components/RunAllReviewTable';
 import type { NodeInputConstraints } from '@/features/views/common/nodeInputs';
 import { nodeInputsFromSelections, useTabNodeInputs } from '@/features/views/common/nodeInputs';
 import type { AnalysisTabFeatureProps } from '@/features/views/common/tabs/AnalysisTabsHost';
@@ -53,7 +53,7 @@ import { ANALYSIS_TASK_TYPES } from '../common/analysisIds';
 import AnalysisTaskBanner from '../common/components/AnalysisTaskBanner';
 import { AnnotationSavedLabelsNotice } from './components/AnnotationSavedLabelsNotice';
 import { AnnotationRunConfirmDialog } from './components/AnnotationRunConfirmDialog';
-import { useCodebookFit } from '../common/hooks/useFullColumnComparisons';
+import { useCodebookFit } from '@/features/views/annotation/hooks/useFullColumnComparisons';
 import {
   checkRunTarget,
   runProcessingMode,
@@ -732,26 +732,21 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     setCreateColumnError(null);
     setIsCreatingColumn(true);
     try {
-      await polarsExpressionApply(
-        createColumnDialog.nodeId,
-        {
-          context: 'with_columns',
-          expressions: [
-            {
-              expression: {
-                op: 'cast',
-                operand: { op: 'literal', value: null },
-                dtype: 'string',
-                strict: false,
-              },
-              alias: columnName,
+      await polarsExpressionApply(createColumnDialog.nodeId, {
+        context: 'with_columns',
+        expressions: [
+          {
+            expression: {
+              op: 'cast',
+              operand: { op: 'literal', value: null },
+              dtype: 'string',
+              strict: false,
             },
-          ],
-          group_by: [],
-          name: null,
-        },
-        'update',
-      );
+            alias: columnName,
+          },
+        ],
+        group_by: [],
+      });
       if (createColumnDialog.kind === 'annotation') {
         setAnnotationTarget(createColumnDialog.nodeId, columnName);
       } else {

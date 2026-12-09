@@ -10,12 +10,7 @@ import { toastError } from '@/lib/toastError';
 import { useSettingsDialogStore } from '@/stores/settingsDialogStore';
 
 /** Standalone Data Portal credential surface, intentionally outside LLM provider settings. */
-export function DataPortalCredentialPanel({
-  onChanged,
-}: {
-  /** Called after the token is saved or cleared, e.g. to re-check access. */
-  onChanged?: () => void;
-} = {}) {
+export function DataPortalCredentialPanel() {
   const credentials = useProviderCredentials();
   // Lets an open LDaCA loader re-check access after a change here (issue 249).
   const notifyPortalTokenChanged = useSettingsDialogStore(
@@ -34,7 +29,6 @@ export function DataPortalCredentialPanel({
       setDraft('');
       toast.success('LDaCA access token saved.');
       notifyPortalTokenChanged();
-      onChanged?.();
     } catch (error) {
       toastError(error, "Couldn't save the LDaCA access token.");
     } finally {
@@ -48,7 +42,6 @@ export function DataPortalCredentialPanel({
       await credentials.clearDataPortalCredential();
       toast.success('LDaCA access token removed.');
       notifyPortalTokenChanged();
-      onChanged?.();
     } catch (error) {
       toastError(error, "Couldn't remove the LDaCA access token.");
     } finally {

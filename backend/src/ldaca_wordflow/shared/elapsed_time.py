@@ -37,10 +37,6 @@ _THREE_PARTS = r"^(-?)(\d+):([0-5]?\d):([0-5]?\d(?:\.\d+)?)$"
 _TWO_PARTS = r"^(-?)(\d+):([0-5]?\d(?:\.\d+)?)$"
 
 
-def is_elapsed(dtype: pl.DataType) -> bool:
-    return isinstance(dtype, pl.Duration)
-
-
 def _from_microseconds(micros: pl.Expr) -> pl.Expr:
     return pl.duration(microseconds=micros.round(0).cast(pl.Int64))
 
@@ -231,7 +227,6 @@ __all__ = [
     "elapsed_from_text",
     "elapsed_to_number",
     "elapsed_to_text",
-    "is_elapsed",
     "is_excel_day_zero",
     "parse_elapsed",
 ]

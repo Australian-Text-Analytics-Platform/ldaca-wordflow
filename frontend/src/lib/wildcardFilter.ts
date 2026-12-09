@@ -7,14 +7,9 @@
  * and `*_id` every identifier column. Any other query matches as a plain
  * substring, which keeps the common case (type a few letters) unsurprising.
  */
+import { escapeRegExp } from './regexp';
 
 const WILDCARD_RE = /[*?]/;
-const REGEXP_METACHARACTERS_RE = /[.*+?^${}()|[\]\\]/g;
-
-/** Escapes regular-expression metacharacters so column names match literally. */
-function escapeRegExp(value: string): string {
-  return value.replace(REGEXP_METACHARACTERS_RE, '\\$&');
-}
 
 /**
  * Builds a predicate for `query`, or null when the query is blank so callers
@@ -32,10 +27,4 @@ export function createWildcardMatcher(query: string): ((candidate: string) => bo
 
   const needle = trimmed.toLowerCase();
   return (candidate) => candidate.toLowerCase().includes(needle);
-}
-
-/** Filters `values` by `query`, preserving the caller's original ordering. */
-export function filterByWildcard(values: string[], query: string): string[] {
-  const matches = createWildcardMatcher(query);
-  return matches ? values.filter(matches) : values;
 }

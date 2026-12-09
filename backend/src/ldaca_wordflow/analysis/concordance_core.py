@@ -50,40 +50,6 @@ logger = logging.getLogger(__name__)
 DEFAULT_CONCORDANCE_PAGE_SIZE = 20
 
 
-def concordance_non_empty_expr() -> pl.Expr:
-    """Build an expression that removes empty concordance rows.
-
-
-
-
-
-    Why:
-    - Drops rows with no meaningful matched/context text before pagination.
-    """
-    return pl.any_horizontal(
-        [
-            pl.col(CONC_MATCHED_TEXT_COLUMN)
-            .cast(pl.Utf8, strict=False)
-            .str.strip_chars()
-            .str.len_chars()
-            .fill_null(0)
-            > 0,
-            pl.col(CONC_LEFT_CONTEXT_COLUMN)
-            .cast(pl.Utf8, strict=False)
-            .str.strip_chars()
-            .str.len_chars()
-            .fill_null(0)
-            > 0,
-            pl.col(CONC_RIGHT_CONTEXT_COLUMN)
-            .cast(pl.Utf8, strict=False)
-            .str.strip_chars()
-            .str.len_chars()
-            .fill_null(0)
-            > 0,
-        ]
-    )
-
-
 def build_concordance_lazyframe(
     node_data: pl.LazyFrame,
     column: str,

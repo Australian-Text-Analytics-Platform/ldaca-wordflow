@@ -3,8 +3,8 @@
 import { type DefaultError, type InfiniteData, infiniteQueryOptions, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { acknowledgeServerNotice, applyAnnotationLabels, cancelAnalysis, cancelUserFileImport, checkConversion, checkEmbeddingEndpoint, cilogonCallback, cilogonLogin, clearAnnotationProviderConfigurations, clearFinishedUserFileImports, clearProviderCredentials, clearTabAnalysis, clearUserToolCache, closeWorkspaceById, createAnnotationProviderConfiguration, createEmbeddingEndpoint, createFolder, createNode, createTab, createWorkspace, deleteAnnotationProviderConfiguration, deleteEmbeddingEndpoint, deleteFile, deleteFiles, deleteNode, deleteSession, deleteTab, deleteUserFileImport, deleteWorkspaceById, downloadAnalysisArtifact, downloadAnalysisTable, downloadFile, downloadFileArchive, downloadResult, editNode, executeWorkspaceSql, exportDataBlocks, exportWorkspaceArchive, getAiDefaultModels, getAnalysis, getAnalysisResult, getAnalysisTableProjectionRows, getAnalysisTableProjectionSchema, getAppUpdate, getCategoryValues, getColumnExamples, getColumnValueCounts, getConcordanceTableDensity, getCorpusOverview, getDataRoot, getDatetimeFormats, getDistinctValueColumns, getNode, getNodeSchema, getPreferences, getProviderCredentials, getRawFile, getServerNotice, getSession, getStorage, getTab, getTopicSegmentLengths, getUserFileImport, getUserFileResource, getWorkspaceById, googleCallback, importWorkspaceArchive, listAnalyses, listAnnotationModels, listDataPortalCollections, listEmbeddingEndpointModels, listEmbeddingEndpoints, listFeaturedDataPortalCollections, listFileWorksheets, listJsonRecordPaths, listNodes, listSampleCollections, listServerAiProviders, listTabAnalyses, listTabs, listTokenizerModels, listToolCaches, listUserFileImports, listUserFiles, listWorkbookSheets, listWorkspaces, listZipTableMembers, livenessCheck, moveFile, openWorkspaceById, type Options, prepareFileArchive, previewFile, previewFileSchema, previewNodeCreation, previewNodeEdit, queryAnalysisResult, queryConcordanceDocumentProjection, queryQuotationPreviewTable, queryQuotationProgressTable, queryTopicColorGroups, queryTopicDocument, queryTopicSegments, readinessCheck, redoNode, reorderWorkspaceNodesById, searchDataPortal, setAiDefaultModel, submitDataPortalImport, submitSampleImport, submitTabAnalysis, undoNode, updateAnnotationProviderConfiguration, updateDataPortalCredential, updateDataRoot, updateEmbeddingEndpoint, updateNode, updatePreferences, updateTab, updateWorkspaceById, uploadFile } from '../sdk.gen';
-import type { AcknowledgeServerNoticeData, AcknowledgeServerNoticeError, AcknowledgeServerNoticeResponse, ApplyAnnotationLabelsData, ApplyAnnotationLabelsError, ApplyAnnotationLabelsResponse, CancelAnalysisData, CancelAnalysisError, CancelAnalysisResponse, CancelUserFileImportData, CancelUserFileImportError, CancelUserFileImportResponse, CheckConversionData, CheckConversionError, CheckConversionResponse, CheckEmbeddingEndpointData, CheckEmbeddingEndpointError, CheckEmbeddingEndpointResponse, CilogonCallbackData, CilogonCallbackError, CilogonLoginData, CilogonLoginError, ClearAnnotationProviderConfigurationsData, ClearAnnotationProviderConfigurationsError, ClearAnnotationProviderConfigurationsResponse, ClearFinishedUserFileImportsData, ClearFinishedUserFileImportsError, ClearFinishedUserFileImportsResponse, ClearProviderCredentialsData, ClearProviderCredentialsError, ClearProviderCredentialsResponse, ClearTabAnalysisData, ClearTabAnalysisError, ClearTabAnalysisResponse, ClearUserToolCacheData, ClearUserToolCacheError, ClearUserToolCacheResponse, CloseWorkspaceByIdData, CloseWorkspaceByIdError, CloseWorkspaceByIdResponse, CreateAnnotationProviderConfigurationData, CreateAnnotationProviderConfigurationError, CreateAnnotationProviderConfigurationResponse, CreateEmbeddingEndpointData, CreateEmbeddingEndpointError, CreateEmbeddingEndpointResponse, CreateFolderData, CreateFolderError, CreateFolderResponse, CreateNodeData, CreateNodeError, CreateNodeResponse, CreateTabData, CreateTabError, CreateTabResponse, CreateWorkspaceData, CreateWorkspaceError, CreateWorkspaceResponse, DeleteAnnotationProviderConfigurationData, DeleteAnnotationProviderConfigurationError, DeleteAnnotationProviderConfigurationResponse, DeleteEmbeddingEndpointData, DeleteEmbeddingEndpointError, DeleteEmbeddingEndpointResponse, DeleteFileData, DeleteFileError, DeleteFileResponse, DeleteFilesData, DeleteFilesError, DeleteFilesResponse, DeleteNodeData, DeleteNodeError, DeleteNodeResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteTabData, DeleteTabError, DeleteTabResponse, DeleteUserFileImportData, DeleteUserFileImportError, DeleteUserFileImportResponse, DeleteWorkspaceByIdData, DeleteWorkspaceByIdError, DeleteWorkspaceByIdResponse, DownloadAnalysisArtifactData, DownloadAnalysisArtifactError, DownloadAnalysisArtifactResponse, DownloadAnalysisTableData, DownloadAnalysisTableError, DownloadAnalysisTableResponse, DownloadFileArchiveData, DownloadFileArchiveError, DownloadFileArchiveResponse, DownloadFileData, DownloadFileError, DownloadFileResponse, DownloadResultData, DownloadResultError, DownloadResultResponse, EditNodeData, EditNodeError, EditNodeResponse, ExecuteWorkspaceSqlData, ExecuteWorkspaceSqlError, ExecuteWorkspaceSqlResponse, ExportDataBlocksData, ExportDataBlocksError, ExportDataBlocksResponse, ExportWorkspaceArchiveData, ExportWorkspaceArchiveError, ExportWorkspaceArchiveResponse, GetAiDefaultModelsData, GetAiDefaultModelsError, GetAiDefaultModelsResponse, GetAnalysisData, GetAnalysisError, GetAnalysisResponse, GetAnalysisResultData, GetAnalysisResultError, GetAnalysisResultResponse, GetAnalysisTableProjectionRowsData, GetAnalysisTableProjectionRowsError, GetAnalysisTableProjectionRowsResponse, GetAnalysisTableProjectionSchemaData, GetAnalysisTableProjectionSchemaError, GetAnalysisTableProjectionSchemaResponse, GetAppUpdateData, GetAppUpdateError, GetAppUpdateResponse, GetCategoryValuesData, GetCategoryValuesError, GetCategoryValuesResponse, GetColumnExamplesData, GetColumnExamplesError, GetColumnExamplesResponse, GetColumnValueCountsData, GetColumnValueCountsError, GetColumnValueCountsResponse, GetConcordanceTableDensityData, GetConcordanceTableDensityError, GetConcordanceTableDensityResponse, GetCorpusOverviewData, GetCorpusOverviewError, GetCorpusOverviewResponse, GetDataRootData, GetDataRootResponse, GetDatetimeFormatsData, GetDatetimeFormatsError, GetDatetimeFormatsResponse, GetDistinctValueColumnsData, GetDistinctValueColumnsError, GetDistinctValueColumnsResponse, GetNodeData, GetNodeError, GetNodeResponse, GetNodeSchemaData, GetNodeSchemaError, GetNodeSchemaResponse, GetPreferencesData, GetPreferencesError, GetPreferencesResponse, GetProviderCredentialsData, GetProviderCredentialsError, GetProviderCredentialsResponse, GetRawFileData, GetRawFileError, GetRawFileResponse, GetServerNoticeData, GetServerNoticeError, GetServerNoticeResponse, GetSessionData, GetSessionResponse, GetStorageData, GetStorageError, GetStorageResponse, GetTabData, GetTabError, GetTabResponse, GetTopicSegmentLengthsData, GetTopicSegmentLengthsError, GetTopicSegmentLengthsResponse, GetUserFileImportData, GetUserFileImportError, GetUserFileImportResponse, GetUserFileResourceData, GetUserFileResourceError, GetUserFileResourceResponse, GetWorkspaceByIdData, GetWorkspaceByIdError, GetWorkspaceByIdResponse, GoogleCallbackData, GoogleCallbackError, ImportWorkspaceArchiveData, ImportWorkspaceArchiveError, ImportWorkspaceArchiveResponse, ListAnalysesData, ListAnalysesError, ListAnalysesResponse, ListAnnotationModelsData, ListAnnotationModelsError, ListAnnotationModelsResponse, ListDataPortalCollectionsData, ListDataPortalCollectionsError, ListDataPortalCollectionsResponse, ListEmbeddingEndpointModelsData, ListEmbeddingEndpointModelsError, ListEmbeddingEndpointModelsResponse, ListEmbeddingEndpointsData, ListEmbeddingEndpointsError, ListEmbeddingEndpointsResponse, ListFeaturedDataPortalCollectionsData, ListFeaturedDataPortalCollectionsError, ListFeaturedDataPortalCollectionsResponse, ListFileWorksheetsData, ListFileWorksheetsError, ListFileWorksheetsResponse, ListJsonRecordPathsData, ListJsonRecordPathsError, ListJsonRecordPathsResponse, ListNodesData, ListNodesError, ListNodesResponse, ListSampleCollectionsData, ListSampleCollectionsError, ListSampleCollectionsResponse, ListServerAiProvidersData, ListServerAiProvidersError, ListServerAiProvidersResponse, ListTabAnalysesData, ListTabAnalysesError, ListTabAnalysesResponse, ListTabsData, ListTabsError, ListTabsResponse, ListTokenizerModelsData, ListTokenizerModelsError, ListTokenizerModelsResponse, ListToolCachesData, ListToolCachesError, ListToolCachesResponse, ListUserFileImportsData, ListUserFileImportsError, ListUserFileImportsResponse, ListUserFilesData, ListUserFilesError, ListUserFilesResponse, ListWorkbookSheetsData, ListWorkbookSheetsError, ListWorkbookSheetsResponse, ListWorkspacesData, ListWorkspacesError, ListWorkspacesResponse, ListZipTableMembersData, ListZipTableMembersError, ListZipTableMembersResponse, LivenessCheckData, LivenessCheckResponse, MoveFileData, MoveFileError, MoveFileResponse, OpenWorkspaceByIdData, OpenWorkspaceByIdError, OpenWorkspaceByIdResponse, PrepareFileArchiveData, PrepareFileArchiveError, PrepareFileArchiveResponse, PreviewFileData, PreviewFileError, PreviewFileResponse, PreviewFileSchemaData, PreviewFileSchemaError, PreviewFileSchemaResponse, PreviewNodeCreationData, PreviewNodeCreationError, PreviewNodeCreationResponse, PreviewNodeEditData, PreviewNodeEditError, PreviewNodeEditResponse, QueryAnalysisResultData, QueryAnalysisResultError, QueryAnalysisResultResponse, QueryConcordanceDocumentProjectionData, QueryConcordanceDocumentProjectionError, QueryConcordanceDocumentProjectionResponse, QueryQuotationPreviewTableData, QueryQuotationPreviewTableError, QueryQuotationPreviewTableResponse, QueryQuotationProgressTableData, QueryQuotationProgressTableError, QueryQuotationProgressTableResponse, QueryTopicColorGroupsData, QueryTopicColorGroupsError, QueryTopicColorGroupsResponse, QueryTopicDocumentData, QueryTopicDocumentError, QueryTopicDocumentResponse, QueryTopicSegmentsData, QueryTopicSegmentsError, QueryTopicSegmentsResponse, ReadinessCheckData, ReadinessCheckError, ReadinessCheckResponse, RedoNodeData, RedoNodeError, RedoNodeResponse, ReorderWorkspaceNodesByIdData, ReorderWorkspaceNodesByIdError, ReorderWorkspaceNodesByIdResponse, SearchDataPortalData, SearchDataPortalError, SearchDataPortalResponse, SetAiDefaultModelData, SetAiDefaultModelError, SetAiDefaultModelResponse, SubmitDataPortalImportData, SubmitDataPortalImportError, SubmitDataPortalImportResponse, SubmitSampleImportData, SubmitSampleImportError, SubmitSampleImportResponse, SubmitTabAnalysisData, SubmitTabAnalysisError, SubmitTabAnalysisResponse, UndoNodeData, UndoNodeError, UndoNodeResponse, UpdateAnnotationProviderConfigurationData, UpdateAnnotationProviderConfigurationError, UpdateAnnotationProviderConfigurationResponse, UpdateDataPortalCredentialData, UpdateDataPortalCredentialError, UpdateDataPortalCredentialResponse, UpdateDataRootData, UpdateDataRootError, UpdateDataRootResponse, UpdateEmbeddingEndpointData, UpdateEmbeddingEndpointError, UpdateEmbeddingEndpointResponse, UpdateNodeData, UpdateNodeError, UpdateNodeResponse, UpdatePreferencesData, UpdatePreferencesError, UpdatePreferencesResponse, UpdateTabData, UpdateTabError, UpdateTabResponse, UpdateWorkspaceByIdData, UpdateWorkspaceByIdError, UpdateWorkspaceByIdResponse, UploadFileData, UploadFileError, UploadFileResponse } from '../types.gen';
+import { acknowledgeServerNotice, applyAnnotationLabels, cancelAnalysis, cancelUserFileImport, checkConversion, checkEmbeddingEndpoint, cilogonCallback, cilogonLogin, clearAnnotationProviderConfigurations, clearFinishedUserFileImports, clearTabAnalysis, clearUserToolCache, closeWorkspaceById, createAnnotationProviderConfiguration, createEmbeddingEndpoint, createFolder, createNode, createTab, createWorkspace, deleteAnnotationProviderConfiguration, deleteEmbeddingEndpoint, deleteFile, deleteFiles, deleteNode, deleteSession, deleteTab, deleteUserFileImport, deleteWorkspaceById, downloadAnalysisArtifact, downloadAnalysisTable, downloadFile, downloadFileArchive, downloadResult, editNode, executeWorkspaceSql, exportDataBlocks, exportWorkspaceArchive, getAiDefaultModels, getAnalysis, getAnalysisResult, getAnalysisTableProjectionRows, getAnalysisTableProjectionSchema, getAppUpdate, getCategoryValues, getColumnExamples, getColumnValueCounts, getConcordanceTableDensity, getCorpusOverview, getDataRoot, getDatetimeFormats, getDistinctValueColumns, getNode, getNodeSchema, getPreferences, getProviderCredentials, getRawFile, getServerNotice, getSession, getStorage, getTab, getTopicSegmentLengths, getUserFileImport, getUserFileResource, getWorkspaceById, googleCallback, importWorkspaceArchive, listAnalyses, listAnnotationModels, listDataPortalCollections, listEmbeddingEndpointModels, listEmbeddingEndpoints, listFileWorksheets, listJsonRecordPaths, listNodes, listSampleCollections, listServerAiProviders, listTabs, listTokenizerModels, listToolCaches, listUserFileImports, listUserFiles, listWorkbookSheets, listWorkspaces, listZipTableMembers, livenessCheck, moveFile, openWorkspaceById, type Options, prepareFileArchive, previewFile, previewNodeCreation, previewNodeEdit, queryAnalysisResult, queryConcordanceDocumentProjection, queryQuotationPreviewTable, queryQuotationProgressTable, queryTopicColorGroups, queryTopicDocument, queryTopicSegments, readinessCheck, redoNode, setAiDefaultModel, submitDataPortalImport, submitSampleImport, submitTabAnalysis, undoNode, updateAnnotationProviderConfiguration, updateDataPortalCredential, updateDataRoot, updateEmbeddingEndpoint, updateNode, updatePreferences, updateTab, updateWorkspaceById, uploadFile } from '../sdk.gen';
+import type { AcknowledgeServerNoticeData, AcknowledgeServerNoticeError, AcknowledgeServerNoticeResponse, ApplyAnnotationLabelsData, ApplyAnnotationLabelsError, ApplyAnnotationLabelsResponse, CancelAnalysisData, CancelAnalysisError, CancelAnalysisResponse, CancelUserFileImportData, CancelUserFileImportError, CancelUserFileImportResponse, CheckConversionData, CheckConversionError, CheckConversionResponse, CheckEmbeddingEndpointData, CheckEmbeddingEndpointError, CheckEmbeddingEndpointResponse, CilogonCallbackData, CilogonCallbackError, CilogonLoginData, CilogonLoginError, ClearAnnotationProviderConfigurationsData, ClearAnnotationProviderConfigurationsError, ClearAnnotationProviderConfigurationsResponse, ClearFinishedUserFileImportsData, ClearFinishedUserFileImportsError, ClearFinishedUserFileImportsResponse, ClearTabAnalysisData, ClearTabAnalysisError, ClearTabAnalysisResponse, ClearUserToolCacheData, ClearUserToolCacheError, ClearUserToolCacheResponse, CloseWorkspaceByIdData, CloseWorkspaceByIdError, CloseWorkspaceByIdResponse, CreateAnnotationProviderConfigurationData, CreateAnnotationProviderConfigurationError, CreateAnnotationProviderConfigurationResponse, CreateEmbeddingEndpointData, CreateEmbeddingEndpointError, CreateEmbeddingEndpointResponse, CreateFolderData, CreateFolderError, CreateFolderResponse, CreateNodeData, CreateNodeError, CreateNodeResponse, CreateTabData, CreateTabError, CreateTabResponse, CreateWorkspaceData, CreateWorkspaceError, CreateWorkspaceResponse, DeleteAnnotationProviderConfigurationData, DeleteAnnotationProviderConfigurationError, DeleteAnnotationProviderConfigurationResponse, DeleteEmbeddingEndpointData, DeleteEmbeddingEndpointError, DeleteEmbeddingEndpointResponse, DeleteFileData, DeleteFileError, DeleteFileResponse, DeleteFilesData, DeleteFilesError, DeleteFilesResponse, DeleteNodeData, DeleteNodeError, DeleteNodeResponse, DeleteSessionData, DeleteSessionError, DeleteSessionResponse, DeleteTabData, DeleteTabError, DeleteTabResponse, DeleteUserFileImportData, DeleteUserFileImportError, DeleteUserFileImportResponse, DeleteWorkspaceByIdData, DeleteWorkspaceByIdError, DeleteWorkspaceByIdResponse, DownloadAnalysisArtifactData, DownloadAnalysisArtifactError, DownloadAnalysisArtifactResponse, DownloadAnalysisTableData, DownloadAnalysisTableError, DownloadAnalysisTableResponse, DownloadFileArchiveData, DownloadFileArchiveError, DownloadFileArchiveResponse, DownloadFileData, DownloadFileError, DownloadFileResponse, DownloadResultData, DownloadResultError, DownloadResultResponse, EditNodeData, EditNodeError, EditNodeResponse, ExecuteWorkspaceSqlData, ExecuteWorkspaceSqlError, ExecuteWorkspaceSqlResponse, ExportDataBlocksData, ExportDataBlocksError, ExportDataBlocksResponse, ExportWorkspaceArchiveData, ExportWorkspaceArchiveError, ExportWorkspaceArchiveResponse, GetAiDefaultModelsData, GetAiDefaultModelsError, GetAiDefaultModelsResponse, GetAnalysisData, GetAnalysisError, GetAnalysisResponse, GetAnalysisResultData, GetAnalysisResultError, GetAnalysisResultResponse, GetAnalysisTableProjectionRowsData, GetAnalysisTableProjectionRowsError, GetAnalysisTableProjectionRowsResponse, GetAnalysisTableProjectionSchemaData, GetAnalysisTableProjectionSchemaError, GetAnalysisTableProjectionSchemaResponse, GetAppUpdateData, GetAppUpdateError, GetAppUpdateResponse, GetCategoryValuesData, GetCategoryValuesError, GetCategoryValuesResponse, GetColumnExamplesData, GetColumnExamplesError, GetColumnExamplesResponse, GetColumnValueCountsData, GetColumnValueCountsError, GetColumnValueCountsResponse, GetConcordanceTableDensityData, GetConcordanceTableDensityError, GetConcordanceTableDensityResponse, GetCorpusOverviewData, GetCorpusOverviewError, GetCorpusOverviewResponse, GetDataRootData, GetDataRootResponse, GetDatetimeFormatsData, GetDatetimeFormatsError, GetDatetimeFormatsResponse, GetDistinctValueColumnsData, GetDistinctValueColumnsError, GetDistinctValueColumnsResponse, GetNodeData, GetNodeError, GetNodeResponse, GetNodeSchemaData, GetNodeSchemaError, GetNodeSchemaResponse, GetPreferencesData, GetPreferencesError, GetPreferencesResponse, GetProviderCredentialsData, GetProviderCredentialsError, GetProviderCredentialsResponse, GetRawFileData, GetRawFileError, GetRawFileResponse, GetServerNoticeData, GetServerNoticeError, GetServerNoticeResponse, GetSessionData, GetSessionResponse, GetStorageData, GetStorageError, GetStorageResponse, GetTabData, GetTabError, GetTabResponse, GetTopicSegmentLengthsData, GetTopicSegmentLengthsError, GetTopicSegmentLengthsResponse, GetUserFileImportData, GetUserFileImportError, GetUserFileImportResponse, GetUserFileResourceData, GetUserFileResourceError, GetUserFileResourceResponse, GetWorkspaceByIdData, GetWorkspaceByIdError, GetWorkspaceByIdResponse, GoogleCallbackData, GoogleCallbackError, ImportWorkspaceArchiveData, ImportWorkspaceArchiveError, ImportWorkspaceArchiveResponse, ListAnalysesData, ListAnalysesError, ListAnalysesResponse, ListAnnotationModelsData, ListAnnotationModelsError, ListAnnotationModelsResponse, ListDataPortalCollectionsData, ListDataPortalCollectionsError, ListDataPortalCollectionsResponse, ListEmbeddingEndpointModelsData, ListEmbeddingEndpointModelsError, ListEmbeddingEndpointModelsResponse, ListEmbeddingEndpointsData, ListEmbeddingEndpointsError, ListEmbeddingEndpointsResponse, ListFileWorksheetsData, ListFileWorksheetsError, ListFileWorksheetsResponse, ListJsonRecordPathsData, ListJsonRecordPathsError, ListJsonRecordPathsResponse, ListNodesData, ListNodesError, ListNodesResponse, ListSampleCollectionsData, ListSampleCollectionsError, ListSampleCollectionsResponse, ListServerAiProvidersData, ListServerAiProvidersError, ListServerAiProvidersResponse, ListTabsData, ListTabsError, ListTabsResponse, ListTokenizerModelsData, ListTokenizerModelsError, ListTokenizerModelsResponse, ListToolCachesData, ListToolCachesError, ListToolCachesResponse, ListUserFileImportsData, ListUserFileImportsError, ListUserFileImportsResponse, ListUserFilesData, ListUserFilesError, ListUserFilesResponse, ListWorkbookSheetsData, ListWorkbookSheetsError, ListWorkbookSheetsResponse, ListWorkspacesData, ListWorkspacesError, ListWorkspacesResponse, ListZipTableMembersData, ListZipTableMembersError, ListZipTableMembersResponse, LivenessCheckData, LivenessCheckResponse, MoveFileData, MoveFileError, MoveFileResponse, OpenWorkspaceByIdData, OpenWorkspaceByIdError, OpenWorkspaceByIdResponse, PrepareFileArchiveData, PrepareFileArchiveError, PrepareFileArchiveResponse, PreviewFileData, PreviewFileError, PreviewFileResponse, PreviewNodeCreationData, PreviewNodeCreationError, PreviewNodeCreationResponse, PreviewNodeEditData, PreviewNodeEditError, PreviewNodeEditResponse, QueryAnalysisResultData, QueryAnalysisResultError, QueryAnalysisResultResponse, QueryConcordanceDocumentProjectionData, QueryConcordanceDocumentProjectionError, QueryConcordanceDocumentProjectionResponse, QueryQuotationPreviewTableData, QueryQuotationPreviewTableError, QueryQuotationPreviewTableResponse, QueryQuotationProgressTableData, QueryQuotationProgressTableError, QueryQuotationProgressTableResponse, QueryTopicColorGroupsData, QueryTopicColorGroupsError, QueryTopicColorGroupsResponse, QueryTopicDocumentData, QueryTopicDocumentError, QueryTopicDocumentResponse, QueryTopicSegmentsData, QueryTopicSegmentsError, QueryTopicSegmentsResponse, ReadinessCheckData, ReadinessCheckError, ReadinessCheckResponse, RedoNodeData, RedoNodeError, RedoNodeResponse, SetAiDefaultModelData, SetAiDefaultModelError, SetAiDefaultModelResponse, SubmitDataPortalImportData, SubmitDataPortalImportError, SubmitDataPortalImportResponse, SubmitSampleImportData, SubmitSampleImportError, SubmitSampleImportResponse, SubmitTabAnalysisData, SubmitTabAnalysisError, SubmitTabAnalysisResponse, UndoNodeData, UndoNodeError, UndoNodeResponse, UpdateAnnotationProviderConfigurationData, UpdateAnnotationProviderConfigurationError, UpdateAnnotationProviderConfigurationResponse, UpdateDataPortalCredentialData, UpdateDataPortalCredentialError, UpdateDataPortalCredentialResponse, UpdateDataRootData, UpdateDataRootError, UpdateDataRootResponse, UpdateEmbeddingEndpointData, UpdateEmbeddingEndpointError, UpdateEmbeddingEndpointResponse, UpdateNodeData, UpdateNodeError, UpdateNodeResponse, UpdatePreferencesData, UpdatePreferencesError, UpdatePreferencesResponse, UpdateTabData, UpdateTabError, UpdateTabResponse, UpdateWorkspaceByIdData, UpdateWorkspaceByIdError, UpdateWorkspaceByIdResponse, UploadFileData, UploadFileError, UploadFileResponse } from '../types.gen';
 
 /**
  * List Annotation Models
@@ -161,25 +161,6 @@ export const listDataPortalCollectionsMutation = (options?: Partial<Options<List
 };
 
 /**
- * List Featured Data Portal Collections
- *
- * Return configured featured collections through the same typed resource.
- */
-export const listFeaturedDataPortalCollectionsMutation = (options?: Partial<Options<ListFeaturedDataPortalCollectionsData>>): UseMutationOptions<ListFeaturedDataPortalCollectionsResponse, ListFeaturedDataPortalCollectionsError, Options<ListFeaturedDataPortalCollectionsData>> => {
-    const mutationOptions: UseMutationOptions<ListFeaturedDataPortalCollectionsResponse, ListFeaturedDataPortalCollectionsError, Options<ListFeaturedDataPortalCollectionsData>> = {
-        mutationFn: async (fnOptions) => {
-            const { data } = await listFeaturedDataPortalCollections({
-                ...options,
-                ...fnOptions,
-                throwOnError: true
-            });
-            return data;
-        }
-    };
-    return mutationOptions;
-};
-
-/**
  * Submit Data Portal Import
  *
  * Queue a process import while keeping the portal token out of persistence.
@@ -188,25 +169,6 @@ export const submitDataPortalImportMutation = (options?: Partial<Options<SubmitD
     const mutationOptions: UseMutationOptions<SubmitDataPortalImportResponse, SubmitDataPortalImportError, Options<SubmitDataPortalImportData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await submitDataPortalImport({
-                ...options,
-                ...fnOptions,
-                throwOnError: true
-            });
-            return data;
-        }
-    };
-    return mutationOptions;
-};
-
-/**
- * Search Data Portal
- *
- * Search the configured portal without holding file or workspace gates.
- */
-export const searchDataPortalMutation = (options?: Partial<Options<SearchDataPortalData>>): UseMutationOptions<SearchDataPortalResponse, SearchDataPortalError, Options<SearchDataPortalData>> => {
-    const mutationOptions: UseMutationOptions<SearchDataPortalResponse, SearchDataPortalError, Options<SearchDataPortalData>> = {
-        mutationFn: async (fnOptions) => {
-            const { data } = await searchDataPortal({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -427,23 +389,6 @@ export const setAiDefaultModelMutation = (options?: Partial<Options<SetAiDefault
     const mutationOptions: UseMutationOptions<SetAiDefaultModelResponse, SetAiDefaultModelError, Options<SetAiDefaultModelData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await setAiDefaultModel({
-                ...options,
-                ...fnOptions,
-                throwOnError: true
-            });
-            return data;
-        }
-    };
-    return mutationOptions;
-};
-
-/**
- * Clear Provider Credentials
- */
-export const clearProviderCredentialsMutation = (options?: Partial<Options<ClearProviderCredentialsData>>): UseMutationOptions<ClearProviderCredentialsResponse, ClearProviderCredentialsError, Options<ClearProviderCredentialsData>> => {
-    const mutationOptions: UseMutationOptions<ClearProviderCredentialsResponse, ClearProviderCredentialsError, Options<ClearProviderCredentialsData>> = {
-        mutationFn: async (fnOptions) => {
-            const { data } = await clearProviderCredentials({
                 ...options,
                 ...fnOptions,
                 throwOnError: true
@@ -1158,26 +1103,6 @@ export const previewFileInfiniteOptions = (options: Options<PreviewFileData>) =>
     return opts as Omit<typeof opts, 'initialData'>;
 };
 
-export const previewFileSchemaQueryKey = (options: Options<PreviewFileSchemaData>) => createQueryKey('previewFileSchema', options, false, ['user-files']);
-
-/**
- * Preview File Schema
- *
- * Return one file preview schema as a zero-row Arrow IPC stream.
- */
-export const previewFileSchemaOptions = (options: Options<PreviewFileSchemaData>) => queryOptions<PreviewFileSchemaResponse, PreviewFileSchemaError, PreviewFileSchemaResponse, ReturnType<typeof previewFileSchemaQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await previewFileSchema({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: previewFileSchemaQueryKey(options)
-});
-
 export const getRawFileQueryKey = (options: Options<GetRawFileData>) => createQueryKey('getRawFile', options, false, ['user-files']);
 
 /**
@@ -1876,25 +1801,6 @@ export const exportDataBlocksMutation = (options?: Partial<Options<ExportDataBlo
 };
 
 /**
- * Reorder Workspace Nodes By Id
- *
- * Persist one exact Data Block order under the Workspace gate.
- */
-export const reorderWorkspaceNodesByIdMutation = (options?: Partial<Options<ReorderWorkspaceNodesByIdData>>): UseMutationOptions<ReorderWorkspaceNodesByIdResponse, ReorderWorkspaceNodesByIdError, Options<ReorderWorkspaceNodesByIdData>> => {
-    const mutationOptions: UseMutationOptions<ReorderWorkspaceNodesByIdResponse, ReorderWorkspaceNodesByIdError, Options<ReorderWorkspaceNodesByIdData>> = {
-        mutationFn: async (fnOptions) => {
-            const { data } = await reorderWorkspaceNodesById({
-                ...options,
-                ...fnOptions,
-                throwOnError: true
-            });
-            return data;
-        }
-    };
-    return mutationOptions;
-};
-
-/**
  * Preview Node Creation
  *
  * Preview a derived-node plan without changing workspace state.
@@ -2425,26 +2331,6 @@ export const clearTabAnalysisMutation = (options?: Partial<Options<ClearTabAnaly
     };
     return mutationOptions;
 };
-
-export const listTabAnalysesQueryKey = (options: Options<ListTabAnalysesData>) => createQueryKey('listTabAnalyses', options, false, ['analyses']);
-
-/**
- * List Tab Analyses
- *
- * Return a Tab's complete Analysis forest in creation order.
- */
-export const listTabAnalysesOptions = (options: Options<ListTabAnalysesData>) => queryOptions<ListTabAnalysesResponse, ListTabAnalysesError, ListTabAnalysesResponse, ReturnType<typeof listTabAnalysesQueryKey>>({
-    queryFn: async ({ queryKey, signal }) => {
-        const { data } = await listTabAnalyses({
-            ...options,
-            ...queryKey[0],
-            signal,
-            throwOnError: true
-        });
-        return data;
-    },
-    queryKey: listTabAnalysesQueryKey(options)
-});
 
 /**
  * Submit Tab Analysis

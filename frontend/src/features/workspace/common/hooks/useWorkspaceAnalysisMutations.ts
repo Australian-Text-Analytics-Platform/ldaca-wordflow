@@ -10,7 +10,7 @@ import type {
   TopicModelingDataBlockCreationAnalysisRequest,
 } from '@/api';
 import { queryKeys } from '@/lib/queryKeys';
-import { invalidateWorkspaceGraphQuery } from './workspaceMutationCache';
+import { invalidateWorkspaceGraphQuery, requireWorkspaceId } from './workspaceMutationCache';
 
 interface WorkspaceAnalysisMutationsParams {
   currentWorkspaceId: string | null;
@@ -36,10 +36,7 @@ export const useWorkspaceAnalysisMutations = ({
   currentWorkspaceId,
   queryClient,
 }: WorkspaceAnalysisMutationsParams) => {
-  const ensureWorkspaceSelected = () => {
-    if (!currentWorkspaceId) throw new Error('No Project selected');
-    return currentWorkspaceId;
-  };
+  const ensureWorkspaceSelected = () => requireWorkspaceId(currentWorkspaceId);
   const runConcordanceAllMutation = useMutation({
     mutationKey: ['workspace', 'concordance-run-all'],
     mutationFn: ({

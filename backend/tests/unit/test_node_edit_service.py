@@ -72,7 +72,7 @@ async def test_column_edits_change_document_without_changing_tokenizer() -> None
     )
     service = _service(workspace)
 
-    renamed_source, _revision = await service.edit(
+    renamed_source, _revision, _report = await service.edit_with_report(
         "user",
         workspace.id,
         node.id,
@@ -81,7 +81,7 @@ async def test_column_edits_change_document_without_changing_tokenizer() -> None
     assert renamed_source.document == "body"
     assert renamed_source.tokenizer_model == "native:plain_words_en"
 
-    renamed_tokens, _revision = await service.edit(
+    renamed_tokens, _revision, _report = await service.edit_with_report(
         "user",
         workspace.id,
         node.id,
@@ -92,7 +92,7 @@ async def test_column_edits_change_document_without_changing_tokenizer() -> None
     )
     assert renamed_tokens.tokenizer_model == "native:plain_words_en"
 
-    deleted_source, _revision = await service.edit(
+    deleted_source, _revision, _report = await service.edit_with_report(
         "user",
         workspace.id,
         node.id,
@@ -187,7 +187,7 @@ async def test_set_cell_is_identity_preserving_undoable_and_no_op_aware() -> Non
     )
     service = _service(workspace)
 
-    edited, revision = await service.edit(
+    edited, revision, _report = await service.edit_with_report(
         "user",
         workspace.id,
         node.id,
@@ -203,7 +203,7 @@ async def test_set_cell_is_identity_preserving_undoable_and_no_op_aware() -> Non
     assert node.data.collect()["annotation"].to_list() == [None, "Relevant"]
     assert node.can_undo is True
 
-    no_op, no_op_revision = await service.edit(
+    no_op, no_op_revision, _report = await service.edit_with_report(
         "user",
         workspace.id,
         node.id,
@@ -241,7 +241,7 @@ async def test_set_cell_rejects_missing_non_string_and_out_of_range_targets() ->
         SetCellNodeEditRequest(column="annotation", row_index=2, value="x"),
     ):
         with pytest.raises(InvalidInputError):
-            await service.edit("user", workspace.id, node.id, request)
+            await service.edit_with_report("user", workspace.id, node.id, request)
 
 
 @pytest.mark.anyio
@@ -261,7 +261,7 @@ async def test_annotation_classes_preserve_extra_columns_and_commit_once() -> No
     )
     service = _service(workspace)
 
-    edited, revision = await service.edit(
+    edited, revision, _report = await service.edit_with_report(
         "user",
         workspace.id,
         node.id,
@@ -305,7 +305,7 @@ async def test_identical_annotation_classes_create_no_checkpoint() -> None:
     )
     service = _service(workspace)
 
-    _edited, revision = await service.edit(
+    _edited, revision, _report = await service.edit_with_report(
         "user",
         workspace.id,
         node.id,
@@ -318,3 +318,35 @@ async def test_identical_annotation_classes_create_no_checkpoint() -> None:
 
     assert revision == 1
     assert node.can_undo is False
+
+
+def test_a_data_builder_preview_reports_a_polars_failure_in_plain_words(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Polars failure while previewing a new Data Block reads as one sentence."""
+
+    from typing import Any, cast
+
+    import polars as pl
+
+    from ldaca_wordflow.services import nodes as node_service_module
+    from ldaca_wordflow.shared.errors import InvalidInputError
+
+    failing = pl.LazyFrame({"value": ["alice"]}).select(
+        pl.col("value").cast(pl.Int64, strict=True)
+    )
+    monkeypatch.setattr(
+        node_service_module,
+        "build_derived_lazyframe",
+        lambda _workspace, _request: (failing, "name", None, []),
+    )
+
+    with pytest.raises(InvalidInputError) as raised:
+        node_service_module._preview_derivation(
+            cast(Any, None), cast(Any, None), page=1, page_size=10
+        )
+
+    assert str(raised.value) == (
+        "The Data Block operation could not be applied to the selected data"
+    )
+    assert "alice" not in str(raised.value)

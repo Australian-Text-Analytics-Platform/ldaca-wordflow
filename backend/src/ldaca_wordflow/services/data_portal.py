@@ -23,7 +23,6 @@ from ..infrastructure.providers.oni import OniClient, extract_ldaca_identifier
 from ..models.data_sources import (
     DataPortalImportSubmitRequest,
     DataPortalRecord,
-    DataPortalSearchRequest,
     DataPortalSearchResource,
 )
 from ..settings import Settings
@@ -65,32 +64,6 @@ class DataPortalService:
 
         await self._http_client.aclose()
 
-    async def search(
-        self, request: DataPortalSearchRequest
-    ) -> DataPortalSearchResource:
-        """Run a normalized portal search with one-based API pagination."""
-
-        client = self._client(
-            await self._credentials.data_portal_credential(
-                supplied=request.api_token,
-            )
-        )
-        try:
-            records, total = await client.search(
-                method=request.method,
-                query=request.query,
-                limit=request.page_size,
-                offset=(request.page - 1) * request.page_size,
-            )
-        except (httpx.HTTPError, ValueError) as exc:
-            raise BadGatewayError("Data Portal search failed") from exc
-        return DataPortalSearchResource(
-            page=request.page,
-            page_size=request.page_size,
-            total=total,
-            items=[DataPortalRecord.model_validate(record) for record in records],
-        )
-
     async def collections(
         self,
         api_token: SecretStr | None,
@@ -104,29 +77,6 @@ class DataPortalService:
             records = await client.list_collections()
         except (httpx.HTTPError, ValueError) as exc:
             raise BadGatewayError("Data Portal collections could not be listed") from exc
-        items = [DataPortalRecord.model_validate(record) for record in records]
-        return DataPortalSearchResource(
-            page=1,
-            page_size=max(1, len(items)),
-            total=len(items),
-            items=items,
-        )
-
-    async def featured(
-        self,
-        api_token: SecretStr | None,
-    ) -> DataPortalSearchResource:
-        """Read configured featured collections outside all workspace gates."""
-
-        client = self._client(
-            await self._credentials.data_portal_credential(supplied=api_token)
-        )
-        try:
-            records = await client.featured_collections(
-                list(self._settings.ldaca_oni_featured_collection_ids)
-            )
-        except (httpx.HTTPError, ValueError) as exc:
-            raise BadGatewayError("Data Portal featured collections failed") from exc
         items = [DataPortalRecord.model_validate(record) for record in records]
         return DataPortalSearchResource(
             page=1,

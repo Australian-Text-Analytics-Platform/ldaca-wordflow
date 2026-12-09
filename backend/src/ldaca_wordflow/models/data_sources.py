@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from enum import StrEnum
 from pathlib import PurePosixPath
 from typing import Annotated, Literal
 
@@ -114,46 +113,6 @@ class SampleCatalogueResource(BaseModel):
         return self
 
 
-class DataPortalSearchMethod(StrEnum):
-    """Supported Data Portal search semantics."""
-
-    KEYWORD = "keyword"
-    IDENTIFIER = "identifier"
-    COLLECTION = "collection"
-    FILE_FORMAT = "file_format"
-    ALL = "all"
-
-
-class DataPortalSearchRequest(BaseModel):
-    """One one-based portal search with an optional request-only token."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    method: DataPortalSearchMethod = DataPortalSearchMethod.KEYWORD
-    query: str = Field(default="", max_length=2_000)
-    page: int = Field(default=1, ge=1)
-    page_size: int = Field(default=25, ge=1, le=100)
-    api_token: SecretStr | None = Field(
-        default=None,
-        min_length=1,
-        max_length=4_000,
-        json_schema_extra={"writeOnly": True},
-    )
-
-
-class DataPortalFeaturedRequest(BaseModel):
-    """Optional request-only token for configured featured collections."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    api_token: SecretStr | None = Field(
-        default=None,
-        min_length=1,
-        max_length=4_000,
-        json_schema_extra={"writeOnly": True},
-    )
-
-
 class DataPortalCollectionsRequest(BaseModel):
     """Optional request-only token for listing every portal collection."""
 
@@ -221,10 +180,8 @@ class DataPortalImportSubmitRequest(BaseModel):
 
 
 __all__ = [
-    "DataPortalFeaturedRequest",
     "DataPortalImportSubmitRequest",
     "DataPortalRecord",
-    "DataPortalSearchRequest",
     "DataPortalSearchResource",
     "SampleCatalogueResource",
     "SampleCollection",

@@ -1,6 +1,6 @@
 {
   "name": "ldaca_wordflow_frontend",
-  "version": "0.7.23",
+  "version": "0.7.24",
   "description": "Wordflow (by LDaCA): the React frontend for text analytics and corpus analysis",
   "type": "module",
   "private": true,

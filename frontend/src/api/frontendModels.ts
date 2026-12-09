@@ -10,8 +10,7 @@ import type {
   ConcordancePage,
   ConcordanceResult,
   DataPortalRecord,
-  DataPortalSearchRequest,
-  ExpressionNodeCreateRequest,
+  ExpressionNodeEditRequest,
   FileResource,
   ResultColumnMetadata,
   SampleCollection,
@@ -25,7 +24,6 @@ import type {
   QuotationEngineSelection,
   WorkspaceNodeInfo,
   ListWorkspacesResponse,
-  UnavailableWorkspaceListItem,
   UnavailableDataBlock,
 } from './generated/types.gen';
 import type { ArrowField } from '@/lib/arrow/arrowTable';
@@ -95,9 +93,6 @@ export interface WorkspaceGraphResponse {
   unavailableNodes?: UnavailableDataBlock[];
 }
 export type WorkspaceSummary = AvailableWorkspaceListItem & { availability: 'available' };
-export type UnavailableWorkspaceSummary = UnavailableWorkspaceListItem & {
-  availability: 'unavailable';
-};
 export type WorkspaceCatalogueItem = ListWorkspacesResponse[number];
 
 export interface FileTreeNodeResponse {
@@ -130,10 +125,6 @@ export interface SourceRowPagination {
   has_prev: boolean;
 }
 
-export interface OniSearchRequest extends DataPortalSearchRequest {
-  page?: number;
-  page_size?: number;
-}
 export type OniSearchResult = DataPortalRecord;
 export type SampleDataCollection = SampleCollection;
 
@@ -141,11 +132,11 @@ export interface AnnotationClassDescriptionRow {
   class: string;
   description: string;
 }
+/** Columns added or changed in place on a Data Block, as Annotation's new column does. */
 export type PolarsExpressionRequest = Pick<
-  ExpressionNodeCreateRequest,
-  'context' | 'expressions' | 'group_by' | 'name'
+  ExpressionNodeEditRequest,
+  'context' | 'expressions' | 'group_by'
 >;
-export type PolarsExpressionApplyResponse = WorkspaceNodeInfo;
 export type TokenFrequencyRequest = TokenFrequencyAnalysisRequest;
 export type TopicModelingRequest = TopicModelingAnalysisRequest;
 export type QuotationEngineConfig = QuotationEngineSelection;

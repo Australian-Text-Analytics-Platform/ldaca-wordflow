@@ -1,3 +1,4 @@
+import { useFreshNodesStore } from '@/stores/freshNodesStore';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { invalidateNodeSchemaQuery } from '@/lib/nodeSchema';
 import { queryKeys } from '@/lib/queryKeys';
@@ -113,5 +114,20 @@ export const invalidateNodeWorkspaceQueries = (
         queryKey[1] === workspaceId &&
         queryKey.includes('topic-color-groups'),
     });
+  }
+};
+
+/** The current Project's id, for a mutation that needs one. */
+export const requireWorkspaceId = (workspaceId: string | null | undefined): string => {
+  if (!workspaceId) {
+    throw new Error('No Project selected');
+  }
+  return workspaceId;
+};
+
+/** Marks a new Data Block as fresh, so the Project Graph can point it out. */
+export const markNodeCreated = (workspaceId: string | null | undefined, nodeId: string) => {
+  if (workspaceId) {
+    useFreshNodesStore.getState().markCreated(workspaceId, [nodeId]);
   }
 };

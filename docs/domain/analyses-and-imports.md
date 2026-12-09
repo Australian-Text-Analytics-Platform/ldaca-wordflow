@@ -108,7 +108,10 @@ are available immediately, while its per-row values and difference tint appear
 only after it is explicitly revealed from its header. Only
 string and categorical columns are comparison targets. Percent Agreement,
 Cohen's Kappa, and nominal Krippendorff's Alpha are available; Cohen's Kappa is
-the default. The selections and metric are device-local presentation state
+the default. When the codebook is an Ordered scale, Kappa is weighted
+(quadratic weights) and Alpha uses the ordinal distance between levels. A code
+outside the scale counts as far from every other code as the two most distant
+levels are from each other. Percent Agreement still counts exact matches. The selections and metric are device-local presentation state
 keyed by source Data Block and shared across all three modes; reveal and filter
 state are mount-local. Revealed Manual comparisons cover the whole current Data
 Block. After a manual label is saved, the frontend adjusts the affected

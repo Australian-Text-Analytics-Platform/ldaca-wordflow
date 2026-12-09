@@ -201,13 +201,7 @@ function CombinedConcordanceTable({
         pageIndex={combinedPage - 1}
         pageSize={globalPageSize}
         rowCount={nodeData.pagination.total_source_rows}
-        pageSizeLabel={
-          reviewRowUnit === null
-            ? 'Documents per page'
-            : panelSelectedNodes.length > 1
-              ? 'Matches per page'
-              : 'Matches per page'
-        }
+        pageSizeLabel={reviewRowUnit === null ? 'Documents per page' : 'Matches per page'}
         pageSizeNudgeTarget={reviewRowUnit === null ? NUDGE_TARGETS.concordancePageSize : undefined}
         pageSizeOptions={[...PAGE_SIZE_OPTIONS_DEFAULT]}
         loading={combinedLoading}
@@ -305,7 +299,6 @@ function PerNodeConcordanceTable({
   selectedMetadataColumns,
   columnOrder,
   onReorderColumns,
-  panelSelectedNodes,
   nodePagination,
   globalPageSize,
   onPageSizeChange,
@@ -400,13 +393,7 @@ function PerNodeConcordanceTable({
         pageIndex={currentPage - 1}
         pageSize={globalPageSize}
         rowCount={nodeData.pagination.total_source_rows}
-        pageSizeLabel={
-          reviewRowUnit === null
-            ? 'Documents per page'
-            : panelSelectedNodes.length > 1
-              ? 'Matches per page'
-              : 'Matches per page'
-        }
+        pageSizeLabel={reviewRowUnit === null ? 'Documents per page' : 'Matches per page'}
         pageSizeNudgeTarget={reviewRowUnit === null ? NUDGE_TARGETS.concordancePageSize : undefined}
         pageSizeOptions={[...PAGE_SIZE_OPTIONS_DEFAULT]}
         loading={nodeIsLoading}

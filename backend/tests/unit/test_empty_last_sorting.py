@@ -14,7 +14,7 @@ import pytest
 
 from ldaca_wordflow.analysis.concordance_core import compute_node_concordance_page
 from ldaca_wordflow.analysis.result_sort import SOURCE_ROW_COLUMN, sort_result_rows
-from ldaca_wordflow.services.analysis_results import _sort_and_page
+from ldaca_wordflow.services.analysis_results import _sort_rows
 from ldaca_wordflow.shared.empty_values import empty_last_key
 from ldaca_wordflow.shared.json_data import JsonData
 from ldaca_wordflow.shared.table_transport import materialize_page
@@ -122,10 +122,8 @@ def test_json_results_put_nan_and_blank_text_last(descending: bool) -> None:
         {"value": value} for value in ["b", None, " ", "a", "", math.nan]
     ]
 
-    page, _ = _sort_and_page(
+    page = _sort_rows(
         rows,
-        page=1,
-        page_size=10,
         sort_by="value",
         descending=descending,
         columns={"value"},

@@ -63,6 +63,7 @@ from ..infrastructure.storage.layout import (
 from ..infrastructure.storage.durable_fs import (
     fsync_directory as _fsync_directory,
     fsync_file as _fsync_file,
+    write_all as _write_all,
 )
 from ..infrastructure.storage.safe_paths import (
     SafePathResolver,
@@ -898,15 +899,6 @@ def _move_directory_checked(
 
 def _delete_checked(resolver: SafePathResolver, target: Path) -> None:
     resolver.delete(target)
-
-
-def _write_all(descriptor: int, content: bytes) -> None:
-    view = memoryview(content)
-    while view:
-        written = os.write(descriptor, view)
-        if written <= 0:  # pragma: no cover - defensive OS contract guard
-            raise OSError("Upload write made no progress")
-        view = view[written:]
 
 
 def _require_public_path(relative_path: str) -> None:

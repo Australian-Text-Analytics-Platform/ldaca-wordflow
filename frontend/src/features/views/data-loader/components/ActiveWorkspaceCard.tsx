@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import HelpIcon from '@/components/help/HelpIcon';
 import { DisabledReasonTooltip } from '@/components/ui/disabled-reason-tooltip';
-import { formatTimestamp } from '../utils/format';
+import { formatProjectDateTime } from '../utils/format';
 import type { WorkspaceSummary } from '@/api';
 
 export interface ActiveWorkspaceCardProps {
@@ -154,8 +154,8 @@ function ActiveWorkspaceControls({
           </Badge>
         </div>
         <div className="mt-1 text-label-secondary text-description">
-          Updated {formatTimestamp(currentWorkspace.modified_at)} | Created{' '}
-          {formatTimestamp(currentWorkspace.created_at)}
+          Updated {formatProjectDateTime(currentWorkspace.modified_at)} | Created{' '}
+          {formatProjectDateTime(currentWorkspace.created_at)}
         </div>
       </div>
 

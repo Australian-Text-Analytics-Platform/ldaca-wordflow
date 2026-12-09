@@ -12,7 +12,7 @@ export interface BlockingCopy {
 /**
  * Formats auth retry timestamps for startup copy consumed by blocking banners and screens.
  */
-export const formatTimestamp = (value?: number | null): string | null => {
+export const formatRetryTime = (value?: number | null): string | null => {
   if (!value) return null;
   return new Date(value).toLocaleTimeString([], {
     hour: '2-digit',
@@ -49,7 +49,7 @@ export const getBlockingCopy = (
   }
 
   if (phase.status === 'fatal') {
-    const lastFailureLabel = formatTimestamp(phase.lastFailureAt);
+    const lastFailureLabel = formatRetryTime(phase.lastFailureAt);
     return {
       title: 'Reconnecting your session',
       description:

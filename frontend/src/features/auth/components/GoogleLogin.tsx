@@ -3,6 +3,7 @@ import { AuthProviderCard } from '@/features/auth/components/AuthProviderCard';
 import { buildGoogleLoginUri } from '@/features/auth/authRedirectUrls';
 import { useAuth } from '@/features/auth/hooks/useAuth';
 import { useActiveTheme } from '@/features/theme/themeRuntime';
+import { GOOGLE_CLIENT_ID } from '@/config/env';
 
 interface GoogleLoginProps {
   isLoading?: boolean;
@@ -13,13 +14,9 @@ export default function GoogleLogin({ isLoading, error }: GoogleLoginProps) {
   const loginUri = buildGoogleLoginUri();
   const { authInfo } = useAuth();
   const colorTheme = useActiveTheme();
-  const injectedClientId = authInfo?.google_client_id?.trim();
-  /* eslint-disable @typescript-eslint/prefer-nullish-coalescing -- empty runtime/build values intentionally fall through */
-  const clientId =
-    injectedClientId ||
-    import.meta.env.VITE_GOOGLE_CLIENT_ID ||
-    '460163662698-lof601jcnsk9ugjjr3dpjqn31bv6krem.apps.googleusercontent.com';
-  /* eslint-enable @typescript-eslint/prefer-nullish-coalescing */
+  // The server sends its id whenever it offers Google sign-in.
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- an empty id falls through
+  const clientId = authInfo?.google_client_id?.trim() || GOOGLE_CLIENT_ID;
 
   return (
     <GoogleOAuthProvider clientId={clientId}>

@@ -23,11 +23,13 @@ proof, except provider callbacks with their own one-use validation.
 | `PATCH /api/embedding-endpoints/{endpoint_id}` | `update_embedding_endpoint` | 200 | Desktop only: change an endpoint; `api_key: null` removes its key |
 | `DELETE /api/embedding-endpoints/{endpoint_id}` | `delete_embedding_endpoint` | 204 | Desktop only: remove an endpoint |
 | `POST /api/embedding-endpoints/{endpoint_id}/check` | `check_embedding_endpoint` | 200 | List the endpoint's models and embed one sentence with each Topic Modelling model it is set up for |
+| `POST /api/embedding-endpoints/models` | `list_embedding_endpoint_models` | 200 | Desktop only: list a server's models before it is saved, with the typed key or, for `endpoint_id` at the same base URL, the saved one |
 | `GET /api/preferences` | `get_preferences` | 200 | Read synchronized non-secret current-principal preferences |
 | `PATCH /api/preferences` | `update_preferences` | 200 | Partially update synchronized current-principal preferences |
+| `GET /api/preferences/ai-default-models` | `get_ai_default_models` | 200 | Read each Annotation Provider Configuration's default model |
+| `PUT /api/preferences/ai-default-models/{configuration_id}` | `set_ai_default_model` | 200 | Set one configuration's default model; `model: null` removes it |
 | `GET /api/provider-credentials` | `get_provider_credentials` | 200 | Read safe provider-configuration metadata and Data Portal status without returning secrets |
 | `PATCH /api/provider-credentials` | `update_data_portal_credential` | 200 | Update the single-user root Data Portal credential |
-| `DELETE /api/provider-credentials` | `clear_provider_credentials` | 204 | Clear all single-user root Provider Credentials |
 | `POST /api/provider-credentials/annotation-providers` | `create_annotation_provider_configuration` | 201 | Create one single-user Annotation Provider Configuration |
 | `DELETE /api/provider-credentials/annotation-providers` | `clear_annotation_provider_configurations` | 204 | Clear all single-user Annotation Provider Configurations |
 | `PATCH /api/provider-credentials/annotation-providers/{configuration_id}` | `update_annotation_provider_configuration` | 200 | Update one single-user Annotation Provider Configuration's name or credential |
@@ -37,13 +39,18 @@ proof, except provider callbacks with their own one-use validation.
 | `GET /api/events` | `backend_events` | 200 SSE | Unified bounded resource-refresh stream |
 
 `UserPreferences` has exactly `hidden_views`, `favorite_workspaces`,
-`analysis_multi_tab_enabled`, `contextual_hints_enabled`, and `color_theme`.
-The theme is exactly `light-2026` or `dark-2026` and defaults to `light-2026`.
-`PATCH` changes only fields present in the request. Unknown fields, invalid
-theme identifiers, and invalid nulls are rejected. The durable
-`preferences.toml` schema remains version 2 because omitted `color_theme`
-loads through that default; earlier schemas are rejected. Provider credential
-responses never include secret values.
+`analysis_multi_tab_enabled`, `contextual_hints_enabled`, `nudges_enabled`, and
+`color_theme`. The three booleans default to `true`. The theme is exactly
+`light-2026` or `dark-2026` and defaults to `light-2026`. `PATCH` changes only
+fields present in the request. Unknown fields, invalid theme identifiers, and
+invalid nulls are rejected. The durable `preferences.toml` schema remains
+version 2 because omitted fields load through their defaults; earlier schemas
+are rejected. Provider credential responses never include secret values.
+
+Default models for Annotation are kept apart from `preferences.toml`, in the
+user's `ai-default-models.toml` (schema 1), so an earlier Wordflow that reads
+the strict preferences file still accepts it. `AiDefaultModels.models` maps a
+configuration UUID to a model name of 1 to 300 characters, at most 200 entries.
 
 `GET /api/provider-credentials` reports `storage: backend`, the ordered safe
 `annotation_providers` collection, and Data Portal presence in single-user
@@ -112,6 +119,34 @@ or fallback `annotation_provider_failed`. The message may contain SDK response
 text, provider URLs, or credentials; no traceback is returned. A missing
 built-in credential remains HTTP 409 `provider_credential_missing`.
 
+## Notices, Updates, And Tool Caches
+
+| Method and path | Operation ID | Success | Purpose |
+|---|---|---:|---|
+| `GET /api/app-update` | `get_app_update` | 200 | Report the running version and, when the check runs, the newest released version |
+| `GET /api/server-notice` | `get_server_notice` | 200 | Read the operator's notice and whether this person acknowledged it |
+| `POST /api/server-notice/{notice_id}/acknowledgement` | `acknowledge_server_notice` | 200 | Record this person's acknowledgement (name, email, time) of the current notice |
+| `GET /api/tool-caches` | `list_tool_caches` | 200 | Size in bytes of each of the current principal's tool caches |
+| `DELETE /api/tool-caches/{kind}` | `clear_user_tool_cache` | 200 | Delete one tool cache and report the bytes freed |
+
+`GET /api/app-update` returns `deployment` (`binder`, `server`, `pip`, or
+`desktop`), `current_version`, `latest_version`, and `update_available`. The
+backend reads the Latest GitHub release's update file for its deployment kind
+from `UPDATE_CHECK_URL` unless `UPDATE_CHECK_ENABLED` is false or the
+deployment is the desktop app, which checks by itself; then `latest_version` is
+null. `DEPLOYMENT_KIND` sets the kind; when it is unset the backend detects
+Binder and the desktop app from their environment, and otherwise reports
+`server` in multi-user mode and `pip` in single-user mode. A server asks GitHub
+on every call; other kinds reuse the answer for a day.
+
+`GET /api/server-notice` returns `notice` (`id` and Markdown `text`) and
+`acknowledged`. The notice is the text of `SERVER_NOTICE_FILE` and exists only
+in multi-user mode; otherwise `notice` is null. Acknowledging a notice whose
+`id` is no longer current returns `409`.
+
+Tool cache `kind` is `topic_modeling` (embeddings) or `tokeniser` (tokens).
+Clearing a cache that an Analysis is using returns `409`.
+
 ## User Files And External Data
 
 | Method and path | Operation ID | Success | Purpose |
@@ -120,18 +155,21 @@ built-in credential remains HTTP 409 `provider_credential_missing`.
 | `GET /api/user-files/resource` | `get_user_file_resource` | 200 | Address one file or directory |
 | `PATCH /api/user-files` | `move_file` | 200 | Move without replacement |
 | `DELETE /api/user-files` | `delete_file` | 204 | Delete a file or directory |
+| `POST /api/user-files/batch-delete` | `delete_files` | 200 | Delete several files and folders in one request; returns how many were deleted and skips missing ones |
 | `POST /api/user-files/folders` | `create_folder` | 201 | Create an addressable folder |
 | `POST /api/user-files/uploads` | `upload_file` | 201 | Stream and atomically publish a file |
 | `GET /api/user-files/raw` | `get_raw_file` | 200 | Bounded UTF-8 text read |
 | `GET /api/user-files/content` | `download_file` | 200 | Binary response-snapshot download |
+| `POST /api/user-files/archives` | `prepare_file_archive` | 201 | Register a selection of files and folders for one ZIP download; returns a short-lived single-use `id` |
+| `GET /api/user-files/archives/{archive_id}` | `download_file_archive` | 200 ZIP | Build and stream a registered selection's ZIP (single use) |
 | `GET /api/user-files/preview` | `preview_file` | 200 Arrow | One bounded file row page |
-| `GET /api/user-files/preview/schema` | `preview_file_schema` | 200 Arrow | Zero-row file schema stream |
 | `GET /api/user-files/worksheets` | `list_file_worksheets` | 200 | Excel worksheet names |
+| `POST /api/user-files/workbook-sheets` | `list_workbook_sheets` | 200 | Worksheet names of several workbooks, for the folder or selection Add window |
+| `GET /api/user-files/zip-tables` | `list_zip_table_members` | 200 | Table files inside one ZIP, each loadable as its own Data Block |
 | `GET /api/user-files/json-record-paths` | `list_json_record_paths` | 200 | Places in a JSON file (or a ZIP `member`) that hold records, default first |
 | `GET /api/sample-collections` | `list_sample_collections` | 200 | Validated remote sample catalogue |
 | `POST /api/sample-collections/{collection_id}/imports` | `submit_sample_import` | 202 | Create and queue a retained sample User File Import |
-| `POST /api/data-portal/search` | `search_data_portal` | 200 | Search Oni with an optional write-only request token |
-| `POST /api/data-portal/featured` | `list_featured_data_portal_collections` | 200 | Read featured collections with an optional write-only request token |
+| `POST /api/data-portal/collections` | `list_data_portal_collections` | 200 | List every top-level Data Portal collection the token can access, with an optional write-only request token |
 | `POST /api/data-portal/imports` | `submit_data_portal_import` | 202 | Create and queue a retained portal User File Import using an optional write-only request token |
 
 `FileResource.loadable` is required for every resource. It is `false` for
@@ -149,7 +187,7 @@ omitted, the place holding the most text), as described in
 file type returns `400 invalid_input`. Creating a Source Data Block performs
 full-file inference for delimited files before Parquet staging, so its
 authoritative schema may intentionally differ from a delimited preview. Parser
-failures encountered while producing either a preview page or schema return
+failures encountered while producing a preview page return
 `400 invalid_input`.
 
 `json-record-paths` lists each place as its pointer `path`, a `label` in words
@@ -188,6 +226,7 @@ is removed before a User File Import request is retained.
 | `GET /api/user-file-imports` | `list_user_file_imports` | 200 | Paginated retained import history |
 | `GET /api/user-file-imports/{import_id}` | `get_user_file_import` | 200 | Read one owned import |
 | `POST /api/user-file-imports/{import_id}/cancel` | `cancel_user_file_import` | 200/202 | Cancel queued work or request running cancellation |
+| `DELETE /api/user-file-imports` | `clear_finished_user_file_imports` | 200 | Delete every finished import record of this person and return how many; running imports and published files stay |
 | `DELETE /api/user-file-imports/{import_id}` | `delete_user_file_import` | 204 | Delete terminal history without deleting published files |
 
 ## Workspaces And Archives
@@ -267,25 +306,40 @@ below require the Workspace to be open.
 | `POST /api/workspaces/{workspace_id}/nodes/exports` | `export_data_blocks` | 200 file / ZIP | Export an ordered Data Block selection in one requested format |
 | `POST /api/workspaces/{workspace_id}/nodes` | `create_node` | 201 | Create a source or typed derived Data Block |
 | `POST /api/workspaces/{workspace_id}/nodes/previews` | `preview_node_creation` | 200 Arrow | Side-effect-free derived Data Block row page |
-| `PUT /api/workspaces/{workspace_id}/nodes/order` | `reorder_workspace_nodes_by_id` | 200 | Persist the complete Data Block order |
 | `GET /api/workspaces/{workspace_id}/nodes/{node_id}` | `get_node` | 200 | Read complete Data Block metadata |
 | `PATCH /api/workspaces/{workspace_id}/nodes/{node_id}` | `update_node` | 200 | Update Data Block name, document column, tokenizer model, or color metadata |
 | `POST /api/workspaces/{workspace_id}/nodes/{node_id}/edits` | `edit_node` | 200 | Replace the selected Data Block plan with a typed identity-preserving edit |
+| `POST /api/workspaces/{workspace_id}/nodes/{node_id}/edits/preview` | `preview_node_edit` | 200 Arrow | Side-effect-free row page of the Data Block after an edit; `X-Wordflow-Changed-Rows` counts changed rows across the whole Data Block |
 | `POST /api/workspaces/{workspace_id}/nodes/{node_id}/undo` | `undo_node` | 200 | Restore the previous plan from this open Workspace session |
 | `POST /api/workspaces/{workspace_id}/nodes/{node_id}/redo` | `redo_node` | 200 | Restore the next plan from this open Workspace session |
 | `DELETE /api/workspaces/{workspace_id}/nodes/{node_id}` | `delete_node` | 204 | Delete while preserving graph integrity |
 | `GET /api/workspaces/{workspace_id}/nodes/{node_id}/schema` | `get_node_schema` | 200 Arrow | Authoritative zero-row Data Block schema stream |
 | `GET /api/workspaces/{workspace_id}/nodes/{node_id}/topic-segment-lengths` | `get_topic_segment_lengths` | 200 | Token-count percentiles of the units a Topic segmentation mode keeps whole, from the first 200 non-empty documents; no text |
+| `GET /api/workspaces/{workspace_id}/nodes/{node_id}/column-examples` | `get_column_examples` | 200 | Each column's first non-empty value, as an example |
+| `GET /api/workspaces/{workspace_id}/nodes/{node_id}/corpus-overview` | `get_corpus_overview` | 200 | Documents, empty and duplicate documents, and document lengths of one text column |
+| `GET /api/workspaces/{workspace_id}/nodes/{node_id}/distinct-value-columns` | `get_distinct_value_columns` | 200 | Columns with at most `max_distinct` different values, with that number: the columns a tool such as Trends can group by |
+| `GET /api/workspaces/{workspace_id}/nodes/{node_id}/value-counts` | `get_column_value_counts` | 200 | One column's most common values with counts, for Map values |
+| `GET /api/workspaces/{workspace_id}/nodes/{node_id}/category-values` | `get_category_values` | 200 | One column's values in default category order, for the conversion window; without `read_all` a column that looks like text is sampled first |
+| `GET /api/workspaces/{workspace_id}/nodes/{node_id}/datetime-formats` | `get_datetime_formats` | 200 | Date formats that read a column's first values, best first |
+| `POST /api/workspaces/{workspace_id}/nodes/{node_id}/conversion-check` | `check_conversion` | 200 | Try a `cast` on the whole column without changing it: counts, samples, and the values that do not convert |
+| `POST /api/workspaces/{workspace_id}/nodes/{node_id}/annotation-labels/apply` | `apply_annotation_labels` | 200 | Write a label Data Block's saved annotation labels into its source Data Block's column; the label Data Block stays |
+| `POST /api/workspaces/{workspace_id}/nodes/{node_id}/codebook-draft` | `draft_codebook` | 200 SSE | AI Code Designer: stream `stage` events, then one `draft` or `error` event, for a first-draft codebook from a brief and a sample of this Data Block |
 
 `DataBlockExportRequest` requires one or more unique Data Block UUIDs in export
-order and accepts `csv`, `json`, `ndjson`, `parquet`, or `ipc`. There is no
+order and accepts `format` `csv` (default), `xlsx`, `json`, or `parquet`. CSV
+and Excel cells hold list and struct values as JSON text. An Excel export over
+the worksheet's row limit, or with a cell over its character limit, returns
+`400`. There is no
 arbitrary selection-count maximum. One Data Block returns its file directly;
 multiple Data Blocks return one backend-built ZIP with one file per Data Block.
 Export operates on a stable Workspace view and is bounded by response-snapshot
 storage admission.
 
 `NodeEditRequest` accepts `cast`, `rename_column`, `delete_column`,
-`replace`, `expression`, `set_cell`, or `annotation_classes`. Edits never
+`delete_columns`, `duplicate_column`, `clean_text`, `split_column`, `count`,
+`map_values`, `combine_columns`, `replace`, `expression`, `set_cell`, or
+`annotation_classes`. A `replace` edit with `mode: extract` writes the matched
+text instead of replacing it. Edits never
 change the number or order of rows, so there is no `filter` edit and an
 `expression` edit accepts only the `with_columns` context. `set_cell`
 accepts an existing string column, absolute row index, and string or null value.
@@ -295,9 +349,18 @@ the Data Block is rejected.
 `annotation_classes` accepts class and description columns plus at most 200
 validated rows; it preserves other columns positionally, truncating or
 null-padding them to the new row count; it is the only edit allowed to change
-row count, because a codebook's rows are its classes. Filter, Sample, Join,
-and Stack are creation-only, and cast is not part of the creation request union. Every
-`WorkspaceNodeInfo` contains required `can_undo` and `can_redo` flags plus the
+row count, because a codebook's rows are its classes.
+
+`NodeCreateRequest` accepts the source kinds `file`, `files`, and
+`json_files`, and the derived kinds `clone`, `slice`, `filter`, `replace`,
+`concat`, `join`, `segment`, `group_summary`, and `deduplicate`. Of these only
+`replace` is also an edit; `cast` and `expression` are edits only. The Data
+Builder tools that change rows are therefore creation-only: Filter (`filter`),
+Group (one `filter` Data Block per group), Join (`join`), Segment (`segment`),
+Aggregate (`group_summary`), Sample (`slice`), Deduplicate (`deduplicate`), and
+Stack (`concat`).
+
+Every `WorkspaceNodeInfo` contains required `can_undo` and `can_redo` flags plus the
 nullable scalar `tokenizer_model`. `NodeUpdateRequest.tokenizer_model` is an
 opaque identifier of at most 500 characters; surrounding whitespace is
 trimmed, and an empty string or `null` clears it. Document and tokenizer fields
@@ -315,7 +378,6 @@ reset after load, clone, import, close/reopen, or backend restart.
 | `GET /api/workspaces/{workspace_id}/tabs/{tab_id}` | `get_tab` | 200 | Read one Tab |
 | `PATCH /api/workspaces/{workspace_id}/tabs/{tab_id}` | `update_tab` | 200 | Partially update one Tab's name or kind-specific presentation settings |
 | `DELETE /api/workspaces/{workspace_id}/tabs/{tab_id}` | `delete_tab` | 204 | Cancel and remove the Tab's Analysis forest, then delete the Tab |
-| `GET /api/workspaces/{workspace_id}/tabs/{tab_id}/analyses` | `list_tab_analyses` | 200 | Read the complete ordered Analysis forest |
 | `POST /api/workspaces/{workspace_id}/tabs/{tab_id}/analyses` | `submit_tab_analysis` | 201 | Create one scoped Analysis, optionally with a parent and supersession targets |
 | `DELETE /api/workspaces/{workspace_id}/tabs/{tab_id}/analyses` | `clear_tab_analysis` | 204 | Cancel and remove the complete Analysis forest |
 
@@ -340,6 +402,10 @@ means both defaults. It is cleared when that Analysis is removed or superseded.
 | `POST /api/workspaces/{workspace_id}/analyses/{analysis_id}/result/query` | `query_analysis_result` | 200 | Typed side-effect-free JSON projection for Topic Modelling cluster-tree cuts, Concordance, or Annotation; Quotation is invalid here |
 | `POST /api/workspaces/{workspace_id}/analyses/{analysis_id}/result/tables/quotation-preview/query` | `query_quotation_preview_table` | 200 Arrow | On-demand Quotation Preview document page from the retained snapshot |
 | `POST /api/workspaces/{workspace_id}/analyses/{analysis_id}/result/topic-color-groups/query` | `query_topic_color_groups` | 200 | Single-corpus Topic counts grouped by a live metadata column |
+| `POST /api/workspaces/{workspace_id}/analyses/{analysis_id}/result/topic-segments/query` | `query_topic_segments` | 200 | One page of a Topic's example segments at a projected Topic count, most typical or random |
+| `POST /api/workspaces/{workspace_id}/analyses/{analysis_id}/result/topic-document/query` | `query_topic_document` | 200 | One document with every segment's Topic, for the document viewer |
+| `POST /api/workspaces/{workspace_id}/analyses/{analysis_id}/result/download` | `download_result` | 200 file / ZIP | Download, as a `csv`, `xlsx`, `json`, or `parquet` file, the table the given Add to Project request would create; a ZIP when it covers several sources |
+| `POST /api/workspaces/{workspace_id}/analyses/{analysis_id}/progress/tables/quotation/query` | `query_quotation_progress_table` | 200 Arrow | One page of the rows a running Quotation Analysis has found so far |
 | `GET /api/workspaces/{workspace_id}/analyses/{analysis_id}/result/tables/{table_id}` | `download_analysis_table` | 200 Arrow | Complete immutable Result table |
 | `GET /api/workspaces/{workspace_id}/analyses/{analysis_id}/result/tables/{table_id}/projections/{row_unit}/rows` | `get_analysis_table_projection_rows` | 200 Arrow | Document or match page from a nested Run All Result, with optional `sort_by` and `descending` |
 | `POST /api/workspaces/{workspace_id}/analyses/{analysis_id}/result/tables/{table_id}/projections/documents/query` | `query_concordance_document_projection` | 200 Arrow | Exact-term/bin-filtered Concordance document page with filtered total-row header |
@@ -440,6 +506,12 @@ filter and optional metadata while document and extraction are implicit
 required columns. Successful creation atomically commits the requested Derived
 Data Blocks; only the Data Block Creation Result carries their output IDs.
 
+`ResultDownloadRequest` carries one `concordance_match_data_block_creation`,
+`concordance_document_data_block_creation`,
+`quotation_result_data_block_creation`, or `sequential_data_block_creation`
+request plus a `format` (`csv` by default, as for Data Block export), and
+returns the table that request would add, without creating a Data Block.
+
 Without `sort_by`, projected rows use stable source order and match offsets.
 Concordance `matches` projections additionally accept any declared public scalar
 artifact field, including source metadata, L1/R1, frequencies, matched text, and
@@ -472,6 +544,13 @@ operator-allowlisted `engine_id`. Wordflow sends no arbitrary options and
 accepts no warning, metadata, URL-suffix, or empty-result compatibility shape.
 
 ## Bootstrap, Readiness, And Common Semantics
+
+| Method and path | Operation ID | Success | Purpose |
+|---|---|---:|---|
+| `GET /health/live` | `liveness_check` | 200 | Public: report that the HTTP control plane is responsive |
+| `GET /health/ready` | `readiness_check` | 200/503 | Public: report whether the complete Data Root Runtime accepts requests |
+| `GET /api/data-root` | `get_data_root` | 200 | Public: Data Root bootstrap state, without multi-user filesystem paths |
+| `PUT /api/data-root` | `update_data_root` | 200 | Public, same-origin, single-user: configure or switch the Data Root and its Runtime |
 
 `GET /health/live` (`liveness_check`) is public and returns `200` with
 `status: live` while the HTTP control plane functions. `GET /health/ready`

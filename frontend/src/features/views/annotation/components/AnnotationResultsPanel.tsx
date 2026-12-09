@@ -25,28 +25,28 @@ import {
   type ConfusionCount,
   type IntercoderReliabilityMetric,
   orderedScale,
-} from '@/features/views/common/columnComparisonModel';
-import { AnnotationColumnFilterMenu } from '@/features/views/common/components/AnnotationColumnFilterMenu';
+} from '@/features/views/annotation/columnComparisonModel';
+import { AnnotationColumnFilterMenu } from '@/features/views/annotation/components/AnnotationColumnFilterMenu';
 import {
   ColumnComparisonHeader,
   ColumnComparisonSelector,
-} from '@/features/views/common/components/ColumnComparison';
+} from '@/features/views/annotation/components/ColumnComparison';
 import { MetadataColumnSelector } from '@/features/views/common/components/MetadataColumnSelector';
 import {
   ColumnReorderProvider,
   DraggableTableHead,
 } from '@/features/views/common/components/ColumnDragHandle';
 import { orderColumns } from '@/features/views/common/columnOrder';
-import { AnnotationRowViewButton } from '@/features/views/common/components/AnnotationRowViewer';
-import { buildAnnotationRowDetailPayload } from '@/features/views/common/components/annotationRowDetail';
-import { useAnnotationRowViewer } from '@/features/views/common/hooks/useAnnotationRowViewer';
+import { AnnotationRowViewButton } from '@/features/views/annotation/components/AnnotationRowViewer';
+import { buildAnnotationRowDetailPayload } from '@/features/views/annotation/components/annotationRowDetail';
+import { useAnnotationRowViewer } from '@/features/views/annotation/hooks/useAnnotationRowViewer';
 import { ServerPaginationFooter } from '@/features/views/common/components/ServerPaginationFooter';
 import {
   useCodebookFit,
   useCodeCombinations,
   useFullColumnComparisons,
-} from '@/features/views/common/hooks/useFullColumnComparisons';
-import { MultiCoderAlphaBadge } from '@/features/views/common/components/MultiCoderAlphaBadge';
+} from '@/features/views/annotation/hooks/useFullColumnComparisons';
+import { MultiCoderAlphaBadge } from '@/features/views/annotation/components/MultiCoderAlphaBadge';
 import { type ServerColumnDef, useServerTable } from '@/features/views/common/hooks/useServerTable';
 import { useWorkspaceActions } from '@/features/workspace/common/hooks/useWorkspaceActions';
 import { queryKeys } from '@/lib/queryKeys';
@@ -65,24 +65,17 @@ import { useAnnotationClassDescriptions } from '../hooks/useAnnotationClassDescr
 import { type AnnotationNodePageRow, useAnnotationNodePage } from '../hooks/useAnnotationNodePage';
 import { useAnnotationRowFilter } from '../hooks/useAnnotationRowFilter';
 import { AnnotationCorrectionColumnControl } from './AnnotationCorrectionColumnControl';
+import { AnnotationComparisonCell } from './AnnotationComparisonCell';
 import { AnnotationTableFrame } from './AnnotationTableFrame';
 import { CurrentAnnotationValueItem } from './CurrentAnnotationValueItem';
 import { toastError } from '@/lib/toastError';
-import { displayDateTime } from '@/lib/displayDateTime';
+import { annotationCellText } from '../annotationCellText';
 
 const ANNOTATION_RESULT_PAGE_SIZE = 10;
 // Radix `Select` rejects an empty-string item value, so the "clear" option uses
 // a sentinel that onValueChange maps back to an unset/null annotation.
 const NO_CLASS_VALUE = '__no_class__';
 type AnnotationResultRow = AnnotationNodePageRow;
-
-/** Coerce an unknown cell value to display text without object stringification. */
-const cellText = (value: unknown): string => {
-  if (value == null) return '';
-  if (typeof value === 'string') return displayDateTime(value);
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  return JSON.stringify(value);
-};
 
 interface AnnotationResultsPanelProps {
   workspaceId: string | null;
@@ -188,7 +181,7 @@ export function AnnotationResultsPanel({
   });
   const liveCodebook = {
     classOptions: normalizeAnnotationClassOptions(
-      classDescriptions.rows.map((row) => cellText(row.class)),
+      classDescriptions.rows.map((row) => annotationCellText(row.class)),
     ),
     scale: classDescriptions.scale,
     outsideScale: classDescriptions.outsideScale,
@@ -636,7 +629,7 @@ export function AnnotationResultsPanel({
               {rows.map((row, index) => {
                 const rowPosition = Number(row[sourceRowIndexColumn]);
                 const seeded =
-                  row[annotationColumn] == null ? null : cellText(row[annotationColumn]);
+                  row[annotationColumn] == null ? null : annotationCellText(row[annotationColumn]);
                 const hasSelection = Object.hasOwn(selections, rowPosition);
                 const committedValue: string | null =
                   (hasSelection ? selections[rowPosition] : seeded) ?? null;
@@ -647,7 +640,7 @@ export function AnnotationResultsPanel({
                 const seededCorrection = correctionColumn
                   ? row[correctionColumn] == null
                     ? null
-                    : cellText(row[correctionColumn])
+                    : annotationCellText(row[correctionColumn])
                   : null;
                 const hasCorrectionSelection = Object.hasOwn(correctionSelections, correctionKey);
                 const correctionValue = hasCorrectionSelection
@@ -681,7 +674,7 @@ export function AnnotationResultsPanel({
                     {renderInOrder({
                       [textColumn]: (
                         <TableCell className="break-words whitespace-pre-wrap">
-                          {cellText(row[textColumn])}
+                          {annotationCellText(row[textColumn])}
                         </TableCell>
                       ),
                       [annotationColumn]: (
@@ -911,46 +904,19 @@ export function AnnotationResultsPanel({
                         </>
                       ),
                       ...Object.fromEntries(
-                        supplementalColumns.map((column) => {
-                          const isComparison = activeComparisonColumns.includes(column);
-                          const comparisonRevealed =
-                            isComparison && revealedComparisonColumns.has(column);
-                          const comparisonDiffers =
-                            comparisonRevealed &&
-                            annotationValuesDiffer(
-                              committedValue,
-                              comparisonValue(column),
-                              classOptions,
-                            );
-                          const invalid =
-                            comparisonRevealed &&
-                            isInvalidAnnotationLabel(comparisonValue(column), classOptions);
-                          return [
-                            column,
-                            <TableCell
-                              key={column}
-                              className={isComparison ? 'w-px whitespace-nowrap' : 'w-px'}
-                              style={
-                                comparisonDiffers ? { backgroundColor: differenceColor } : undefined
-                              }
-                            >
-                              {isComparison && !comparisonRevealed ? (
-                                <span aria-label="Comparison value hidden">•••</span>
-                              ) : isComparison ? (
-                                <span
-                                  className={invalid ? 'italic text-description' : undefined}
-                                  title={invalid ? NOT_A_CODE_EXPLANATION : undefined}
-                                >
-                                  {cellText(comparisonValue(column)) || '—'}
-                                </span>
-                              ) : (
-                                <div className="w-max max-w-64 break-words whitespace-pre-wrap">
-                                  {cellText(comparisonValue(column)) || '—'}
-                                </div>
-                              )}
-                            </TableCell>,
-                          ];
-                        }),
+                        supplementalColumns.map((column) => [
+                          column,
+                          <AnnotationComparisonCell
+                            key={column}
+                            isComparison={activeComparisonColumns.includes(column)}
+                            revealed={revealedComparisonColumns.has(column)}
+                            referenceValue={committedValue}
+                            value={comparisonValue(column)}
+                            displayText={annotationCellText(comparisonValue(column)) || '—'}
+                            classOptions={classOptions}
+                            differenceColor={differenceColor}
+                          />,
+                        ]),
                       ),
                     })}
                   </TableRow>

@@ -3,6 +3,7 @@ import { queryTopicColorGroups } from '@/api';
 import { queryKeys } from '@/lib/queryKeys';
 import {
   buildTopicColorScheme,
+  type TopicColorChoices,
   type TopicColorScheme,
 } from '../components/results/topicModelingGraph';
 
@@ -14,6 +15,8 @@ interface UseTopicColorGroupsOptions {
   clusterCount: number | null;
   topNTopics: number | null;
   column: string | null;
+  /** Colours chosen and values left out on the legend, for `column`. */
+  choices?: TopicColorChoices | null;
 }
 
 /**
@@ -27,6 +30,7 @@ export function useTopicColorGroups({
   clusterCount,
   topNTopics,
   column,
+  choices = null,
 }: UseTopicColorGroupsOptions) {
   const ready =
     Boolean(workspaceId && analysisId) &&
@@ -80,7 +84,8 @@ export function useTopicColorGroups({
   const groups = groupsQuery.data;
   if (activeColumn !== null && groups?.column === activeColumn) {
     // Placeholder data from another cluster count has the wrong Topic ids.
-    if (groups.topic_counts.length === clusterCount) scheme = buildTopicColorScheme(groups);
+    if (groups.topic_counts.length === clusterCount)
+      scheme = buildTopicColorScheme(groups, choices);
   }
   return {
     columns,

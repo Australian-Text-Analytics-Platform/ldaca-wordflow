@@ -2,6 +2,7 @@ type ConcordanceGroupedRow = Record<string, unknown>[];
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { CONCORDANCE_COLUMN_KEYS } from '../../common/generatedColumns';
 import { toCellText } from '../concordanceTableDomain';
+import { getNumericIndex } from '../concordanceDispersionDomain';
 
 interface Props {
   hits: ConcordanceGroupedRow;
@@ -26,18 +27,6 @@ const selectedRuns = (bins: ReadonlySet<number>, binCount: number): [number, num
 };
 
 const DEFAULT_BAR_COLOR = '#0284c7';
-
-/** Used by: ConcordanceDispersionCell to normalize source offsets before plotting hit markers. */
-const getNumericIndex = (value: unknown): number | null => {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return Math.max(0, value);
-  }
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number.parseInt(value, 10);
-    return Number.isNaN(parsed) ? null : Math.max(0, parsed);
-  }
-  return null;
-};
 
 /**
  * Rendered by: ConcordanceDispersionNodeBlock and dispersion-cell tests as the compact per-document hit map.

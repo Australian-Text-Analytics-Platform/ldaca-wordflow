@@ -7,10 +7,6 @@ import pytest
 import rtoml
 
 from ldaca_wordflow.domain.annotation import AnnotationProviderSnapshot
-from ldaca_wordflow.infrastructure.storage.layout import (
-    user_preferences_path,
-    user_provider_credentials_path,
-)
 from ldaca_wordflow.infrastructure.storage.private_toml import PrivateTomlPersistence
 from ldaca_wordflow.models.provider_credentials import (
     AnnotationProviderConfigurationCreate,
@@ -31,6 +27,7 @@ from ldaca_wordflow.shared.errors import (
     UserPreferencesCorruptError,
 )
 
+from ._user_files import user_preferences_path, user_provider_credentials_path
 from ._storage import unlimited_storage_admission
 
 
@@ -268,7 +265,7 @@ async def test_multi_user_credentials_are_browser_owned_and_legacy_files_unread(
             DataPortalCredentialPatch(data_portal_api_token="denied")
         )
     with pytest.raises(AccessDeniedError):
-        await credentials.clear()
+        await credentials.clear_annotation_providers()
     assert legacy_path.read_text(encoding="utf-8") == "invalid = ["
 
 
@@ -401,7 +398,9 @@ def test_multi_user_credential_api_reports_browser_ownership_and_denies_writes(
     )
     assert patched.status_code == 403
     assert patched.json()["code"] == "access_denied"
-    deleted = multi_user_test_client.delete("/api/provider-credentials")
+    deleted = multi_user_test_client.delete(
+        "/api/provider-credentials/annotation-providers"
+    )
     assert deleted.status_code == 403
     assert deleted.json()["code"] == "access_denied"
     assert legacy_path.read_text(encoding="utf-8") == "invalid = ["

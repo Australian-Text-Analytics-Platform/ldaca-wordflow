@@ -14,6 +14,7 @@ import {
 } from '../../tokenFrequencyAdapters';
 import { TokenFrequencyStatisticsTable } from './TokenFrequencyStatisticsTable';
 import type { WordCloudChartContext } from '../../hooks/useTokenFrequencyDownloads';
+import { parseStatisticsNumericValue } from '../../tokenFrequencyAdapters';
 
 // Aspect ratio for the cloud SVG when sized from the container width. Keeps
 // the cloud "landscape-ish" without dominating tall corpora layouts.
@@ -50,14 +51,6 @@ interface TokenFrequencyUnifiedTokenSectionProps {
    */
   tokenFilter?: string;
 }
-
-/** Used by: TokenFrequencyUnifiedTokenSectionInner to parse backend statistic values for unified-cloud scoring. */
-const parseStatisticsNumericValue = (value: unknown): number => {
-  if (value === null || value === undefined) return NaN;
-  if (value === '+Inf') return Number.POSITIVE_INFINITY;
-  if (value === '-Inf') return Number.NEGATIVE_INFINITY;
-  return Number(value);
-};
 
 /**
  * Rendered by: TokenFrequencyResultsPanel to show comparative token-frequency output.

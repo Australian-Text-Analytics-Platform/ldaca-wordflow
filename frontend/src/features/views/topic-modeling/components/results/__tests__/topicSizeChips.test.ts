@@ -41,6 +41,41 @@ describe('topic size chips show each count with its share of its group (issue 30
     expect(model?.chips[1]?.title).toBe('Senate: 353 of 2,871 documents (12.3%)');
   });
 
+  it('marks the chip of a value left out of the colouring, keeping its count (Chao, 9 Dec 2026)', () => {
+    const model = topicSizeChips({
+      ...presentation,
+      corpusCount: 1,
+      sizes: [8],
+      total: 8,
+      topicId: 0,
+      colorScheme: {
+        column: 'chamber',
+        groups: [
+          {
+            key: 'value:House',
+            label: 'House',
+            color: '#2563eb',
+            documentCount: 50,
+            missing: false,
+            excluded: false,
+          },
+          {
+            key: 'value:Senate',
+            label: 'Senate',
+            color: '#dc2626',
+            documentCount: 30,
+            missing: false,
+            excluded: true,
+          },
+        ],
+        topicCounts: [[5, 3]],
+      },
+    });
+    expect(model?.chips.map((chip) => chip.muted ?? false)).toEqual([false, true]);
+    // The count and the colour are kept: only the drawing is greyed.
+    expect(model?.chips[1]).toMatchObject({ text: '3 · 10%', color: '#dc2626' });
+  });
+
   it('labels the chips in the hover card', () => {
     const model = topicSizeChips({
       ...presentation,

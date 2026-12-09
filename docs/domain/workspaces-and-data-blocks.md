@@ -95,11 +95,15 @@ descendant retains the independent plan captured when that descendant was
 created.
 
 A Data Block Edit never changes the number or order of rows
-([ADR 0031](../adr/0031-data-block-edits-preserve-rows.md)). Column cast,
-rename, and delete, Find, and Create are always edits. Filter, Slice, random
-sample, shuffle, Join, Stack, and analysis Add to Workspace always create
-Derived Data Blocks. The one exception is an annotation's codebook, whose
-`annotation_classes` edit may change its class rows.
+([ADR 0031](../adr/0031-data-block-edits-preserve-rows.md)). The Data
+Editor's column operations are always edits: convert type (`cast`), rename,
+delete one or several columns, duplicate, find and replace or extract
+(`replace`), clean text, split, count, map values, and combine columns.
+Annotation's new column is an `expression` edit. The Data Builder's Filter,
+Group, Join, Segment, Aggregate, Sample (slice, random sample, or shuffle),
+Deduplicate, and Stack, Workspace SQL creation, and analysis Add to Workspace
+always create Derived Data Blocks. The one exception is an annotation's
+codebook, whose `annotation_classes` edit may change its class rows.
 
 Annotation uses the same edit boundary. Start new annotation immediately adds
 the named empty string column through an Expression edit and selects it; the

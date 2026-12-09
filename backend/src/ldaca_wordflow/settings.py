@@ -19,10 +19,6 @@ from pydantic import (
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-
-# The upload limit of a multi-user server unless MAX_FILE_UPLOAD_BYTES says
-# otherwise (issue 248).
-
 class RemoteQuotationEngineSetting(BaseModel):
     """One operator-owned remote quotation v2 origin."""
 
@@ -336,10 +332,6 @@ class Settings(BaseSettings):
         ge=1,
         le=32,
         description="Concurrent text-file downloads for LDaCA Oni imports",
-    )
-    ldaca_oni_featured_collection_ids: tuple[str, ...] = Field(
-        default=("arcp://name,hdl10.26180~23961609",),
-        description="Featured LDaCA collection crate identifiers",
     )
 
     model_config = SettingsConfigDict(

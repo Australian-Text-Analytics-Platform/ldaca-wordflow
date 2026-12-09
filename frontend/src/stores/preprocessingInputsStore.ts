@@ -7,15 +7,17 @@ import type { AnalysisTabInput } from '@/features/views/common/tabs/tabStateOps'
  * Frontend-persisted input node sets for preprocessing subtabs.
  *
  * Unlike completed analyses (whose immutable requests persist server-side),
- * preprocessing subtabs (aggregate, concat, expression, filter, join, replace,
- * slice) keep their add-node-as-needed selection here — in localStorage, scoped
+ * preprocessing subtabs (filter, split_group, join, segment, summarise, slice,
+ * dedupe, concat) keep their add-node-as-needed selection here — in localStorage, scoped
  * by ``(userId, workspaceId, subtabId)``. Each subtab owns an independent selection so
  * switching subtabs never reconfigures another, and a "Clear all" control maps
  * to {@link clearInputs}. Selections survive reload but are intentionally not
  * round-tripped to the backend (a user often wants different inputs each time).
  *
- * Used by: the preprocessing subtab hooks via ``useNodeInputs`` (value/onChange
- * bound to ``getInputs``/``setInputs`` for that subtab's key).
+ * Used by: ``DataPreprocessingFeature``, which binds the active subtab's
+ * selection to ``useWorkspaceNodeInputs`` (value/onChange through ``byKey`` and
+ * ``setInputs``), and ``useWorkspaceInternal``, which prunes removed Workspaces
+ * and Data Blocks.
  */
 interface PreprocessingInputsState {
   /** Map of ``"<workspaceId>::<subtabId>"`` → that subtab's input node set. */

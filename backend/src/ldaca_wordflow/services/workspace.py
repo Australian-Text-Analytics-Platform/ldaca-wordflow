@@ -22,7 +22,7 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, TypeVar, cast
+from typing import Literal, cast
 
 import anyio
 from ..domain.workspace import (
@@ -61,7 +61,6 @@ from ..shared.errors import (
 from ..settings import Settings
 from ..shared.json_data import JsonData
 from ..models.workspace import (
-    WorkspaceNodeReorderRequest,
     WorkspaceUpdateRequest,
 )
 from ..models.tabs import (
@@ -95,16 +94,15 @@ from .workspace_coordination import (
     UnavailableWorkspaceRecord as UnavailableWorkspaceRecord,
     WorkspaceLease,
     WorkspaceListRecord,
-    WorkspaceMutationResult,
     WorkspaceRecord,
     _WorkspaceCatalogue,
     _WorkspaceEventPublisher,
     _WorkspaceMutationCommitter,
     _WorkspaceResidency,
     _WorkspaceSlot,
+    _remove_private_entry,
 )
 
-T = TypeVar("T")
 logger = logging.getLogger(__name__)
 
 
@@ -141,19 +139,6 @@ def _cleanup_abandoned_node_staging(workspace_path: Path) -> None:
         _fsync_directory(data_root)
 
 
-def _remove_private_entry(path: Path) -> None:
-    """Remove one backend-owned staging or trash entry without following links."""
-
-    try:
-        metadata = path.lstat()
-    except FileNotFoundError:
-        return
-    if stat.S_ISDIR(metadata.st_mode) and not path.is_symlink():
-        shutil.rmtree(path, ignore_errors=True)
-    else:
-        path.unlink(missing_ok=True)
-
-
 def _cleanup_workspace_service_temps(root: Path) -> None:
     """Discard only service-private staging and trash work."""
 
@@ -175,7 +160,7 @@ class WorkspaceService:
 
     The service deliberately has no FastAPI imports. Routes resolve it from the
     lifespan ``Runtime`` and must materialize response models inside the read or
-    mutation scope. Completion handlers call ``mutate_workspace`` on the app
+    mutation scope. Completion handlers enter ``mutation_context`` on the app
     event loop; worker processes never acquire these locks. A closed Workspace
     is never loaded implicitly.
     """
@@ -385,35 +370,6 @@ class WorkspaceService:
                 if lease.workspace.description != description:
                     lease.workspace.description = description
                     changed = True
-            lease.commit_requested = changed
-        return self.materialize_record(
-            lease.workspace,
-            lease.revision,
-            self._residency.runtime_state(lease.slot),
-        )
-
-    async def reorder_nodes(
-        self,
-        user_id: str,
-        workspace_id: uuid.UUID,
-        request: WorkspaceNodeReorderRequest,
-    ) -> WorkspaceRecord:
-        """Validate and commit one exact duplicate-free node ordering."""
-
-        async with self.mutation_context(user_id, workspace_id) as lease:
-            current_ids = list(lease.workspace.nodes)
-            ordered_ids = request.ordered_ids
-            if (
-                len(ordered_ids) != len(set(ordered_ids))
-                or len(ordered_ids) != len(current_ids)
-                or set(ordered_ids) != set(current_ids)
-            ):
-                raise InvalidInputError(
-                    "ordered_ids must be an exact duplicate-free permutation of project nodes"
-                )
-            changed = ordered_ids != current_ids
-            if changed:
-                lease.workspace.reorder_nodes(ordered_ids)
             lease.commit_requested = changed
         return self.materialize_record(
             lease.workspace,
@@ -759,24 +715,6 @@ class WorkspaceService:
                     )
                 await self._mutation_committer.cleanup_committed(lease)
 
-    async def mutate_workspace(
-        self,
-        user_id: str,
-        workspace_id: uuid.UUID,
-        mutation: Callable[[Workspace], T],
-        *,
-        internal: bool = False,
-    ) -> WorkspaceMutationResult[T]:
-        """Apply one synchronous domain mutation and commit it exactly once."""
-
-        async with self.mutation_context(
-            user_id,
-            workspace_id,
-            internal=internal,
-        ) as lease:
-            value = mutation(lease.workspace)
-        return WorkspaceMutationResult(value=value, revision=lease.revision)
-
     @asynccontextmanager
     async def reserve_open(
         self,
@@ -920,32 +858,6 @@ class WorkspaceService:
             )
             for record in records
         ]
-
-    async def resolve_workspace_dir(
-        self, user_id: str, workspace_id: uuid.UUID
-    ) -> Path:
-        """Resolve storage for one open or closing Workspace."""
-
-        async with self._residency.slot(workspace_id) as slot:
-            lease = await self._require_open(
-                slot,
-                user_id,
-                workspace_id,
-                allow_closing=True,
-            )
-            return lease.path
-
-    async def resolve_owned_workspace_dir(
-        self,
-        user_id: str,
-        workspace_id: uuid.UUID,
-    ) -> Path:
-        """Resolve one owned Workspace directory without opening its snapshot."""
-
-        path = await self._path(user_id, workspace_id)
-        if path is None:
-            raise WorkspaceNotFoundError("Project not found")
-        return path
 
     async def request_close(
         self,

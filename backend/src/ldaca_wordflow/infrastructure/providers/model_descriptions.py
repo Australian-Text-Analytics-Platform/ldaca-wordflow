@@ -149,12 +149,6 @@ def _http_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=MODEL_INFO_TIMEOUT_SECONDS, follow_redirects=False)
 
 
-async def litellm_model_descriptions(base_url: str, api_key: str | None) -> dict[str, str]:
-    """Descriptions from a LiteLLM gateway's /model/info; {} on any failure."""
-
-    return (await litellm_model_info(base_url, api_key)).descriptions
-
-
 async def litellm_model_info(base_url: str, api_key: str | None) -> ModelInfo:
     """A LiteLLM gateway's /model/info; empty on any failure."""
 
@@ -194,7 +188,6 @@ __all__ = [
     "ModelOption",
     "clear_model_info_cache",
     "is_chat_model",
-    "litellm_model_descriptions",
     "litellm_model_info",
     "model_mode",
     "positive_int",

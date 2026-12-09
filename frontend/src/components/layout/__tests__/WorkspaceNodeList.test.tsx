@@ -235,11 +235,11 @@ describe('WorkspaceNodeList', () => {
           <button
             type="button"
             data-pin-action
-            data-pinned={usePinnedNodesStore.getState().isPinned(node.id)}
+            data-pinned={usePinnedNodesStore.getState().pinnedNodeIds.includes(node.id)}
             onClick={() => {
               usePinnedNodesStore.getState().togglePinnedNode(node.id);
             }}
-            aria-label={`${usePinnedNodesStore.getState().isPinned(node.id) ? 'Unpin' : 'Pin'} ${node.name}`}
+            aria-label={`${usePinnedNodesStore.getState().pinnedNodeIds.includes(node.id) ? 'Unpin' : 'Pin'} ${node.name}`}
           >
             Pin
           </button>

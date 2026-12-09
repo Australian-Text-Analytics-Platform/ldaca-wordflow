@@ -22,6 +22,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import type { TokenFrequencyStatisticsEntry } from '../../tokenFrequencyAdapters';
 import { createTokenFilterMatcher } from '../../tokenFrequencyAdapters';
 import { ServerPaginationFooter } from '@/features/views/common/components/ServerPaginationFooter';
+import { parseStatisticsNumericValue } from '../../tokenFrequencyAdapters';
 
 export type EnhancedStatisticsRow = TokenFrequencyStatisticsEntry & {
   overuse: boolean;
@@ -61,14 +62,6 @@ interface Props {
   studyNodeName?: string | null;
   studyColor?: string | null;
 }
-
-/** Used by: token-frequency statistics sorting helpers; parses backend statistic values, including string infinities. */
-const parseStatisticsNumericValue = (value: unknown): number => {
-  if (value === null || value === undefined) return NaN;
-  if (value === '+Inf') return Number.POSITIVE_INFINITY;
-  if (value === '-Inf') return Number.NEGATIVE_INFINITY;
-  return Number(value);
-};
 
 /**
  * Sort key for one statistic: N/A (NaN) becomes undefined so `sortUndefined: 'last'` keeps it at the

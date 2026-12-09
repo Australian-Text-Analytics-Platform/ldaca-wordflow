@@ -41,12 +41,13 @@ import {
 import { useTopicModelingResultControls } from './hooks/useTopicModelingResultControls';
 import { toggleSearchWord } from './topicSearch';
 import { addStopWordFirst } from '../common/utils/stopWords';
+import { useTopicColorChoices } from './hooks/useTopicColorChoices';
 import { useTopicColorGroups } from './hooks/useTopicColorGroups';
 import { useTopicModelingTaskFlow } from './hooks/useTopicModelingTaskFlow';
 import {
   CHARACTERS_PER_TOKEN,
   segmentEstimateQuery,
-  suggestedTopicSampleSize,
+  TOPIC_SAMPLE_SUGGESTION,
 } from './topicSampling';
 import {
   nextTopicProjectionAttempt,
@@ -210,6 +211,7 @@ function TopicModelingFeature({ host }: AnalysisTabFeatureProps) {
     topicSearchTermSlots,
     setTopicSearchQuery,
     applyTopicSearch,
+    showAllTopics,
     handleToggleTopicSelection,
     handleClearTopicSelection,
   } = useTopicModelingResultControls();
@@ -368,7 +370,7 @@ function TopicModelingFeature({ host }: AnalysisTabFeatureProps) {
             0,
           ) / CHARACTERS_PER_TOKEN,
         );
-  const suggestedSampleSize = suggestedTopicSampleSize(estimatedSegmentCount);
+  const suggestedSampleSize = TOPIC_SAMPLE_SUGGESTION;
   // Remote GPU (issue 412 follow-up): only while an endpoint serves the model.
   const embeddingEndpoints = useEmbeddingEndpoints();
   // A slow run that read its text on this computer's processor: suggest a
@@ -641,13 +643,17 @@ function TopicModelingFeature({ host }: AnalysisTabFeatureProps) {
     analysisId: string | null;
     column: string | null;
   }>({ analysisId: null, column: null });
+  const colorByColumn = colorBySelection.analysisId === tabTaskId ? colorBySelection.column : null;
+  // Colours chosen and values left out on the legend, kept like the column.
+  const colorChoices = useTopicColorChoices(tabTaskId);
   const colorBy = useTopicColorGroups({
     workspaceId: currentWorkspaceId,
     analysisId: tabTaskId,
     singleCorpus: resultSources.length === 1,
     clusterCount: result?.clustering.cluster_count ?? null,
     topNTopics: result?.topic_inclusion.top_n_topics ?? null,
-    column: colorBySelection.analysisId === tabTaskId ? colorBySelection.column : null,
+    column: colorByColumn,
+    choices: colorChoices.choicesFor(colorByColumn),
   });
 
   // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- this is a truthiness OR: a falsy banner/result/error must fall through to the next, so ?? would short-circuit incorrectly
@@ -775,6 +781,7 @@ function TopicModelingFeature({ host }: AnalysisTabFeatureProps) {
               onTopicSearchQueryChange={setTopicSearchQuery}
               appliedTopicSearchQuery={appliedTopicSearchQuery}
               onTopicSearchApply={applyTopicSearch}
+              onTopicSearchShowAll={showAllTopics}
               topicSearchTermSlots={topicSearchTermSlots}
               onSearchWordClick={(word) => {
                 setTopicSearchQuery(toggleSearchWord(topicSearchQuery, word));
@@ -864,6 +871,16 @@ function TopicModelingFeature({ host }: AnalysisTabFeatureProps) {
                       error: colorBy.error,
                       onColumnChange: (column) => {
                         setColorBySelection({ analysisId: tabTaskId, column });
+                      },
+                      onGroupColorChange: (key, color) => {
+                        if (colorBy.activeColumn !== null) {
+                          colorChoices.setGroupColor(colorBy.activeColumn, key, color);
+                        }
+                      },
+                      onGroupToggle: (key) => {
+                        if (colorBy.activeColumn !== null) {
+                          colorChoices.toggleGroup(colorBy.activeColumn, key);
+                        }
                       },
                     }
                   : // Shown disabled with its reason, not hidden (issue 365).

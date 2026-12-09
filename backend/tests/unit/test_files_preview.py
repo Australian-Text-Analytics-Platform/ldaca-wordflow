@@ -11,8 +11,8 @@ import polars as pl
 
 def _preview_schema(client, path: str) -> pl.Schema:
     response = client.get(
-        "/api/user-files/preview/schema",
-        params={"path": path},
+        "/api/user-files/preview",
+        params={"path": path, "page": 1, "page_size": 1},
     )
     assert response.status_code == 200, response.text
     return pl.read_ipc_stream(BytesIO(response.content)).schema
@@ -136,10 +136,6 @@ def test_preview_parser_failures_return_safe_invalid_input(
             "/api/user-files/preview",
             params={"path": filename, "page": 1, "page_size": 10},
         )
-        schema = files_test_client.get(
-            "/api/user-files/preview/schema",
-            params={"path": filename},
-        )
 
         assert page.status_code == 400, page.text
         assert page.json()["code"] == "invalid_input"
@@ -155,9 +151,6 @@ def test_preview_parser_failures_return_safe_invalid_input(
         )
         assert page.json()["message"].startswith(f"Couldn't preview {filename}. {expected}")
         assert "diagnostic" in page.json()["details"]
-        if filename.endswith((".json", ".jsonl", ".ndjson")):
-            assert schema.status_code == 400, schema.text
-            assert schema.json()["code"] == "invalid_input"
 
 
 def test_zip_preview_uses_the_canonical_document_table(files_test_client, tmp_path):

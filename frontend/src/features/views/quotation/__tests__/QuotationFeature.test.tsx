@@ -45,6 +45,7 @@ const quotationHydrationMocks = vi.hoisted(() => ({
   selectedNodes: [] as Record<string, unknown>[],
   nodeColumnSelections: [] as Record<string, unknown>[],
   resolvedNodes: [] as Record<string, unknown>[],
+  analysisFailure: null as { code: string; message: string; details?: unknown } | null,
   latestResultControlsArgs: null as Record<string, unknown> | null,
   latestResultsPanelProps: null as Record<string, unknown> | null,
 }));
@@ -85,8 +86,9 @@ vi.mock('../../common/hooks/useAnalysisFeature', () => ({
     quotationHydrationMocks.latestConfig = config;
     return {
       request: quotationHydrationMocks.request,
-      analysisState: 'succeeded',
-      analysisError: null,
+      analysisState: quotationHydrationMocks.analysisFailure ? 'failed' : 'succeeded',
+      analysisError: quotationHydrationMocks.analysisFailure?.message ?? null,
+      analysisFailure: quotationHydrationMocks.analysisFailure,
       result: quotationHydrationMocks.result,
       isResultFetching: quotationHydrationMocks.isResultFetching,
       isRunning: false,
@@ -210,6 +212,7 @@ describe('QuotationFeature Preview lifecycle', () => {
     quotationHydrationMocks.selectedNodes = [];
     quotationHydrationMocks.nodeColumnSelections = [];
     quotationHydrationMocks.resolvedNodes = [];
+    quotationHydrationMocks.analysisFailure = null;
     quotationHydrationMocks.latestResultControlsArgs = null;
     quotationHydrationMocks.latestResultsPanelProps = null;
   });
@@ -292,6 +295,37 @@ describe('QuotationFeature Preview lifecycle', () => {
     expect(resultApiMocks.queryAnalysisResult).not.toHaveBeenCalled();
 
     expect(resultApiMocks.queryAnalysisResult).not.toHaveBeenCalled();
+  });
+
+  it('shows a failed Run with the standard error notice, its details included', () => {
+    quotationHydrationMocks.analysisFailure = {
+      code: 'internal_server_error',
+      message: "Couldn't extract quotations.",
+      details: { diagnostic: 'BrokenProcessPool' },
+    };
+
+    renderFeature(
+      <QuotationFeature
+        host={{
+          tabId: 'tab-1',
+          analyses: [],
+          latestPreview: null,
+          latestRunAll: null,
+          activeAnalysis: null,
+          inputSets: {},
+          settings: {},
+          correctionColumns: {},
+          setInputSet: vi.fn(),
+          setSetting: vi.fn(),
+          setCorrectionColumn: vi.fn(),
+          clearCorrectionColumns: vi.fn(),
+          refreshAnalyses: vi.fn(),
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't extract quotations.");
+    expect(screen.queryByText('Quotation Error')).not.toBeInTheDocument();
   });
 
   it('keeps the Preview table shell mounted while the first page is processing', () => {

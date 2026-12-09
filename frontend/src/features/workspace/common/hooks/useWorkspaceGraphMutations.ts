@@ -1,24 +1,14 @@
 import { useMemo } from 'react';
 import { type QueryClient, useMutation } from '@tanstack/react-query';
-import {
-  createNode,
-  deleteNode,
-  reorderWorkspaceNodesById,
-  previewNodeCreationTable,
-  updateNode,
-} from '@/api';
-import type {
-  JoinNodeCreateRequest,
-  WorkspaceGraphResponse,
-  WorkspaceNodeInfo as NodeInfoResponse,
-} from '@/api';
-import { queryKeys } from '@/lib/queryKeys';
-import { useFreshNodesStore } from '@/stores/freshNodesStore';
+import { createNode, deleteNode, previewNodeCreationTable, updateNode } from '@/api';
+import type { JoinNodeCreateRequest, WorkspaceNodeInfo as NodeInfoResponse } from '@/api';
 import { notifyTypeAdjustments } from '../notifyTypeAdjustments';
 import {
   invalidateNodeWorkspaceQueries,
   invalidateWorkspaceGraphQuery,
   invalidateWorkspaceSummaries,
+  requireWorkspaceId,
+  markNodeCreated,
 } from './workspaceMutationCache';
 
 interface WorkspaceGraphMutationsParams {
@@ -55,16 +45,9 @@ export const useWorkspaceGraphMutations = ({
   clearSelection,
   queryClient,
 }: WorkspaceGraphMutationsParams) => {
-  const ensureWorkspaceSelected = () => {
-    if (!currentWorkspaceId) {
-      throw new Error('No Project selected');
-    }
-    return currentWorkspaceId;
-  };
+  const ensureWorkspaceSelected = () => requireWorkspaceId(currentWorkspaceId);
   const markCreatedNode = (node: NodeInfoResponse) => {
-    if (currentWorkspaceId) {
-      useFreshNodesStore.getState().markCreated(currentWorkspaceId, [node.id]);
-    }
+    markNodeCreated(currentWorkspaceId, node.id);
   };
   const renameNodeMutation = useMutation({
     mutationKey: ['workspace', 'rename-node'],
@@ -253,57 +236,6 @@ export const useWorkspaceGraphMutations = ({
     },
   });
 
-  const reorderNodesMutation = useMutation<
-    undefined,
-    Error,
-    { orderedIds: string[] },
-    { previousGraph: WorkspaceGraphResponse | undefined }
-  >({
-    mutationKey: ['workspace', 'reorder-nodes'],
-    mutationFn: ({ orderedIds }: { orderedIds: string[] }) => {
-      if (!currentWorkspaceId) {
-        throw new Error('No Project selected');
-      }
-      return reorderWorkspaceNodesById({
-        body: { ordered_ids: orderedIds },
-        path: { workspace_id: currentWorkspaceId },
-        throwOnError: true,
-      }).then(() => undefined);
-    },
-    onMutate: async ({ orderedIds }) => {
-      if (!currentWorkspaceId) {
-        return { previousGraph: undefined };
-      }
-      const graphKey = queryKeys.workspaceGraph(currentWorkspaceId);
-      await queryClient.cancelQueries({ queryKey: graphKey });
-      const previousGraph = queryClient.getQueryData<WorkspaceGraphResponse>(graphKey);
-      if (previousGraph?.nodes) {
-        const rankById = new Map(orderedIds.map((id, index) => [id, index]));
-        const reordered = [...previousGraph.nodes].sort((a, b) => {
-          const aRank = rankById.get(a.id) ?? Number.MAX_SAFE_INTEGER;
-          const bRank = rankById.get(b.id) ?? Number.MAX_SAFE_INTEGER;
-          return aRank - bRank;
-        });
-        queryClient.setQueryData<WorkspaceGraphResponse>(graphKey, {
-          ...previousGraph,
-          nodes: reordered,
-        });
-      }
-      return { previousGraph };
-    },
-    onSuccess: () => {
-      invalidateWorkspaceGraphQuery(queryClient, currentWorkspaceId);
-    },
-    onError: (_error, _vars, context) => {
-      if (currentWorkspaceId && context?.previousGraph) {
-        queryClient.setQueryData(
-          queryKeys.workspaceGraph(currentWorkspaceId),
-          context.previousGraph,
-        );
-      }
-    },
-  });
-
   const actions = useMemo(
     () => ({
       renameNode: (nodeId: string, newName: string) =>
@@ -312,7 +244,6 @@ export const useWorkspaceGraphMutations = ({
       setNodeColor: (nodeId: string, color: string) =>
         setNodeColorMutation.mutateAsync({ nodeId, color }),
       deleteNode: (nodeId: string) => deleteNodeMutation.mutateAsync({ nodeId }),
-      reorderNodes: (orderedIds: string[]) => reorderNodesMutation.mutateAsync({ orderedIds }),
       createNodeFromFile: (
         filename: string,
         sheetName?: string,

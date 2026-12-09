@@ -8,7 +8,11 @@ import {
   updateWorkspaceById,
 } from '@/api';
 import { queryKeys } from '@/lib/queryKeys';
-import { invalidateWorkspaceSummaries, isWorkspaceDetailQueryKey } from './workspaceMutationCache';
+import {
+  invalidateWorkspaceSummaries,
+  isWorkspaceDetailQueryKey,
+  requireWorkspaceId,
+} from './workspaceMutationCache';
 
 interface WorkspaceManagementMutationsParams {
   currentWorkspaceId: string | null;
@@ -28,12 +32,7 @@ export const useWorkspaceManagementMutations = ({
   currentWorkspaceId,
   queryClient,
 }: WorkspaceManagementMutationsParams) => {
-  const ensureWorkspaceSelected = () => {
-    if (!currentWorkspaceId) {
-      throw new Error('No Project selected');
-    }
-    return currentWorkspaceId;
-  };
+  const ensureWorkspaceSelected = () => requireWorkspaceId(currentWorkspaceId);
   const setCurrentWorkspaceOnServer = async (workspaceId: string | null) => {
     if (workspaceId === null) {
       if (!currentWorkspaceId) return null;

@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import type { WorkspaceDownloadsHandle } from '@/features/workspace/workspace-downloads/WorkspaceDownloadsContext';
 import { useFreshItemsStore } from '@/stores/freshItemsStore';
-import { formatTimestamp } from '../utils/format';
+import { formatProjectDateTime } from '../utils/format';
 
 interface WorkspaceManagerItemProps {
   workspace: WorkspaceCatalogueItem;
@@ -104,8 +104,8 @@ export function WorkspaceManagerItem({
             Project ID: <span>{workspaceId}</span>
           </div>
           <div className="mt-2 text-label-secondary text-description">
-            Created {formatTimestamp(workspace.created_at)} | Updated{' '}
-            {formatTimestamp(workspace.modified_at)}
+            Created {formatProjectDateTime(workspace.created_at)} | Updated{' '}
+            {formatProjectDateTime(workspace.modified_at)}
           </div>
           <div className="mt-2 max-w-prose text-label-secondary text-description">
             {workspace.message}
@@ -217,7 +217,8 @@ export function WorkspaceManagerItem({
           <WorkspaceDescription description={workspace.description} />
         </div>
         <div className="text-label-secondary text-description">
-          Updated {formatTimestamp(workspace.modified_at)} | {workspace.total_nodes} Data Block
+          Updated {formatProjectDateTime(workspace.modified_at)} | {workspace.total_nodes} Data
+          Block
           {workspace.total_nodes === 1 ? '' : 's'}
         </div>
         {loadFailure ? (
