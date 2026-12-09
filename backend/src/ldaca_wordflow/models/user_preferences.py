@@ -42,7 +42,7 @@ class UserPreferencesPatch(_StrictModel):
 
     hidden_views: list[str] = Field(default_factory=list)
     favorite_workspaces: list[str] = Field(default_factory=list)
-    analysis_multi_tab_enabled: bool = False
+    analysis_multi_tab_enabled: bool = True
     contextual_hints_enabled: bool = True
     nudges_enabled: bool = True
     color_theme: Literal["light-2026", "dark-2026"] = "light-2026"

@@ -4,7 +4,9 @@
 Settings are case-insensitive environment variables whose names match the
 fields below in uppercase. Complex tuples use Pydantic's JSON environment
 encoding, for example `CORS_ALLOWED_ORIGINS='["https://wordflow.example"]'`.
-Unknown settings are rejected.
+An environment variable that names no setting is ignored, so a removed
+setting left in a deployment does no harm; an unknown keyword passed to
+`Settings(...)` is rejected.
 
 ## Storage And Capacity
 
