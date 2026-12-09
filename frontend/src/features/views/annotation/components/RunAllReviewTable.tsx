@@ -55,22 +55,20 @@ import { useAnnotationNodePage } from '@/features/views/annotation/hooks/useAnno
 import { useAnnotationRowFilter } from '@/features/views/annotation/hooks/useAnnotationRowFilter';
 import { toBgColor } from '@/features/views/common/vizPalette';
 import { AnnotationCorrectionColumnControl } from '@/features/views/annotation/components/AnnotationCorrectionColumnControl';
+import { AnnotationComparisonCell } from './AnnotationComparisonCell';
 import { AnnotationTableFrame } from '@/features/views/annotation/components/AnnotationTableFrame';
 import { CurrentAnnotationValueItem } from '@/features/views/annotation/components/CurrentAnnotationValueItem';
 import { useWorkspaceActions } from '@/features/workspace/common/hooks/useWorkspaceActions';
 import { isArrowDictionaryField, isArrowStringField } from '@/lib/arrow/arrowTable';
 import { isSupportedColumnField } from '@/lib/arrow/semanticTypes';
 import { toastError } from '@/lib/toastError';
+import {
+  annotationCellText,
+  annotationValueText,
+} from '@/features/views/annotation/annotationCellText';
 
 const DEFAULT_PAGE_SIZE = 10;
 const NO_CORRECTION_VALUE = '__no_correction__';
-
-const displayCell = (value: unknown): string => {
-  if (value == null) return '';
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  return JSON.stringify(value);
-};
 
 /** The correction and its arrow, kept beside the annotation column (issue 373). */
 const CORRECTION_GROUP = '__correction__';
@@ -606,7 +604,7 @@ export function RunAllReviewTable({
                 const seededCorrection = correctionColumn
                   ? row[correctionColumn] == null
                     ? null
-                    : displayCell(row[correctionColumn])
+                    : annotationValueText(row[correctionColumn])
                   : null;
                 const hasCorrectionSelection = Object.hasOwn(correctionSelections, correctionKey);
                 const correctionValue = hasCorrectionSelection
@@ -655,10 +653,10 @@ export function RunAllReviewTable({
                                   className="italic text-description"
                                   title={NOT_A_CODE_EXPLANATION}
                                 >
-                                  {displayCell(row[column])}
+                                  {annotationCellText(row[column])}
                                 </span>
                               ) : (
-                                displayCell(row[column])
+                                annotationCellText(row[column])
                               )}
                             </TableCell>,
                           ];
@@ -741,46 +739,19 @@ export function RunAllReviewTable({
                         </>
                       ) : null,
                       ...Object.fromEntries(
-                        supplementalColumns.map((column) => {
-                          const isComparison = activeComparisonColumns.includes(column);
-                          const comparisonRevealed =
-                            isComparison && revealedComparisonColumns.has(column);
-                          const comparisonDiffers =
-                            comparisonRevealed &&
-                            annotationValuesDiffer(
-                              referenceValue,
-                              comparisonValue(column),
-                              classOptions,
-                            );
-                          const invalid =
-                            comparisonRevealed &&
-                            isInvalidAnnotationLabel(comparisonValue(column), classOptions);
-                          return [
-                            column,
-                            <TableCell
-                              key={column}
-                              className={isComparison ? 'w-px whitespace-nowrap' : 'w-px'}
-                              style={
-                                comparisonDiffers ? { backgroundColor: differenceColor } : undefined
-                              }
-                            >
-                              {isComparison && !comparisonRevealed ? (
-                                <span aria-label="Comparison value hidden">•••</span>
-                              ) : isComparison ? (
-                                <span
-                                  className={invalid ? 'italic text-description' : undefined}
-                                  title={invalid ? NOT_A_CODE_EXPLANATION : undefined}
-                                >
-                                  {displayCell(comparisonValue(column))}
-                                </span>
-                              ) : (
-                                <div className="w-max max-w-64 break-words whitespace-pre-wrap">
-                                  {displayCell(comparisonValue(column))}
-                                </div>
-                              )}
-                            </TableCell>,
-                          ];
-                        }),
+                        supplementalColumns.map((column) => [
+                          column,
+                          <AnnotationComparisonCell
+                            key={column}
+                            isComparison={activeComparisonColumns.includes(column)}
+                            revealed={revealedComparisonColumns.has(column)}
+                            referenceValue={referenceValue}
+                            value={comparisonValue(column)}
+                            displayText={annotationCellText(comparisonValue(column))}
+                            classOptions={classOptions}
+                            differenceColor={differenceColor}
+                          />,
+                        ]),
                       ),
                     })}
                   </TableRow>

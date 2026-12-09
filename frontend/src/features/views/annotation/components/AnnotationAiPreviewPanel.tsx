@@ -51,20 +51,14 @@ import {
 } from '../annotationLabelModel';
 import type { AnnotationAiPreview, AnnotationPreviewRow } from '../hooks/useAnnotationAiPreview';
 import { AnnotationCorrectionColumnControl } from './AnnotationCorrectionColumnControl';
+import { AnnotationComparisonCell } from './AnnotationComparisonCell';
 import { AnnotationTableFrame } from './AnnotationTableFrame';
+import { annotationCellText, annotationValueText } from '../annotationCellText';
 import { codebookFitFromValues } from '../codebookFit';
 import { CurrentAnnotationValueItem } from './CurrentAnnotationValueItem';
 import { toastError } from '@/lib/toastError';
 
 const NO_CORRECTION_VALUE = '__no_correction__';
-
-/** Coerce an unknown cell value to display text without object stringification. */
-const cellText = (value: unknown): string => {
-  if (value == null) return '';
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  return JSON.stringify(value);
-};
 
 interface AnnotationAiPreviewPanelProps {
   preview: AnnotationAiPreview;
@@ -553,8 +547,10 @@ export function AnnotationAiPreviewPanel({
               page.rows.map((row, index) => {
                 const rowPosition = page.pagination.pageIndex * page.pagination.pageSize + index;
                 const value = predictions.labels[index] ?? '';
-                const existing = cellText(row[columns.annotation]).trim();
-                const seededCorrection = correction.column ? cellText(row[correction.column]) : '';
+                const existing = annotationValueText(row[columns.annotation]).trim();
+                const seededCorrection = correction.column
+                  ? annotationValueText(row[correction.column])
+                  : '';
                 const selectionKey = correction.column
                   ? `${correction.column}:${String(rowPosition)}`
                   : '';
@@ -580,7 +576,7 @@ export function AnnotationAiPreviewPanel({
                     {renderInOrder({
                       [columns.text]: (
                         <TableCell className="break-words whitespace-pre-wrap">
-                          {cellText(row[columns.text])}
+                          {annotationCellText(row[columns.text])}
                         </TableCell>
                       ),
                       [columns.annotation]: (
@@ -676,42 +672,19 @@ export function AnnotationAiPreviewPanel({
                         </>
                       ),
                       ...Object.fromEntries(
-                        supplementalColumns.map((column) => {
-                          const isComparison = activeComparisonColumns.includes(column);
-                          const comparisonRevealed =
-                            isComparison && revealedComparisonColumns.has(column);
-                          const comparisonDiffers =
-                            comparisonRevealed &&
-                            annotationValuesDiffer(value, row[column], classOptions);
-                          const invalid =
-                            comparisonRevealed &&
-                            isInvalidAnnotationLabel(row[column], classOptions);
-                          return [
-                            column,
-                            <TableCell
-                              key={column}
-                              className={isComparison ? 'w-px whitespace-nowrap' : 'w-px'}
-                              style={
-                                comparisonDiffers ? { backgroundColor: differenceColor } : undefined
-                              }
-                            >
-                              {isComparison && !comparisonRevealed ? (
-                                <span aria-label="Comparison value hidden">•••</span>
-                              ) : isComparison ? (
-                                <span
-                                  className={invalid ? 'italic text-description' : undefined}
-                                  title={invalid ? NOT_A_CODE_EXPLANATION : undefined}
-                                >
-                                  {cellText(row[column]) || '—'}
-                                </span>
-                              ) : (
-                                <div className="w-max max-w-64 break-words whitespace-pre-wrap">
-                                  {cellText(row[column]) || '—'}
-                                </div>
-                              )}
-                            </TableCell>,
-                          ];
-                        }),
+                        supplementalColumns.map((column) => [
+                          column,
+                          <AnnotationComparisonCell
+                            key={column}
+                            isComparison={activeComparisonColumns.includes(column)}
+                            revealed={revealedComparisonColumns.has(column)}
+                            referenceValue={value}
+                            value={row[column]}
+                            displayText={annotationCellText(row[column]) || '—'}
+                            classOptions={classOptions}
+                            differenceColor={differenceColor}
+                          />,
+                        ]),
                       ),
                     })}
                   </TableRow>
