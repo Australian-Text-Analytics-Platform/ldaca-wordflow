@@ -536,6 +536,26 @@ maps colours to values, and a downloaded graph includes that legend. Choose
 **Data Block colour** to return to the usual colouring. The choice is not
 saved and resets when you run the analysis again. No re-run is needed.
 
+<h4 id="help-topic-modeling-color-by-legend">Change a colour, or leave a value out</h4>
+
+Colours are given to the values in a fixed order. To change one, click the
+coloured dot before the value in the legend and choose a colour, or open
+**Custom** for any other colour. Two values can have the same colour, for
+example to show *Mostly women* and *Almost all women* as one group.
+
+To leave a value out of the colouring, click its name in the legend; click it
+again to bring it back. A value left out is struck through, with a hollow dot.
+Nothing is removed from the result: bubbles keep their size, and the hover
+card and topic list still show the value's count, on a grey chip. The bubbles
+are coloured by the values that remain, so you can compare two values out of
+four, or leave a single value to see which topics it is in. A bubble with none
+of the remaining values is drawn as an outline only.
+
+These choices are kept for each column while the tab is open. Like the
+**Colour by** column, they are not saved and reset when you run the analysis
+again. A downloaded graph shows the colours as chosen, with the values left
+out struck through in its legend.
+
 <h4 id="help-topic-modeling-color-by-opacity">What bubble opacity shows</h4>
 
 The blended colour shows the two values most over-represented in a topic, but
@@ -563,6 +583,18 @@ For example, with three values of equal size, a topic with counts 60, 58, and
 opacity ≈ 0.26. Hovering over a bubble lifts it above this range, and selected
 topics are marked by an outline, so neither changes what the opacity means.
 Without **Colour by**, every bubble uses the same opacity.
+
+When values are left out on the legend, the K values are the ones still
+coloured, and the opacity also follows how much of the bubble they make up:
+
+5. Share = the topic's documents with a value that is still coloured, out of
+   all the topic's documents counted under this column.
+6. Opacity = 0.08 + (the opacity from step 4 − 0.08) × √share.
+
+With one value left, step 4 gives 0.8 for every topic that has the value, so
+the share decides: a topic made up only of that value has opacity 0.8, a topic
+with a quarter of its documents from it has 0.44, and a topic with none of it
+is an outline only.
 
 <h3 id="help-topic-modeling-words-per-topic">Words per topic and stop words</h3>
 
@@ -803,11 +835,14 @@ Topic count. CSV output still contains every topic and its current counts.
 
 Choose **Interactive HTML** to save the graph as one web page that opens in any
 browser, offline. It shows the graph exactly as on screen (positions, colours,
-selection rings and faded topics) and keeps three things to explore: hover a
+selection rings and faded topics) and keeps these things to explore: hover a
 bubble for its words, sized by count, and the same size chips as the app
 (per colour-by value, or per Data Block); type **Highlight terms** to highlight
 matching topics as you type, with the same matching rules as the app's search
 (the page starts with the terms in the app's box, and colours terms in order);
+with **Colour by** on, click a value in the legend to leave it out of the
+colouring or bring it back, as in the app (colours are chosen in the app
+before downloading);
 and drag to move, or
 hold Command (Mac) or Control (Windows) while scrolling to zoom. Once zoomed in,
 plain scrolling moves the graph in any direction; at full size it scrolls the

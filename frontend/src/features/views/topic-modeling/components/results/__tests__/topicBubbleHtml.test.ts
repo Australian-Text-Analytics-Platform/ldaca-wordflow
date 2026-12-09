@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import type { TopicModelingTopic } from '@/api';
 import { matchChecklistOption } from '@/features/views/common/checklistSearch';
-import { matchTopicWords, topicSearchTerms } from '../../../topicModelingAdapters';
+import {
+  interpolateColor,
+  matchTopicWords,
+  topicSearchTerms,
+} from '../../../topicModelingAdapters';
 import { buildTopicBubbleHtmlDocument, buildTopicBubblePayload } from '../topicBubbleHtmlExport';
 import { runTopicBubbleHtml } from '../topicBubbleHtmlRuntime';
+import { colourTopicByGroups, TOPIC_COLOUR_LEVELS, topicColouring } from '../topicModelingGraph';
 
 const standalone = <T>(fn: (...args: never[]) => unknown): T =>
   new Function(`return (${fn.toString()});`)() as T;
@@ -197,6 +202,124 @@ describe('topic bubble interactive HTML (issue 279)', () => {
     expect(svg?.getAttribute('viewBox')).not.toBe(before);
     document.querySelector<HTMLButtonElement>('#reset')?.click();
     expect(svg?.getAttribute('viewBox')).toBe('0 0 400 300');
+  });
+
+  it("leaves a value out of the colouring from the legend, by the app's rule (Chao, 9 Dec 2026)", () => {
+    const value = (label: string, color: string, excluded: boolean) => ({
+      key: `value:${label}`,
+      label,
+      color,
+      documentCount: 10,
+      missing: false,
+      excluded,
+    });
+    const scheme = {
+      column: 'party',
+      groups: [value('Labor', '#ff0000', false), value('Greens', '#0000ff', false)],
+      // Topic 0 has both values, Topic 1 only Greens.
+      topicCounts: [
+        [6, 2],
+        [0, 4],
+      ],
+    };
+    const coloured = {
+      corpusCount: 1,
+      panelNodeIds: ['n1'],
+      nodeColors: { n1: '#999999' },
+      defaultPalette: ['#999999'],
+      colorScheme: scheme,
+    };
+    const payload = buildTopicBubblePayload(topics, coloured, ['Senate'], '', 400, 300);
+    expect(payload.colouring).toEqual({
+      groups: [
+        { label: 'Labor', color: '#ff0000', documentCount: 10, excluded: false },
+        { label: 'Greens', color: '#0000ff', documentCount: 10, excluded: false },
+      ],
+      counts: { 0: [6, 2], 1: [0, 4] },
+      fallback: '#999999',
+    });
+    // Two Data Blocks have no column colouring, so no legend to click.
+    expect(
+      buildTopicBubblePayload(topics, presentation, ['Senate', 'House'], '', 400, 300).colouring,
+    ).toBeUndefined();
+
+    const svg = exportSvg();
+    svg.querySelectorAll('circle').forEach((circle) => {
+      circle.setAttribute('data-topic-fill', 'true');
+    });
+    const html = buildTopicBubbleHtmlDocument(svg, payload, {
+      title: 'Topic Modelling',
+      header: [],
+      legend: [
+        { label: 'Labor', color: '#ff0000' },
+        { label: 'Greens', color: '#0000ff', hidden: true },
+      ],
+      background: '#fff',
+      foreground: '#000',
+      generatedAt: 'now',
+    });
+    expect(html).toContain('data-colour-group="0" aria-pressed="true"');
+    expect(html).toContain('data-colour-group="1" aria-pressed="false"');
+    expect(html).toContain('click a value in the legend');
+    expect(html.match(/<\/script>/g)).toHaveLength(1);
+
+    document.body.innerHTML =
+      '<button data-colour-group="0"></button><button data-colour-group="1"></button><input id="filter"><span id="filter-status"></span><button id="reset"></button><div id="chart"></div><div id="card" hidden></div>';
+    document.querySelector('#chart')?.append(svg);
+    // The embedded rule and colour mixing run without the app.
+    const rule = standalone<typeof colourTopicByGroups>(colourTopicByGroups);
+    const mix = standalone<typeof interpolateColor>(interpolateColor);
+    standalone<typeof runTopicBubbleHtml>(runTopicBubbleHtml)(
+      payload,
+      () => true,
+      (groups, counts) => rule(groups, counts, TOPIC_COLOUR_LEVELS, mix),
+    );
+    const legend = (index: number) =>
+      document.querySelector<HTMLElement>(`[data-colour-group="${String(index)}"]`);
+    const circle = (id: number) =>
+      document.querySelector(`[data-topic-id="${String(id)}"] [data-topic-fill]`);
+    expect(legend(0)?.title).toBe('Leave Labor out of the colouring');
+    // Nothing is recoloured until a value is clicked.
+    expect(circle(0)?.getAttribute('fill')).toBeNull();
+
+    // Labor left out: Topic 0 takes Greens' colour, as in the app.
+    legend(0)?.click();
+    expect(legend(0)?.getAttribute('aria-pressed')).toBe('false');
+    expect(legend(0)?.title).toBe('Colour the bubbles by Labor again');
+    const withoutLabor = {
+      ...scheme,
+      groups: [value('Labor', '#ff0000', true), value('Greens', '#0000ff', false)],
+    };
+    expect(circle(0)?.getAttribute('fill')).toBe('#0000ff');
+    expect(Number(circle(0)?.getAttribute('fill-opacity'))).toBeCloseTo(
+      topicColouring(withoutLabor, 0).opacity,
+      6,
+    );
+    expect(circle(1)?.getAttribute('fill')).toBe('#0000ff');
+
+    // Its chip in the hover card is greyed and keeps its count.
+    document
+      .querySelector('[data-topic-id="0"]')
+      ?.dispatchEvent(new MouseEvent('mousemove', { clientX: 10, clientY: 10 }));
+    const chips = Array.from(document.querySelectorAll<HTMLElement>('#card .card-chip'));
+    expect(chips.map((chip) => chip.className)).toEqual(['card-chip card-chip-muted', 'card-chip']);
+    expect(chips[0]?.textContent).toBe('Labor 6 · 60%');
+    expect(chips[0]?.title).toContain('Left out of the colouring.');
+
+    // Greens left out as well: no value is coloured, so both are outlines.
+    legend(1)?.click();
+    expect(circle(0)?.getAttribute('fill-opacity')).toBe('0');
+    expect(circle(1)?.getAttribute('fill-opacity')).toBe('0');
+
+    // Both back: the bubbles are coloured as the app drew them.
+    legend(0)?.click();
+    legend(1)?.click();
+    expect(circle(0)?.getAttribute('fill')).toBe(topicColouring(scheme, 0).fill);
+    expect(Number(circle(0)?.getAttribute('fill-opacity'))).toBeCloseTo(
+      topicColouring(scheme, 0).opacity,
+      6,
+    );
+    expect(legend(1)?.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('shows a named Topic by its name, and a hint for a group holding one (#366)', () => {

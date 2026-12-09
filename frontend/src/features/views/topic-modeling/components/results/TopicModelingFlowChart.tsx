@@ -215,7 +215,11 @@ function TopicBubbleNode({ data }: NodeProps<TopicFlowNode>) {
             // Opacity shows how evenly the topic spreads across the colour-by
             // values; hover lifts it above that range, and selection is the
             // outline ring rather than opacity (issue 188).
-            fillOpacity={bubble.hovered ? TOPIC_OPACITY_HOVER : bubble.fillOpacity}
+            // A bubble with none of the coloured values stays an outline when
+            // hovered: its fill would be a colour the legend does not have.
+            fillOpacity={
+              bubble.outlineOnly ? 0 : bubble.hovered ? TOPIC_OPACITY_HOVER : bubble.fillOpacity
+            }
             stroke={bubble.selected ? '#16a34a' : bubble.hovered ? '#3b82f6' : '#94a3b8'}
             strokeWidth={bubble.selected || bubble.hovered ? 2 : 1}
             // A faded bubble ignores the pointer, so the bubble under it can be hovered.
@@ -223,8 +227,8 @@ function TopicBubbleNode({ data }: NodeProps<TopicFlowNode>) {
             data-testid={`topic-bubble-circle-${String(bubble.id)}`}
             className={cn(
               'transition-[fill-opacity,stroke,stroke-width] duration-100',
-              !bubble.filteredOut &&
-                'group-hover:fill-opacity-[0.92] group-hover:stroke-focus group-hover:[stroke-width:2]',
+              !bubble.filteredOut && 'group-hover:stroke-focus group-hover:[stroke-width:2]',
+              !bubble.filteredOut && !bubble.outlineOnly && 'group-hover:fill-opacity-[0.92]',
             )}
           />
           <text
@@ -535,6 +539,9 @@ function TopicExportSvg({
               />
             ) : null}
             <circle
+              // The interactive HTML download recolours this circle when a
+              // legend value is clicked.
+              data-topic-fill="true"
               r={bubble.radius}
               fill={bubble.fill}
               fillOpacity={bubble.fillOpacity}

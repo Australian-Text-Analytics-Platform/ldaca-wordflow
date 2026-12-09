@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { TopicModelingBubbleChartSection } from '../TopicModelingBubbleChartSection';
@@ -169,6 +170,81 @@ const sizeChartLayout = (width: number, height: number) =>
       toJSON: () => box,
     };
   });
+
+describe('Colour by legend (Chao, 9 Dec 2026)', () => {
+  const scheme = {
+    column: 'party',
+    groups: [
+      {
+        key: 'value:Labor',
+        label: 'Labor',
+        color: '#2563eb',
+        documentCount: 6,
+        missing: false,
+        excluded: false,
+      },
+      {
+        key: 'value:Greens',
+        label: 'Greens',
+        color: '#16a34a',
+        documentCount: 2,
+        missing: false,
+        excluded: true,
+      },
+    ],
+    topicCounts: [[3, 0]],
+  };
+  const singleCorpus = {
+    ...commonProps,
+    corpusSizes: [100],
+    panelNodeIds: ['a'],
+    nodeColors: { a: '#7c3aed' },
+    defaultPalette: ['#7c3aed'],
+  };
+
+  it('opens the colour picker from a dot and leaves a value out from its label', async () => {
+    const user = userEvent.setup();
+    const onColorGroupColorChange = vi.fn();
+    const onColorGroupToggle = vi.fn();
+    render(
+      <TopicModelingBubbleChartSection
+        {...singleCorpus}
+        topics={[]}
+        colorScheme={scheme}
+        onColorGroupColorChange={onColorGroupColorChange}
+        onColorGroupToggle={onColorGroupToggle}
+      />,
+    );
+    const legend = screen.getByRole('group', { name: 'Bubble colours by party' });
+
+    // A value left out is struck through and reads as not pressed.
+    const labor = within(legend).getByRole('button', { name: 'Labor' });
+    const greens = within(legend).getByRole('button', { name: 'Greens' });
+    expect(labor).toHaveAttribute('aria-pressed', 'true');
+    expect(labor).toHaveAttribute('title', 'Leave Labor out of the colouring');
+    expect(greens).toHaveAttribute('aria-pressed', 'false');
+    expect(greens).toHaveAttribute('title', 'Colour the bubbles by Greens again');
+    expect(greens).toHaveClass('line-through');
+    await user.click(labor);
+    expect(onColorGroupToggle).toHaveBeenCalledWith('value:Labor');
+    await user.click(greens);
+    expect(onColorGroupToggle).toHaveBeenLastCalledWith('value:Greens');
+
+    // The dot opens the palette the Data Blocks use; a colour already used
+    // by another value can be chosen.
+    await user.click(within(legend).getByRole('button', { name: 'Change colour for Labor' }));
+    await user.click(await screen.findByRole('button', { name: 'Use #16a34a for Labor' }));
+    expect(onColorGroupColorChange).toHaveBeenCalledWith('value:Labor', '#16a34a');
+    expect(onColorGroupToggle).toHaveBeenCalledTimes(2);
+  });
+
+  it('is a plain legend without the handlers', () => {
+    render(<TopicModelingBubbleChartSection {...singleCorpus} topics={[]} colorScheme={scheme} />);
+    const legend = screen.getByRole('group', { name: 'Bubble colours by party' });
+    expect(within(legend).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(legend).getByText('Greens')).toHaveClass('line-through');
+  });
+});
 
 describe('topic chart layout (issue 433)', () => {
   it('gives the options 380 px by default, or follows the dragged share, within both minimums', () => {

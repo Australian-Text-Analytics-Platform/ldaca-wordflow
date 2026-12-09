@@ -58,6 +58,11 @@ export interface TopicBubbleModel {
   fill: string;
   /** Resting fill opacity; hover shows the bubble above this range (issue 188). */
   fillOpacity: number;
+  /**
+   * Coloured by a column with values left out, and the Topic has none of the
+   * values still coloured: drawn as an outline, hovered too.
+   */
+  outlineOnly: boolean;
   selected: boolean;
   lassoed: boolean;
   hovered: boolean;
@@ -73,10 +78,14 @@ export interface TopicBubbleModel {
 
 /** One metadata value shown as a bubble colour, chip, and legend entry. */
 interface TopicColorGroupPresentation {
+  /** Stable name for the value within its column, for the choices made on the legend. */
+  key: string;
   label: string;
   color: string;
   documentCount: number;
   missing: boolean;
+  /** Left out of the colouring on the legend; its counts still show, greyed. */
+  excluded: boolean;
 }
 
 /** Per-Topic document counts split by one metadata column (single corpus only). */
@@ -87,50 +96,50 @@ export interface TopicColorScheme {
   topicCounts: number[][];
 }
 
-/** Assigns palette colours in group order; the missing group is always grey. */
-export function buildTopicColorScheme(data: TopicColorGroups): TopicColorScheme | null {
+/**
+ * What the user chose on the legend for one Colour by column (Chao, 9 Dec
+ * 2026): a colour for some values, and the values left out of the colouring.
+ * Both are keyed by `topicColorGroupKey`.
+ */
+export interface TopicColorChoices {
+  colors: Record<string, string>;
+  excluded: string[];
+}
+
+/** A value's key within its column; the empty-value group cannot clash with a label. */
+export const topicColorGroupKey = (group: { label: string; missing: boolean }): string =>
+  group.missing ? 'missing:' : `value:${group.label}`;
+
+/**
+ * Assigns palette colours in group order; the missing group is always grey.
+ * A colour chosen on the legend replaces the assigned one, and the palette
+ * order of the other values does not move.
+ */
+export function buildTopicColorScheme(
+  data: TopicColorGroups,
+  choices?: TopicColorChoices | null,
+): TopicColorScheme | null {
   if (data.column === null) return null;
+  const excluded = new Set(choices?.excluded ?? []);
   let paletteIndex = 0;
   return {
     column: data.column,
-    groups: data.groups.map((group) => ({
-      label: group.label,
-      documentCount: group.document_count,
-      missing: group.missing,
-      color: group.missing
+    groups: data.groups.map((group) => {
+      const key = topicColorGroupKey(group);
+      const assigned = group.missing
         ? GREY
-        : (RANDOMIZABLE_FG[paletteIndex++ % RANDOMIZABLE_FG.length] ?? GREY),
-    })),
+        : (RANDOMIZABLE_FG[paletteIndex++ % RANDOMIZABLE_FG.length] ?? GREY);
+      return {
+        key,
+        label: group.label,
+        documentCount: group.document_count,
+        missing: group.missing,
+        color: choices?.colors[key] ?? assigned,
+        excluded: excluded.has(key),
+      };
+    }),
     topicCounts: data.topic_counts,
   };
-}
-
-/**
- * Blends the two values most over-represented in a Topic. Each value's count
- * is divided by its document count so common values do not dominate, then
- * the top two are mixed exactly like the two-corpus colours.
- */
-export function topicColorSchemeFill(
-  scheme: TopicColorScheme,
-  topicId: number,
-  fallback: string,
-): string {
-  const counts = scheme.topicCounts[topicId] ?? [];
-  const ranked = scheme.groups
-    .map((group, index) => ({
-      color: group.color,
-      weight: group.documentCount > 0 ? (counts[index] ?? 0) / group.documentCount : 0,
-    }))
-    .filter((entry) => entry.weight > 0)
-    .sort((left, right) => right.weight - left.weight);
-  const [first, second] = ranked;
-  if (!first) return fallback;
-  if (!second) return first.color;
-  return interpolateColor(
-    first.color,
-    second.color,
-    second.weight / (first.weight + second.weight),
-  );
 }
 
 /** Opacity range for bubbles coloured by a column: evenly spread to one value. */
@@ -140,36 +149,156 @@ export const TOPIC_OPACITY_MAX = 0.8;
 export const TOPIC_OPACITY_DEFAULT = 0.6;
 /** Hovered bubbles stand out above the range. */
 export const TOPIC_OPACITY_HOVER = 0.92;
-
 /**
- * How concentrated a Topic is across the colour-by values (issue 188):
- * C = 1 − Pielou's evenness J, with J = H / ln K, where H = −Σ pᵢ ln pᵢ over
- * the K values' shares pᵢ (each value's count divided by its document count,
- * then normalised to sum to 1). C is 1 for one value and 0 for an even spread.
+ * With values left out, the faintest fill of a bubble that still has some of
+ * the coloured values, so it can be told from a bubble that has none (an
+ * outline only).
  */
-export function topicValueConcentration(scheme: TopicColorScheme, topicId: number): number | null {
-  const counts = scheme.topicCounts[topicId] ?? [];
-  const weights = scheme.groups.map((group, index) =>
-    group.documentCount > 0 ? (counts[index] ?? 0) / group.documentCount : 0,
-  );
-  const total = weights.reduce((sum, weight) => sum + weight, 0);
-  const valueCount = weights.length;
-  if (total <= 0) return null;
-  if (valueCount < 2) return 1;
-  let entropy = 0;
-  for (const weight of weights) {
-    const share = weight / total;
-    if (share > 0) entropy -= share * Math.log(share);
-  }
-  const evenness = entropy / Math.log(valueCount);
-  return Math.min(1, Math.max(0, 1 - evenness));
+export const TOPIC_OPACITY_FLOOR = 0.08;
+
+/** The opacity levels `colourTopicByGroups` works with. */
+export interface TopicColourLevels {
+  min: number;
+  max: number;
+  rest: number;
+  floor: number;
 }
 
-/** Resting opacity: min + (max − min) × √C, so typical topics spread out. */
+export const TOPIC_COLOUR_LEVELS: TopicColourLevels = {
+  min: TOPIC_OPACITY_MIN,
+  max: TOPIC_OPACITY_MAX,
+  rest: TOPIC_OPACITY_DEFAULT,
+  floor: TOPIC_OPACITY_FLOOR,
+};
+
+/** One value as `colourTopicByGroups` reads it. */
+export interface TopicColourGroup {
+  color: string;
+  documentCount: number;
+  excluded: boolean;
+}
+
+export interface TopicColouring {
+  /** The bubble's colour, or null when it has none of the coloured values. */
+  fill: string | null;
+  opacity: number;
+  /**
+   * C = 1 − Pielou's evenness over the coloured values (issue 188), or null
+   * when the Topic has none of them.
+   */
+  concentration: number | null;
+  /** Values are left out and the Topic has none of the others: an outline only. */
+  outlineOnly: boolean;
+}
+
+/**
+ * A Topic's colour and its strength from its counts per colour-by value.
+ *
+ * Colour: the two coloured values most over-represented in the Topic are
+ * blended. Each value's count is divided by its document count so common
+ * values do not dominate, then the top two are mixed exactly like the
+ * two-corpus colours.
+ *
+ * Strength (issue 188): how concentrated the Topic is across the coloured
+ * values, C = 1 − J with J = H / ln K, where H = −Σ pᵢ ln pᵢ over the K
+ * coloured values' shares pᵢ (the weights above, normalised to sum to 1).
+ * C is 1 for one value and 0 for an even spread, and the opacity is
+ * min + (max − min) × √C, so typical topics spread out.
+ *
+ * With values left out on the legend (Chao, 9 Dec 2026) they take no part in
+ * the colour or in C, and the strength also follows how much of the bubble
+ * the coloured values make up: floor + (opacity − floor) × √share, where
+ * share is the coloured values' documents over all the Topic's documents. So
+ * with one value left, a Topic that is mostly that value is strong and one
+ * with a little of it is faint. A Topic with none of the coloured values is
+ * an outline only.
+ *
+ * Self-contained on purpose: the interactive HTML download embeds this
+ * function's source and runs it when a legend value is clicked, so it must
+ * not use anything outside its body except its arguments.
+ */
+export function colourTopicByGroups(
+  groups: readonly TopicColourGroup[],
+  counts: readonly number[],
+  levels: TopicColourLevels,
+  mix: (colorA: string, colorB: string, t: number) => string,
+): TopicColouring {
+  let anyExcluded = false;
+  let colouredValues = 0;
+  let colouredDocuments = 0;
+  let allDocuments = 0;
+  let totalWeight = 0;
+  const ranked: { color: string; weight: number }[] = [];
+  for (const [index, group] of groups.entries()) {
+    const count = Math.max(0, counts[index] ?? 0);
+    allDocuments += count;
+    if (group.excluded) {
+      anyExcluded = true;
+      continue;
+    }
+    colouredValues += 1;
+    colouredDocuments += count;
+    const weight = group.documentCount > 0 ? count / group.documentCount : 0;
+    if (weight > 0) {
+      totalWeight += weight;
+      ranked.push({ color: group.color, weight });
+    }
+  }
+  ranked.sort((left, right) => right.weight - left.weight);
+  const first = ranked[0];
+  const second = ranked[1];
+  if (!first) {
+    return anyExcluded
+      ? { fill: null, opacity: 0, concentration: null, outlineOnly: true }
+      : { fill: null, opacity: levels.rest, concentration: null, outlineOnly: false };
+  }
+  const fill = second
+    ? mix(first.color, second.color, second.weight / (first.weight + second.weight))
+    : first.color;
+  let concentration = 1;
+  if (colouredValues >= 2) {
+    let entropy = 0;
+    for (const entry of ranked) {
+      const share = entry.weight / totalWeight;
+      entropy -= share * Math.log(share);
+    }
+    concentration = Math.min(1, Math.max(0, 1 - entropy / Math.log(colouredValues)));
+  }
+  let opacity = levels.min + (levels.max - levels.min) * Math.sqrt(concentration);
+  if (anyExcluded) {
+    const share = allDocuments > 0 ? colouredDocuments / allDocuments : 0;
+    opacity = levels.floor + (opacity - levels.floor) * Math.sqrt(share);
+  }
+  return { fill, opacity, concentration, outlineOnly: false };
+}
+
+/** A Topic's colouring under a scheme, as the bubbles and the download draw it. */
+export function topicColouring(scheme: TopicColorScheme, topicId: number): TopicColouring {
+  return colourTopicByGroups(
+    scheme.groups,
+    scheme.topicCounts[topicId] ?? [],
+    TOPIC_COLOUR_LEVELS,
+    interpolateColor,
+  );
+}
+
+/** The blend of the two coloured values most over-represented in a Topic. */
+export function topicColorSchemeFill(
+  scheme: TopicColorScheme,
+  topicId: number,
+  fallback: string,
+): string {
+  return topicColouring(scheme, topicId).fill ?? fallback;
+}
+
+/** How concentrated a Topic is across the coloured values (issue 188); see `colourTopicByGroups`. */
+export function topicValueConcentration(scheme: TopicColorScheme, topicId: number): number | null {
+  return topicColouring(scheme, topicId).concentration;
+}
+
+/** Resting opacity: min + (max − min) × √C, fainter with values left out. */
 export function topicColorSchemeOpacity(scheme: TopicColorScheme, topicId: number): number {
-  const concentration = topicValueConcentration(scheme, topicId);
-  if (concentration === null) return TOPIC_OPACITY_DEFAULT;
-  return TOPIC_OPACITY_MIN + (TOPIC_OPACITY_MAX - TOPIC_OPACITY_MIN) * Math.sqrt(concentration);
+  return topicColouring(scheme, topicId).opacity;
 }
 
 interface BuildTopicBubbleModelsOptions {
@@ -622,6 +751,10 @@ export function buildTopicBubbleModels({
     const shareB = corpusSizeB > 0 ? (topic.size[1] ?? 0) / corpusSizeB : 0;
     const combinedShare = shareA + shareB;
     const proportion = corpusCount === 2 && combinedShare > 0 ? shareB / combinedShare : 0.5;
+    const colouring =
+      corpusCount <= 1 && colorScheme && !isUngrouped(topic.id)
+        ? topicColouring(colorScheme, topic.id)
+        : null;
     return {
       id: topic.id,
       topic,
@@ -631,15 +764,12 @@ export function buildTopicBubbleModels({
       fill: isUngrouped(topic.id)
         ? GREY
         : corpusCount <= 1
-          ? colorScheme
-            ? topicColorSchemeFill(colorScheme, topic.id, colorA)
-            : colorA
+          ? (colouring?.fill ?? colorA)
           : interpolateColor(colorA, colorB, proportion),
       fillOpacity: isUngrouped(topic.id)
         ? UNGROUPED_BUBBLE_OPACITY
-        : corpusCount <= 1 && colorScheme
-          ? topicColorSchemeOpacity(colorScheme, topic.id)
-          : TOPIC_OPACITY_DEFAULT,
+        : (colouring?.opacity ?? TOPIC_OPACITY_DEFAULT),
+      outlineOnly: colouring?.outlineOnly ?? false,
       selected: selectedTopicIds.has(topic.id),
       lassoed: lassoTopicIds.has(topic.id),
       hovered: hoveredTopicId === topic.id,

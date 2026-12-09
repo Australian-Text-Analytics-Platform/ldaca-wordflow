@@ -9,13 +9,38 @@ interface TopicBubbleHtmlTopic {
   /** The size chips the app's hover card shows (issue 280). */
   sizes: {
     kind: 'groups' | 'corpora';
-    chips: { text: string; color: string; textColor: string; title?: string }[];
+    chips: { text: string; color: string; textColor: string; title?: string; muted?: boolean }[];
     total: number | null | undefined;
   } | null;
 }
 
+/** One Colour by value as the downloaded legend and the colouring rule read it. */
+interface TopicBubbleHtmlColourGroup {
+  label: string;
+  color: string;
+  documentCount: number;
+  /** Left out of the colouring; a click on its legend entry changes this. */
+  excluded: boolean;
+}
+
+/** What `colourTopicByGroups` gives for one Topic. */
+interface TopicBubbleHtmlColouring {
+  fill: string | null;
+  opacity: number;
+}
+
 export interface TopicBubbleHtmlPayload {
   topics: TopicBubbleHtmlTopic[];
+  /**
+   * Bubbles coloured by a column: its values in legend order, each Topic's
+   * counts per value, and the colour of a Topic with none of the values.
+   * Absent when bubbles carry the Data Block colours.
+   */
+  colouring?: {
+    groups: TopicBubbleHtmlColourGroup[];
+    counts: Record<string, number[]>;
+    fallback: string;
+  } | null;
   /** The topic search text when the file was made. */
   query: string;
   width: number;
@@ -26,14 +51,20 @@ export interface TopicBubbleHtmlPayload {
  * Wires up the downloaded bubble chart: the filter box fades topics whose
  * words do not match (the app's own matcher, embedded), a hover card shows a
  * topic's words sized by count and its sizes, and the chart pans (drag) and
- * zooms (wheel). Self-contained on purpose: the download embeds this
- * function's source and calls it with the payload and the app's topic
- * matcher (`matchTopicWords` over `matchChecklistOption`), so it must not use
- * anything outside its body.
+ * zooms (wheel). With bubbles coloured by a column, a click on a legend value
+ * leaves it out of the colouring or brings it back, as in the app. Self-contained on purpose: the download embeds this
+ * function's source and calls it with the payload, the app's topic
+ * matcher (`matchTopicWords` over `matchChecklistOption`) and the app's
+ * colouring rule (`colourTopicByGroups`), so it must not use anything outside
+ * its body.
  */
 export function runTopicBubbleHtml(
   payload: TopicBubbleHtmlPayload,
   match: (words: string[], query: string) => boolean,
+  colour?: (
+    groups: readonly TopicBubbleHtmlColourGroup[],
+    counts: readonly number[],
+  ) => TopicBubbleHtmlColouring,
 ): void {
   const FADED = '0.18';
   const MIN_FONT = 11;
@@ -66,6 +97,44 @@ export function runTopicBubbleHtml(
   input.value = payload.query;
   input.addEventListener('input', applyFilter);
   applyFilter();
+
+  // Legend values: a click leaves the value out of the colouring, or brings
+  // it back, and every bubble is coloured again by the app's own rule. The
+  // picture starts as the app drew it, so nothing is recoloured until then.
+  const colouring = payload.colouring ?? null;
+  const legendButtons = Array.from(document.querySelectorAll<HTMLElement>('[data-colour-group]'));
+  const showLegendState = () => {
+    for (const button of legendButtons) {
+      const value = colouring?.groups[Number(button.dataset.colourGroup)];
+      if (!value) continue;
+      button.setAttribute('aria-pressed', value.excluded ? 'false' : 'true');
+      button.title = value.excluded
+        ? `Colour the bubbles by ${value.label} again`
+        : `Leave ${value.label} out of the colouring`;
+    }
+  };
+  if (colouring && colour) {
+    const recolour = () => {
+      for (const group of groups) {
+        const counts = colouring.counts[group.dataset.topicId ?? ''];
+        const circle = group.querySelector('[data-topic-fill]');
+        if (!counts || !circle) continue;
+        const result = colour(colouring.groups, counts);
+        circle.setAttribute('fill', result.fill ?? colouring.fallback);
+        circle.setAttribute('fill-opacity', String(result.opacity));
+      }
+    };
+    for (const button of legendButtons) {
+      button.addEventListener('click', () => {
+        const value = colouring.groups[Number(button.dataset.colourGroup)];
+        if (!value) return;
+        value.excluded = !value.excluded;
+        recolour();
+        showLegendState();
+      });
+    }
+    showLegendState();
+  }
 
   const showCard = (group: SVGGElement, event: MouseEvent) => {
     const topic = topics.get(group.dataset.topicId ?? '');
@@ -111,11 +180,19 @@ export function runTopicBubbleHtml(
         sizes.append(plus);
       }
       const span = document.createElement('span');
-      span.className = 'card-chip';
-      span.style.background = chip.color;
-      span.style.color = chip.textColor;
+      // A value left out of the colouring keeps its count, greyed; the legend
+      // may have changed which values those are since the file was made.
+      const muted =
+        topic.sizes?.kind === 'groups' && colouring
+          ? (colouring.groups[index]?.excluded ?? false)
+          : (chip.muted ?? false);
+      span.className = muted ? 'card-chip card-chip-muted' : 'card-chip';
+      if (!muted) {
+        span.style.background = chip.color;
+        span.style.color = chip.textColor;
+      }
       span.textContent = chip.text;
-      if (chip.title) span.title = chip.title;
+      if (chip.title) span.title = muted ? `${chip.title}. Left out of the colouring.` : chip.title;
       sizes.append(span);
     });
     if (topic.sizes) {

@@ -131,6 +131,10 @@ interface TopicColorByState {
   pending: boolean;
   error: string | null;
   onColumnChange: (column: string | null) => void;
+  /** A value's legend dot: gives it another colour (keyed by the group's `key`). */
+  onGroupColorChange?: (key: string, color: string) => void;
+  /** A value's legend label: leaves it out of the colouring, or brings it back. */
+  onGroupToggle?: (key: string) => void;
 }
 
 const COLOR_BY_DATA_BLOCK = '__data_block__';
@@ -851,6 +855,8 @@ export function TopicModelingResultsPanel({
                   exportDisabled={projectionPending}
                   randomSeed={randomSeed}
                   colorScheme={colorBy?.scheme ?? null}
+                  onColorGroupColorChange={colorBy?.onGroupColorChange}
+                  onColorGroupToggle={colorBy?.onGroupToggle}
                   workspaceId={stopWordsDetectionTarget.workspaceId ?? undefined}
                   analysisId={analysisId ?? undefined}
                   chartLayout={chartLayout}

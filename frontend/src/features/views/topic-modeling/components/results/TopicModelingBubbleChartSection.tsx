@@ -5,6 +5,9 @@ import JSZip from 'jszip';
 import { PanelBottom, PanelRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { ResizeHandle } from '@/components/layout/ResizeHandle';
+import { ColorPickerPopover } from '@/features/views/common/components/NodeColorPicker';
+import { VIZ_PALETTE } from '@/features/views/common/vizPalette';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { ChartImageDownloadDialog } from '@/components/ui/ChartImageDownloadDialog';
 import {
@@ -75,6 +78,10 @@ interface Props {
     | ((layout: { beside: boolean; placementToggle: React.ReactNode }) => React.ReactNode);
   /** Single-corpus metadata colouring chosen under "Colour by". */
   colorScheme?: TopicColorScheme | null;
+  /** A legend dot gives its value another colour. */
+  onColorGroupColorChange?: (key: string, color: string) => void;
+  /** A legend label leaves its value out of the colouring, or brings it back. */
+  onColorGroupToggle?: (key: string) => void;
   /** The run whose example segments the list can show (issue 353). */
   workspaceId?: string;
   analysisId?: string;
@@ -83,8 +90,22 @@ interface Props {
   onChartLayoutChange?: (layout: TopicChartLayout) => void;
 }
 
-/** Maps each metadata colour to its value, shown under the graph. */
-function TopicColorLegend({ scheme }: { scheme: TopicColorScheme }) {
+/**
+ * Maps each metadata colour to its value, beside or under the graph.
+ * With handlers (Chao, 9 Dec 2026) the dot opens the colour picker the Data
+ * Blocks use, and the label leaves the value out of the colouring or brings
+ * it back; a value left out is faded and struck through with a hollow dot,
+ * as hidden entries are in the chart downloads.
+ */
+function TopicColorLegend({
+  scheme,
+  onColorChange,
+  onToggle,
+}: {
+  scheme: TopicColorScheme;
+  onColorChange?: (key: string, color: string) => void;
+  onToggle?: (key: string) => void;
+}) {
   return (
     <div
       role="group"
@@ -92,16 +113,66 @@ function TopicColorLegend({ scheme }: { scheme: TopicColorScheme }) {
       className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-secondary text-description"
     >
       <span className="font-medium text-foreground">{scheme.column}:</span>
-      {scheme.groups.map((group, index) => (
-        <span key={`${group.label}:${String(index)}`} className="inline-flex items-center gap-1">
+      {scheme.groups.map((group, index) => {
+        const dot = (
           <span
             aria-hidden="true"
             className="inline-block size-3 rounded-full"
-            style={{ background: group.color }}
+            style={
+              group.excluded
+                ? { boxShadow: `inset 0 0 0 1.5px ${group.color}` }
+                : { background: group.color }
+            }
           />
-          {group.label}
-        </span>
-      ))}
+        );
+        return (
+          <span key={`${group.key}:${String(index)}`} className="inline-flex items-center gap-1">
+            {onColorChange ? (
+              <ColorPickerPopover
+                name={group.label}
+                color={group.color}
+                presets={VIZ_PALETTE}
+                onChange={(color) => {
+                  onColorChange(group.key, color);
+                }}
+              >
+                <button
+                  type="button"
+                  aria-label={`Change colour for ${group.label}`}
+                  title="Change colour"
+                  className="-m-1 inline-flex size-5 items-center justify-center rounded-full hover:bg-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-hidden"
+                >
+                  {dot}
+                </button>
+              </ColorPickerPopover>
+            ) : (
+              dot
+            )}
+            {onToggle ? (
+              <button
+                type="button"
+                aria-pressed={!group.excluded}
+                title={
+                  group.excluded
+                    ? `Colour the bubbles by ${group.label} again`
+                    : `Leave ${group.label} out of the colouring`
+                }
+                className={cn(
+                  'rounded-sm px-0.5 hover:bg-hover focus-visible:ring-1 focus-visible:ring-focus focus-visible:outline-hidden',
+                  group.excluded && 'line-through opacity-60',
+                )}
+                onClick={() => {
+                  onToggle(group.key);
+                }}
+              >
+                {group.label}
+              </button>
+            ) : (
+              <span className={cn(group.excluded && 'line-through opacity-60')}>{group.label}</span>
+            )}
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -162,6 +233,8 @@ export function TopicModelingBubbleChartSection({
   topNTopics,
   controlRowSlot,
   colorScheme = null,
+  onColorGroupColorChange,
+  onColorGroupToggle,
   workspaceId,
   analysisId,
   chartLayout = DEFAULT_TOPIC_CHART_LAYOUT,
@@ -288,6 +361,8 @@ export function TopicModelingBubbleChartSection({
     ? activeColorScheme.groups.map((group) => ({
         label: group.label,
         color: group.color,
+        // A value left out of the colouring is faded and struck through.
+        ...(group.excluded ? { hidden: true } : {}),
       }))
     : (corpusLegend ?? []);
 
@@ -409,7 +484,11 @@ export function TopicModelingBubbleChartSection({
       ? controlRowSlot({ beside, placementToggle })
       : controlRowSlot;
   const legend = activeColorScheme ? (
-    <TopicColorLegend scheme={activeColorScheme} />
+    <TopicColorLegend
+      scheme={activeColorScheme}
+      onColorChange={onColorGroupColorChange}
+      onToggle={onColorGroupToggle}
+    />
   ) : corpusLegend ? (
     <TopicCorpusLegend items={corpusLegend} />
   ) : null;
