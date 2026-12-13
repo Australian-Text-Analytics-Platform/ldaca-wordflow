@@ -573,9 +573,23 @@ export function WorkspaceTable({
     const pinned = pinnedViewportRef.current;
     const main = viewportRef.current;
     if (!hasPinnedColumns || !panes || !pinned || !main) return;
-    // Setting the same scrollTop back raises no further scroll, so no loop.
+    // Each pane follows the other up and down (issue 571). A scroll event
+    // arrives a frame after the position is set, so the pane that was moved
+    // must not send its old position back: during a fast scroll or a
+    // trackpad flick that dragged the other pane back and the table seemed
+    // frozen. Each pane remembers the position it was given and ignores the
+    // scroll event that only reports it.
+    const given = new Map<HTMLElement, number>();
     const follow = (from: HTMLElement, to: HTMLElement) => () => {
-      if (Math.abs(to.scrollTop - from.scrollTop) >= 1) to.scrollTop = from.scrollTop;
+      const expected = given.get(from);
+      if (expected !== undefined && Math.abs(from.scrollTop - expected) < 1) {
+        given.delete(from);
+        return;
+      }
+      given.delete(from);
+      if (Math.abs(to.scrollTop - from.scrollTop) < 1) return;
+      to.scrollTop = from.scrollTop;
+      given.set(to, to.scrollTop);
     };
     const fromMain = follow(main, pinned);
     const fromPinned = follow(pinned, main);
@@ -776,7 +790,10 @@ export function WorkspaceTable({
               viewportRef={pinnedViewportRef}
               scrollbars="horizontal"
               data-testid="pinned-columns-pane"
-              className="max-w-[50%] shrink-0 border-r-2 border-surface-border"
+              // Scrolls up and down under the wheel or trackpad too (issue
+              // 571); Radix hides the native scrollbar, and the other pane's
+              // vertical scrollbar stays the one shown.
+              className="max-w-[50%] shrink-0 border-r-2 border-surface-border [&>[data-slot=scroll-area-viewport]]:overflow-y-scroll!"
             >
               <div data-table-part="start">{renderTablePart('start')}</div>
             </ScrollArea>

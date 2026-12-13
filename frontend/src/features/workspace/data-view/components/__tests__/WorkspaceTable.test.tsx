@@ -416,6 +416,17 @@ describe('WorkspaceTable', () => {
     fireEvent.scroll(pinnedViewport);
     expect(mainViewport.scrollTop).toBe(40);
 
+    // The scroll event that only reports a position a pane was given arrives
+    // late; it must not pull the other pane back mid-scroll (issue 571).
+    mainViewport.scrollTop = 200;
+    fireEvent.scroll(mainViewport);
+    expect(pinnedViewport.scrollTop).toBe(200);
+    mainViewport.scrollTop = 260;
+    fireEvent.scroll(pinnedViewport);
+    expect(mainViewport.scrollTop).toBe(260);
+    fireEvent.scroll(mainViewport);
+    expect(pinnedViewport.scrollTop).toBe(260);
+
     // Hovering one half highlights the whole row.
     const firstRow = (part: string) =>
       container.querySelector<HTMLElement>(`[data-table-part="${part}"] tbody tr`);
