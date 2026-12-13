@@ -345,6 +345,8 @@ export interface BuildSequentialChartModelInput {
   selectedPeriodIndices: Set<number>;
   /** Series name when nothing is grouped: the Data Block's name (#205 item 21). */
   ungroupedLabel?: string;
+  /** Series colour when nothing is grouped: the Data Block's colour (issue 568). */
+  ungroupedColor?: string | null;
   /** Show as: counts, composition, or a rate against the reference Data Block. */
   scale?: SequentialScale;
   /** The tab's chosen legend colours (issue 557). */
@@ -737,6 +739,7 @@ export function buildSequentialChartModel({
   excludedGroupIndices,
   selectedPeriodIndices,
   ungroupedLabel,
+  ungroupedColor = null,
   scale: requestedScale = 'count',
   legendColors = null,
   orientation: requestedOrientation = 'vertical',
@@ -1030,10 +1033,13 @@ export function buildSequentialChartModel({
     (total, group) => total + (groupTotals.get(group.id) ?? 0),
     0,
   );
+  // Ungrouped, the one series takes the Data Block's colour, so the chart
+  // matches the block on the Project Graph and in the list (issue 568).
+  const blockColor = summary.groupBy.length === 0 ? ungroupedColor : null;
   const groupColorById = new Map(
     groupBases.map((group, index) => [
       group.id,
-      chosenColors[group.label] ?? getSequentialPaletteColor(index),
+      blockColor ?? chosenColors[group.label] ?? getSequentialPaletteColor(index),
     ]),
   );
   const groups: SequentialChartGroup[] = filterEligibleGroupBases.map((group) => {

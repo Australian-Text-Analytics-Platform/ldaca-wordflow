@@ -34,6 +34,8 @@ import { AnalysisCardLayout } from '../common/components/AnalysisCardLayout';
 import { useSequentialAnalysisTaskFlow } from './hooks/useSequentialAnalysisTaskFlow';
 import { buildSequentialChartExportMetadata } from './hooks/sequentialChartExport';
 import { useAuth } from '@/features/auth/hooks/useAuth';
+import { normalizeNodeColor } from '@/lib/nodeColor';
+import { useNodeColorControls } from '../common/hooks/useNodeColorControls';
 import {
   projectSettingsKey,
   useAnalysisTabsPresentationStore,
@@ -105,7 +107,7 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
   const tabTaskId = latestRunAll?.id ?? null;
   const queryClient = useQueryClient();
   const { currentWorkspaceId, nodes: workspaceNodes } = useWorkspaceData();
-  const { createResultDataBlocks } = useWorkspaceActions();
+  const { createResultDataBlocks, setNodeColor: persistNodeColor } = useWorkspaceActions();
   const { isLoading } = useWorkspaceStatus();
 
   const nodeInputs = useTabNodeInputs({
@@ -400,6 +402,22 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
   const serverColumn = lastRunRequest ? lastRunRequest.time_column : '';
   const resultNodeId = serverNodeId || activeNodeId;
   const resultNodeInfo = resultNodeId ? nodeInputs.nodeInfoById[resultNodeId] : null;
+  // The analysed Data Block gets its colour on its first run, as in the other
+  // tools, so the colour also marks it as used (issue 568). Ungrouped, the
+  // chart draws in that colour.
+  const {
+    nodeColors,
+    setNodeColor: setActiveNodeColor,
+    ensureNodeColors,
+  } = useNodeColorControls({
+    nodeIds: activeNodeId ? [activeNodeId] : [],
+    nodes: nodeInputs.selectedNodes,
+    persistNodeColor,
+  });
+  const resultBlockColor =
+    resultNodeId && resultNodeId === activeNodeId
+      ? nodeColors[activeNodeId]
+      : normalizeNodeColor(workspaceNodes.find((node) => node.id === resultNodeId)?.color);
   const currentRequestSignature = {
     ...currentSequentialParams,
     node_id: activeNodeId,
@@ -486,6 +504,7 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
         setTimeColumn,
         lockCurrentSchema,
         clearResults,
+        prepareBeforeRun: ensureNodeColors,
       },
     });
 
@@ -541,13 +560,26 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
     excludedGroupIndices,
     selectedPeriodIndices,
     ungroupedLabel: resultNodeInfo?.name,
+    ungroupedColor: resultBlockColor,
     scale,
     legendColors: host.legendColors,
     orientation,
   });
   const { summary } = chartModel;
-  // A colour chosen on the legend is saved with the tab (issue 557).
+  // A colour chosen on the legend is saved with the tab (issue 557). With
+  // nothing grouped the one series is the Data Block, so the choice becomes
+  // the block's colour (issue 568).
   const changeGroupColor = (label: string, color: string) => {
+    if (summary.groupBy.length === 0 && resultNodeId) {
+      if (resultNodeId === activeNodeId) {
+        setActiveNodeColor(resultNodeId, color);
+      } else {
+        persistNodeColor(resultNodeId, color).catch((error: unknown) => {
+          toastError(error, 'Try again.', { title: "Couldn't save the Data Block colour." });
+        });
+      }
+      return;
+    }
     host
       .setPresentationSettings({
         legendColors: withLegendColor(host.legendColors, chartModel.legendScope, label, color),

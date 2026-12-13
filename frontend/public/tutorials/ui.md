@@ -38,7 +38,7 @@ Below the tool list, the **Data Blocks** panel shows every Data Block in the act
 
 - The heading shows how many Data Blocks are selected out of the total, for example **2/12** (only the total when nothing is selected). The **Clear selection** button beside it (a crossed-out circle) deselects them all.
 - Click a Data Block to toggle its selection. Click again to deselect it. Click several Data Blocks in turn to build up a multi-selection.
-- Each Data Block is filled with its own colour, the same colour it has in the Project Graph and in charts. A selected Data Block has a dark outline around it, and a pinned one shows a blue pin at its start.
+- Each Data Block is filled with its own colour, the same colour it has in the Project Graph and in charts. A Data Block stays grey until it is first analysed, when it gets a colour of its own, so the colour also shows which Data Blocks have been used. A selected Data Block has a dark outline around it, and a pinned one shows a blue pin at its start.
 - Pinned Data Blocks are listed first, then selected Data Blocks, then the others.
 - When a name is too long for the panel, its end stays visible and its start fades out; rest the pointer on it to read the full name. You can also drag the right edge of the sidebar to make it wider.
 

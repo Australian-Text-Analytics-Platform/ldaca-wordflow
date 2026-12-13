@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { withLegendColor } from '../../../common/legendColors';
+
 import {
   buildSequentialChartModel,
   type BuildSequentialChartModelInput,
@@ -79,6 +81,8 @@ const build = (
     excludedGroupIndices: overrides.excludedGroupIndices ?? new Set(),
     selectedPeriodIndices: overrides.selectedPeriodIndices ?? new Set(),
     ungroupedLabel: overrides.ungroupedLabel,
+    ungroupedColor: overrides.ungroupedColor,
+    legendColors: overrides.legendColors,
     scale: overrides.scale,
     orientation: overrides.orientation,
   });
@@ -1574,6 +1578,84 @@ describe('buildSequentialChartModel', () => {
       expect(normaliseMinimumGroupCount(3.7)).toBe(3);
       expect(normaliseMinimumGroupCount(-2)).toBe(0);
       expect(normaliseMinimumGroupCount(Number.NaN)).toBe(0);
+    });
+  });
+
+  describe('Data Block colour (issue 568)', () => {
+    const ungrouped = {
+      data: [
+        {
+          time_period: 0,
+          time_period_formatted: '0',
+          period_start: 0,
+          period_end: 1,
+          sequential_count: 4,
+        },
+        {
+          time_period: 1,
+          time_period_formatted: '1',
+          period_start: 1,
+          period_end: 2,
+          sequential_count: 2,
+        },
+      ],
+      analysis_params: { column_type: 'numeric' as const, numeric_interval: 1 },
+    };
+    const grouped = {
+      data: [
+        {
+          time_period: 0,
+          time_period_formatted: '0',
+          period_start: 0,
+          period_end: 1,
+          group: 'A',
+          sequential_count: 4,
+        },
+        {
+          time_period: 0,
+          time_period_formatted: '0',
+          period_start: 0,
+          period_end: 1,
+          group: 'B',
+          sequential_count: 2,
+        },
+      ],
+      analysis_params: {
+        column_type: 'numeric' as const,
+        numeric_interval: 1,
+        group_by_columns: ['group'],
+      },
+    };
+
+    it("draws an ungrouped result in the Data Block's colour", () => {
+      const model = build(ungrouped, { ungroupedLabel: 'Speeches', ungroupedColor: '#123456' });
+      expect(model.groups.map((group) => group.color)).toEqual(['#123456']);
+    });
+
+    it('prefers the Data Block colour to a legend colour saved for the ungrouped series', () => {
+      const model = build(ungrouped, {
+        ungroupedLabel: 'Speeches',
+        ungroupedColor: '#123456',
+        legendColors: withLegendColor(null, '(ungrouped)', 'Speeches', '#abcdef'),
+      });
+      expect(model.groups[0]?.color).toBe('#123456');
+    });
+
+    it("keeps Trends' own colour for an ungrouped result when the block has none", () => {
+      const withColor = build(ungrouped, { ungroupedLabel: 'Speeches', ungroupedColor: null });
+      const without = build(ungrouped, { ungroupedLabel: 'Speeches' });
+      expect(without.groups).toHaveLength(1);
+      expect(withColor.groups[0]?.color).toBe(without.groups[0]?.color);
+    });
+
+    it('leaves group colours alone when the result is grouped', () => {
+      const plain = build(grouped);
+      const withBlock = build(grouped, { ungroupedColor: '#123456' });
+      expect(plain.groups).toHaveLength(2);
+      expect(withBlock.groups.map((group) => group.color)).toEqual(
+        plain.groups.map((group) => group.color),
+      );
+      expect(withBlock.groups.map((group) => group.color)).not.toContain('#123456');
     });
   });
 });

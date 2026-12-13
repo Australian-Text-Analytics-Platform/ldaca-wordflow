@@ -254,6 +254,11 @@ before the percentage, for example *(12/40 · 30.0%)*. Click a group's name in t
 another colour, click the line or square before its name and choose a colour;
 the colour is saved with the tab, for that group under the same grouping
 columns, and is used in downloads too.
+Without grouping, the one line, area or set of bars is the Data Block itself
+and is drawn in the Data Block's colour, the colour it has on the Project
+Graph. A Data Block without a colour gets one on its first run, as in the other
+tools. Changing that colour in the legend changes the Data Block's colour, on
+the Project Graph and in other tools too.
 Hidden groups retain their count and share, show **Hidden**, and use a strikethrough
 label with reduced opacity.
 
