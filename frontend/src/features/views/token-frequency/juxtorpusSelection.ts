@@ -281,14 +281,21 @@ export const describeJuxtorpusAllShown = (
     ? 'The cloud shows every word that reaches its minimum, so some may be used about equally by both.'
     : null;
 
-/** The download header's value: "Reference 3 (automatic), Study 300 (set by hand)". */
-export const describeJuxtorpusMinimumSource = (selection: JuxtorpusSelection): string =>
-  JUXTORPUS_ENDS.map((end) => {
-    const { minUses, isAutomatic } = selection.ends[end];
-    return `${END_NAMES[end]} ${minUses.toLocaleString('en')} (${
-      isAutomatic ? 'automatic' : 'set by hand'
-    })`;
-  }).join(', ');
+/**
+ * The download header's value: "3 times in Letters (automatic), 300 times in
+ * Speeches (set by hand)", following "Show words used at least".
+ */
+export const describeJuxtorpusMinimumSource = (
+  selection: JuxtorpusSelection,
+  names: JuxtorpusEndNames = END_NAMES,
+  ends: readonly JuxtorpusEnd[] = JUXTORPUS_ENDS,
+): string =>
+  ends
+    .map((end) => {
+      const { minUses, isAutomatic } = selection.ends[end];
+      return `${countTimes(minUses)} in ${names[end]} (${isAutomatic ? 'automatic' : 'set by hand'})`;
+    })
+    .join(', ');
 
 export interface JuxtorpusSuggestion {
   id: 'juxtorpus-size-difference' | 'juxtorpus-low-minimum';

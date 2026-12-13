@@ -180,7 +180,7 @@ describe('Juxtorpus minimum wording', () => {
       'Words used relatively more in Reference show only if used at least 4 times in it (400 per million words). 30 of the 130 such words reach this. Chosen automatically for the sizes of the two Data Blocks.',
     );
     expect(describeJuxtorpusMinimumSource(selection)).toBe(
-      'Reference 4 (automatic), Study 4 (automatic)',
+      '4 times in Reference (automatic), 4 times in Study (automatic)',
     );
     expect(describeJuxtorpusAllShown(selection, 20)).toBeNull();
   });
@@ -194,7 +194,7 @@ describe('Juxtorpus minimum wording', () => {
       'Words used relatively more in Reference show only if used at least once in it (100 per million words). 130 of the 130 such words reach this. Set by hand; automatic would be 3.',
     );
     expect(describeJuxtorpusMinimumSource(selection)).toBe(
-      'Reference 1 (set by hand), Study 3 (automatic)',
+      'once in Reference (set by hand), 3 times in Study (automatic)',
     );
     expect(describeJuxtorpusAllShown(selection, 400)).toMatch(/every word that reaches/);
   });

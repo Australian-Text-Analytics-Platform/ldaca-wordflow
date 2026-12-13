@@ -36,8 +36,12 @@ const MIN_USES_TARGETS: Record<JuxtorpusEnd, string> = {
   reference: NUDGE_TARGETS.juxtorpusMinUsesReference,
   study: NUDGE_TARGETS.juxtorpusMinUsesStudy,
 };
-/** The label of the minimum boxes, also their download header line (issue 565). */
-const MIN_USES_LABEL = 'Uses needed to show a word';
+/**
+ * The start of the sentence the minimum boxes complete, "Show words used at
+ * least [5] times in A, [53] times in B"; also their download header line
+ * (issue 565).
+ */
+const MIN_USES_LABEL = 'Show words used at least';
 
 // Aspect ratio for the cloud SVG when sized from the container width. Keeps
 // the cloud "landscape-ish" without dominating tall corpora layouts.
@@ -143,6 +147,14 @@ const TokenFrequencyUnifiedTokenSectionInner = ({
   const endNames = { reference: nodeAName, study: nodeBName };
   const endColors: Record<JuxtorpusEnd, string> = { reference: nodeAColor, study: nodeBColor };
   const suggestion = isComparative ? juxtorpusSuggestion(juxtorpusSelection, endNames) : null;
+  // The boxes follow the order of the Data Block cards above, which may differ
+  // from the Reference and Study roles.
+  const displayIndex = (nodeId: string) => {
+    const index = nodeDisplayResults.findIndex((result) => result.nodeId === nodeId);
+    return index < 0 ? Number.POSITIVE_INFINITY : index;
+  };
+  const boxEnds: readonly JuxtorpusEnd[] =
+    displayIndex(nodeBId) < displayIndex(nodeAId) ? ['study', 'reference'] : JUXTORPUS_ENDS;
   const allTypedAutomatic = JUXTORPUS_ENDS.every((end) => typedMinUses[end] === null);
 
   /** Applies one end's typed minimum on Enter or blur; an empty box returns it to automatic. */
@@ -256,7 +268,7 @@ const TokenFrequencyUnifiedTokenSectionInner = ({
                     { label: 'Study', value: nodeBName },
                     {
                       label: MIN_USES_LABEL,
-                      value: describeJuxtorpusMinimumSource(juxtorpusSelection),
+                      value: describeJuxtorpusMinimumSource(juxtorpusSelection, endNames, boxEnds),
                     },
                   ],
                   legend: [
@@ -281,27 +293,12 @@ const TokenFrequencyUnifiedTokenSectionInner = ({
                   aria-label={MIN_USES_LABEL}
                   className="flex flex-wrap items-center gap-x-2 gap-y-1"
                 >
-                  <span className="flex items-center gap-1">
-                    <span className="text-body font-medium">{MIN_USES_LABEL}</span>
-                    <HelpIcon
-                      targetKey="analysis.token-frequency.unified-word-cloud"
-                      label={MIN_USES_LABEL}
-                      tooltip="Words used relatively more in one Data Block show only if used at least this many times in that Data Block. Leave a box empty to choose it automatically for the sizes of the two Data Blocks. Hover over a box to see what it lets through."
-                    />
-                  </span>
-                  {JUXTORPUS_ENDS.map((end) => {
+                  <span className="text-body font-medium">{MIN_USES_LABEL}</span>
+                  {boxEnds.map((end, index) => {
                     const inputId = `juxtorpus-min-uses-${end}`;
                     const description = describeJuxtorpusEnd(juxtorpusSelection, end, endNames);
                     return (
                       <div key={end} className="flex min-w-0 items-center gap-1.5">
-                        <Label
-                          htmlFor={inputId}
-                          className="max-w-64 truncate leading-normal font-medium"
-                          style={{ color: endColors[end] }}
-                          title={endNames[end]}
-                        >
-                          {endNames[end]}
-                        </Label>
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <Input
@@ -333,6 +330,24 @@ const TokenFrequencyUnifiedTokenSectionInner = ({
                           </TooltipTrigger>
                           <TooltipContent className="max-w-xs">{description}</TooltipContent>
                         </Tooltip>
+                        <Label
+                          htmlFor={inputId}
+                          className="flex min-w-0 items-baseline leading-normal font-normal"
+                        >
+                          <span className="shrink-0 whitespace-pre">times in </span>
+                          <span
+                            className="max-w-64 truncate font-medium"
+                            style={{ color: endColors[end] }}
+                            title={endNames[end]}
+                          >
+                            {endNames[end]}
+                          </span>
+                        </Label>
+                        {index < boxEnds.length - 1 ? (
+                          <span aria-hidden="true" className="-ml-1.5">
+                            ,
+                          </span>
+                        ) : null}
                         {/* The tooltip's text for screen readers, always present. */}
                         <span id={`${inputId}-description`} className="sr-only">
                           {description}
@@ -340,6 +355,11 @@ const TokenFrequencyUnifiedTokenSectionInner = ({
                       </div>
                     );
                   })}
+                  <HelpIcon
+                    targetKey="analysis.token-frequency.unified-word-cloud"
+                    label="How many uses a word needs to show"
+                    tooltip="Each Data Block has its own number: a word used relatively more in a Data Block shows only if used at least that many times in it. Leave a box empty to choose it automatically for the sizes of the two Data Blocks. Hover over a box to see what it lets through."
+                  />
                   {allTypedAutomatic ? null : (
                     <Button
                       type="button"
@@ -455,7 +475,7 @@ const TokenFrequencyUnifiedTokenSectionInner = ({
                 {tokenFilter.trim() && tokenFilteredStatistics.length === 0
                   ? 'No tokens match the active filter.'
                   : isComparative && tokenFilteredStatistics.length > 0
-                    ? `No word is used often enough at either end. Lower the numbers in ${MIN_USES_LABEL} to see the cloud.`
+                    ? 'No word is used often enough at either end. Lower the numbers above to see the cloud.'
                     : 'Unified cloud appears when two Data Block results and comparative statistics are available.'}
               </p>
             )}
