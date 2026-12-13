@@ -64,7 +64,10 @@ describe('DataEditorToolPanel (issue 143)', () => {
     act(() => {
       useDataEditorToolStore.getState().setChangedRows(312);
     });
-    expect(screen.getByRole('status')).toHaveTextContent('312 rows changed');
+    // The copy is only a preview until Apply (issue 566).
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Preview of "text copy". Choose Apply to add it to the Data Block.',
+    );
 
     await user.click(screen.getByRole('button', { name: 'Apply' }));
     expect(mocks.applyEdit).toHaveBeenCalledWith('node-1', {

@@ -428,6 +428,50 @@ describe('WorkspaceTable', () => {
     rect.mockRestore();
   });
 
+  it('marks a column only the preview has, and keeps its actions until Apply (issue 566)', async () => {
+    const user = userEvent.setup();
+    const onCast = vi.fn();
+    const onSortingChange = vi.fn();
+    render(
+      <WorkspaceTable
+        columns={['party', 'party copy']}
+        columnFields={{
+          party: new Field('party', new Dictionary(new Utf8(), new Uint32())),
+          'party copy': new Field('party copy', new Dictionary(new Utf8(), new Uint32())),
+        }}
+        data={[{ party: 'Labor', 'party copy': 'Labor' }]}
+        highlightColumns={['party copy']}
+        previewOnlyColumns={['party copy']}
+        onCast={onCast}
+        onRenameColumn={vi.fn()}
+        onDeleteColumn={vi.fn()}
+        onSortingChange={onSortingChange}
+        onOpenTool={vi.fn()}
+      />,
+    );
+
+    // The preview column says so, and nothing on it reaches the server.
+    expect(screen.getByText('Preview')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Change data type for column party copy' }),
+    ).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Sort by party copy' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Column settings for party copy' })).toBeDisabled();
+    expect(screen.queryByTitle('party copy (double-click to rename)')).toBeNull();
+    await user.hover(
+      screen.getByRole('button', { name: 'Change data type for column party copy' }).parentElement!,
+    );
+    expect(
+      (await screen.findAllByText('This column is only a preview. Choose Apply to add it first.'))
+        .length,
+    ).toBeGreaterThan(0);
+
+    // The column it was copied from still works as before.
+    expect(screen.getByRole('button', { name: 'Change data type for column party' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Column settings for party' })).toBeEnabled();
+    expect(onCast).not.toHaveBeenCalled();
+  });
+
   it('renames a column when its name is double-clicked (issue 208)', async () => {
     const user = userEvent.setup();
     const onRenameColumn = vi.fn().mockResolvedValue(undefined);

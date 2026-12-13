@@ -108,6 +108,11 @@ export interface WorkspaceTableProps {
   /** Columns a Data Editor tool preview adds or changes (issue 143). */
   highlightColumns?: string[];
   /**
+   * Columns only the preview has, not yet on the Data Block (issue 566): their
+   * headers say Preview, and their type, sort and menu wait for Apply.
+   */
+  previewOnlyColumns?: string[];
+  /**
    * Data Editor preview scrolling (issue 154): `column` goes to the left edge
    * (after pinned columns), or `null` scrolls to the end. Each new `key` (a
    * settings change) scrolls again; paging through the preview does not.
@@ -147,9 +152,11 @@ export function WorkspaceTable({
   onPageChange,
   onPageSizeChange,
   highlightColumns,
+  previewOnlyColumns,
   previewScroll,
   onOpenTool,
 }: WorkspaceTableProps) {
+  const previewOnly = new Set(previewOnlyColumns ?? []);
   const highlighted = useMemo(() => new Set(highlightColumns ?? []), [highlightColumns]);
   const viewportRef = useRef<HTMLDivElement>(null);
   // Rows replaced by a sort or page change must not shrink the scrolling pane (issue 209).
@@ -404,6 +411,7 @@ export function WorkspaceTable({
           availableTypes={availableTypes}
           isColumnBusy={isColumnBusy}
           isRenaming={renamingColumn === column}
+          previewOnly={previewOnly.has(column)}
           canCast={Boolean(onCast)}
           canRename={Boolean(onRenameColumn)}
           canDelete={Boolean(onDeleteColumn)}

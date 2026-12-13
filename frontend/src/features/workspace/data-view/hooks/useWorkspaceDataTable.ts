@@ -699,6 +699,11 @@ export const useWorkspaceDataTable = (): WorkspaceDataTableViewModel => {
     columns: shownData.columns,
     columnFields: shownData.columnFields,
     highlightColumns: previewing ? toolState.highlightColumns : undefined,
+    // A preview's new columns are not on the Data Block until Apply, so the
+    // server cannot change, sort or rename them (issue 566).
+    previewOnlyColumns: previewing
+      ? shownData.columns.filter((column) => !nodeData.columns.includes(column))
+      : undefined,
     previewScroll: previewing
       ? { key: JSON.stringify(previewRequest), column: toolState.scrollAnchor }
       : undefined,

@@ -380,12 +380,17 @@ export function DataEditorToolPanel() {
     }
   };
 
+  // Copy column needs no settings, so its preview shows at once; say plainly
+  // that the copy is not on the Data Block until Apply (issue 566).
+  const copyName = tool === 'duplicate' ? draft?.highlightColumns[0] : undefined;
   const status = !request
     ? 'Complete the settings to preview the result below.'
     : (previewError ??
       (changedRows === null
         ? 'Previewing…'
-        : `${changedRows.toLocaleString()} row${changedRows === 1 ? '' : 's'} changed`));
+        : copyName
+          ? `Preview of "${copyName}". Choose Apply to add it to the Data Block.`
+          : `${changedRows.toLocaleString()} row${changedRows === 1 ? '' : 's'} changed`));
   // Writing text back into a category, number or date column makes it a text
   // column; say so before and after Apply (issue 318).
   const sourceType = columnTypes[column];
