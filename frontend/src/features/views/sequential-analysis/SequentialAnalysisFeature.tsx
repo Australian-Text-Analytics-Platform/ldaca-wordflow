@@ -33,8 +33,16 @@ import { getAnalysisResultResource } from '../common/analysisApi';
 import { AnalysisCardLayout } from '../common/components/AnalysisCardLayout';
 import { useSequentialAnalysisTaskFlow } from './hooks/useSequentialAnalysisTaskFlow';
 import { buildSequentialChartExportMetadata } from './hooks/sequentialChartExport';
+import { useAuth } from '@/features/auth/hooks/useAuth';
+import {
+  projectSettingsKey,
+  useAnalysisTabsPresentationStore,
+} from '../common/tabs/analysisTabsPresentationStore';
 import {
   buildSequentialChartModel,
+  MINIMUM_GROUP_COUNT_SETTING,
+  normaliseMinimumGroupCount,
+  readMinimumGroupCount,
   type ChartTypeOption,
   type SequentialOrientation,
   type SequentialScale,
@@ -184,13 +192,34 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
     setShowValuesState(value);
     host.setSetting('sequential.showValues', value ? 'true' : 'false');
   };
+  // Minimum group count holds for the whole Project: once entered, every run
+  // and every Trends tab in the Project uses it, new tabs included, until it
+  // is changed again (issue 570). Clear results keeps it.
+  const userId = useAuth().user?.id ?? null;
+  const savedMinimumGroupCount = useAnalysisTabsPresentationStore(
+    (state) =>
+      state.projectSettings[projectSettingsKey(userId, currentWorkspaceId)]?.[
+        MINIMUM_GROUP_COUNT_SETTING
+      ],
+  );
+  const rememberProjectSetting = useAnalysisTabsPresentationStore(
+    (state) => state.rememberProjectSetting,
+  );
+  const minimumGroupCount = readMinimumGroupCount(savedMinimumGroupCount);
+  const setMinimumGroupCount = (value: number) => {
+    rememberProjectSetting(
+      userId,
+      currentWorkspaceId,
+      MINIMUM_GROUP_COUNT_SETTING,
+      String(normaliseMinimumGroupCount(value)),
+    );
+  };
   const chartControls = useSequentialChartControls(tabTaskId);
   const {
     xAxisType,
     setXAxisType,
     uncasedGroups,
     excludedGroupIndices,
-    minimumGroupCount,
     downloadDialogOpen,
     setDownloadDialogOpen,
     selectedPeriodIndices,
@@ -751,7 +780,7 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
             resultsSummary={resultsSummary}
             model={chartModel}
             minimumGroupCount={minimumGroupCount}
-            onMinimumGroupCountChange={chartControls.setMinimumGroupCount}
+            onMinimumGroupCountChange={setMinimumGroupCount}
             onChartTypeChange={(value) => {
               handleChartTypeChange(value);
             }}

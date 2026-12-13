@@ -105,7 +105,25 @@ export function referenceNote(
 type SequentialFrequency = NonNullable<SequentialAnalysisRequest['frequency']>;
 type SequentialCustomIntervalUnit = NonNullable<SequentialAnalysisRequest['custom_interval_unit']>;
 
-export const DEFAULT_MINIMUM_GROUP_COUNT = 10;
+const DEFAULT_MINIMUM_GROUP_COUNT = 10;
+
+/**
+ * Name of the Project setting holding the Minimum group count. Once entered,
+ * it holds for every run and every Trends tab in the Project (issue 570).
+ */
+export const MINIMUM_GROUP_COUNT_SETTING = 'sequential.minimumGroupCount';
+
+/** A Minimum group count as a whole number, 0 or more; not a number reads 0. */
+export function normaliseMinimumGroupCount(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+}
+
+/** The saved Minimum group count, or the default when none is saved. */
+export function readMinimumGroupCount(saved: string | undefined): number {
+  if (saved === undefined || saved.trim() === '') return DEFAULT_MINIMUM_GROUP_COUNT;
+  const value = Number(saved);
+  return Number.isFinite(value) ? normaliseMinimumGroupCount(value) : DEFAULT_MINIMUM_GROUP_COUNT;
+}
 
 /** Minimum group count's tooltip, naming the current number (issue 465). */
 export function minimumGroupCountTooltip(minimumGroupCount: number) {

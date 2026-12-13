@@ -171,6 +171,12 @@ count equals the threshold remains visible. The control appears in the legend
 card immediately after **Ignore capitals**, and the **?** beside it opens this
 section.
 
+The number you enter holds for the whole Project: every later run, every
+Trends tab in the Project and every new Trends tab uses it until you change it
+again, and **Clear results** keeps it. Changing it in one tab changes it in
+the others. It is kept on this computer, so on another computer the Project
+starts again at 10.
+
 Use it when there are many groups, for example when two or three Group By
 columns are combined. Many of them appear in only a few rows, and each would
 add its own line and legend entry. A higher number leaves the larger groups; a lower number brings the
@@ -313,8 +319,8 @@ The tab keeps its result when you move to another tool or reopen the Project.
 **Clear results** removes it and resets the tab. After a failure or a stop, the settings
 stay editable but Run stays off until you choose **Clear results**. See
 [How Preview, Run and Clear work](./ui.md#help-ui-preview-run-clear). Clearing or replacing the
-result restores Minimum group count to **10** and clears manual legend
-visibility.
+result clears manual legend visibility. Minimum group count stays as it is,
+since it holds for the whole Project.
 
 <h2 id="help-sequential-troubleshooting">Troubleshooting</h2>
 

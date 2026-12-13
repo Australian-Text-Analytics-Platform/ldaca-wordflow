@@ -4,6 +4,8 @@ import {
   buildSequentialChartModel,
   type BuildSequentialChartModelInput,
   type SequentialResultSummaryFallbacks,
+  normaliseMinimumGroupCount,
+  readMinimumGroupCount,
   referenceNote,
   wrapCategoryLabel,
 } from '../sequentialChartModel';
@@ -1555,6 +1557,23 @@ describe('buildSequentialChartModel', () => {
         'one two\nthree four…',
       );
       expect(wrapCategoryLabel('Supercalifragilistic', 8)).toBe('Supercal\nifragil…');
+    });
+  });
+
+  describe('Minimum group count setting (issue 570)', () => {
+    it('reads a saved number, or 10 when none is saved', () => {
+      expect(readMinimumGroupCount(undefined)).toBe(10);
+      expect(readMinimumGroupCount('')).toBe(10);
+      expect(readMinimumGroupCount('not a number')).toBe(10);
+      expect(readMinimumGroupCount('1')).toBe(1);
+      expect(readMinimumGroupCount('0')).toBe(0);
+      expect(readMinimumGroupCount('25')).toBe(25);
+    });
+
+    it('keeps whole numbers of 0 or more', () => {
+      expect(normaliseMinimumGroupCount(3.7)).toBe(3);
+      expect(normaliseMinimumGroupCount(-2)).toBe(0);
+      expect(normaliseMinimumGroupCount(Number.NaN)).toBe(0);
     });
   });
 });
