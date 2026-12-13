@@ -177,7 +177,7 @@ describe('Juxtorpus minimum wording', () => {
       cloudLimit: 20,
     });
     expect(describeJuxtorpusEnd(selection, 'reference')).toBe(
-      'Reference end: at least 4 uses in Reference (400 per million words), reached by 30 of 130 words (automatic).',
+      'Words used relatively more in Reference show only if used at least 4 times in it (400 per million words). 30 of the 130 such words reach this. Chosen automatically for the sizes of the two Data Blocks.',
     );
     expect(describeJuxtorpusMinimumSource(selection)).toBe(
       'Reference 4 (automatic), Study 4 (automatic)',
@@ -191,7 +191,7 @@ describe('Juxtorpus minimum wording', () => {
       cloudLimit: 400,
     });
     expect(describeJuxtorpusEnd(selection, 'reference')).toBe(
-      'Reference end: at least 1 use in Reference (100 per million words), reached by 130 of 130 words (set by hand; automatic is 3).',
+      'Words used relatively more in Reference show only if used at least once in it (100 per million words). 130 of the 130 such words reach this. Set by hand; automatic would be 3.',
     );
     expect(describeJuxtorpusMinimumSource(selection)).toBe(
       'Reference 1 (set by hand), Study 3 (automatic)',
@@ -211,6 +211,9 @@ describe('juxtorpusSuggestion', () => {
       detail: 'Study has 1,000,000 words, 200 times the 5,000 in Reference.',
       ends: ['reference', 'study'],
     });
+    expect(
+      juxtorpusSuggestion(selection, { reference: 'Letters', study: 'Speeches' })?.detail,
+    ).toBe('Speeches has 1,000,000 words, 200 times the 5,000 in Letters.');
   });
 
   it('warns that few uses can be chance, outlining only the low ends', () => {
@@ -230,7 +233,7 @@ describe('juxtorpusSuggestion', () => {
     });
     expect(juxtorpusSuggestion(raised)).toEqual({
       id: 'juxtorpus-low-minimum',
-      detail: 'Words at the Reference end need only 4 uses.',
+      detail: 'Words used relatively more in Reference need only 4 uses.',
       ends: ['reference'],
     });
   });

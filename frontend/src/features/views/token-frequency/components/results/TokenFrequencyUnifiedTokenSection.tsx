@@ -36,7 +36,8 @@ const MIN_USES_TARGETS: Record<JuxtorpusEnd, string> = {
   reference: NUDGE_TARGETS.juxtorpusMinUsesReference,
   study: NUDGE_TARGETS.juxtorpusMinUsesStudy,
 };
-const END_LABELS: Record<JuxtorpusEnd, string> = { reference: 'Reference', study: 'Study' };
+/** The label of the minimum boxes, also their download header line (issue 565). */
+const MIN_USES_LABEL = 'Uses needed to show a word';
 
 // Aspect ratio for the cloud SVG when sized from the container width. Keeps
 // the cloud "landscape-ish" without dominating tall corpora layouts.
@@ -139,7 +140,9 @@ const TokenFrequencyUnifiedTokenSectionInner = ({
     cloudLimit,
   });
   const selectedCloudStats = juxtorpusSelection.words;
-  const suggestion = isComparative ? juxtorpusSuggestion(juxtorpusSelection) : null;
+  const endNames = { reference: nodeAName, study: nodeBName };
+  const endColors: Record<JuxtorpusEnd, string> = { reference: nodeAColor, study: nodeBColor };
+  const suggestion = isComparative ? juxtorpusSuggestion(juxtorpusSelection, endNames) : null;
   const allTypedAutomatic = JUXTORPUS_ENDS.every((end) => typedMinUses[end] === null);
 
   /** Applies one end's typed minimum on Enter or blur; an empty box returns it to automatic. */
@@ -248,11 +251,11 @@ const TokenFrequencyUnifiedTokenSectionInner = ({
                 // (issue 281), so the cloud keeps its meaning outside Wordflow.
                 onDownloadWordCloud('unified', 'Unified word cloud', {
                   header: [
-                    { label: 'Title', value: 'Juxtorpus: Reference and Study word cloud' },
+                    { label: 'Title', value: 'Juxtorpus' },
                     { label: 'Reference', value: nodeAName },
                     { label: 'Study', value: nodeBName },
                     {
-                      label: 'Minimum uses',
+                      label: MIN_USES_LABEL,
                       value: describeJuxtorpusMinimumSource(juxtorpusSelection),
                     },
                   ],
@@ -272,70 +275,93 @@ const TokenFrequencyUnifiedTokenSectionInner = ({
         <CardContent>
           {isComparative ? (
             <div className="mb-3 space-y-1" data-testid="juxtorpus-minimum">
-              <div
-                role="group"
-                aria-label="Minimum uses"
-                className="flex flex-wrap items-center gap-x-2 gap-y-1"
-              >
-                <span className="text-body font-medium">Minimum uses</span>
-                {JUXTORPUS_ENDS.map((end) => (
-                  <div key={end} className="flex items-center gap-1.5">
-                    <Label htmlFor={`juxtorpus-min-uses-${end}`}>{END_LABELS[end]}</Label>
-                    <Input
-                      id={`juxtorpus-min-uses-${end}`}
-                      type="number"
-                      min={1}
-                      step={1}
-                      inputMode="numeric"
-                      className="h-8 w-20"
-                      data-nudge-target={MIN_USES_TARGETS[end]}
-                      value={minUsesInput[end]}
-                      placeholder={String(juxtorpusSelection.ends[end].automaticMinUses)}
-                      title={`Words used mostly in ${END_LABELS[end]} are placed only if used at least this many times there. Leave empty to choose it automatically for the size of the two Data Blocks.`}
-                      aria-invalid={minUsesError ? true : undefined}
-                      onChange={(event) => {
-                        const { value } = event.target;
-                        setMinUsesInput((current) => ({ ...current, [end]: value }));
-                      }}
-                      onBlur={() => {
-                        applyMinUsesInput(end);
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault();
-                          applyMinUsesInput(end);
-                        }
-                      }}
+              <TooltipProvider delayDuration={300}>
+                <div
+                  role="group"
+                  aria-label={MIN_USES_LABEL}
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1"
+                >
+                  <span className="flex items-center gap-1">
+                    <span className="text-body font-medium">{MIN_USES_LABEL}</span>
+                    <HelpIcon
+                      targetKey="analysis.token-frequency.unified-word-cloud"
+                      label={MIN_USES_LABEL}
+                      tooltip="Words used relatively more in one Data Block show only if used at least this many times in that Data Block. Leave a box empty to choose it automatically for the sizes of the two Data Blocks. Hover over a box to see what it lets through."
                     />
-                  </div>
-                ))}
-                {allTypedAutomatic ? null : (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    title="Choose both minimums automatically for the size of the two Data Blocks"
-                    onClick={() => {
-                      setTypedMinUses(AUTOMATIC_MIN_USES);
-                      setMinUsesInput(NO_MIN_USES_INPUT);
-                      setMinUsesError(null);
-                    }}
-                  >
-                    Automatic
-                  </Button>
-                )}
-              </div>
-              <div
-                className="text-label-secondary text-description"
-                data-testid="juxtorpus-minimum-summary"
-              >
-                {JUXTORPUS_ENDS.map((end) => (
-                  <p key={end}>{describeJuxtorpusEnd(juxtorpusSelection, end)}</p>
-                ))}
-                {describeJuxtorpusAllShown(juxtorpusSelection, cloudLimit) ? (
-                  <p>{describeJuxtorpusAllShown(juxtorpusSelection, cloudLimit)}</p>
-                ) : null}
-              </div>
+                  </span>
+                  {JUXTORPUS_ENDS.map((end) => {
+                    const inputId = `juxtorpus-min-uses-${end}`;
+                    const description = describeJuxtorpusEnd(juxtorpusSelection, end, endNames);
+                    return (
+                      <div key={end} className="flex min-w-0 items-center gap-1.5">
+                        <Label
+                          htmlFor={inputId}
+                          className="max-w-64 truncate leading-normal font-medium"
+                          style={{ color: endColors[end] }}
+                          title={endNames[end]}
+                        >
+                          {endNames[end]}
+                        </Label>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Input
+                              id={inputId}
+                              type="number"
+                              min={1}
+                              step={1}
+                              inputMode="numeric"
+                              className="h-8 w-20"
+                              data-nudge-target={MIN_USES_TARGETS[end]}
+                              value={minUsesInput[end]}
+                              placeholder={String(juxtorpusSelection.ends[end].automaticMinUses)}
+                              aria-describedby={`${inputId}-description`}
+                              aria-invalid={minUsesError ? true : undefined}
+                              onChange={(event) => {
+                                const { value } = event.target;
+                                setMinUsesInput((current) => ({ ...current, [end]: value }));
+                              }}
+                              onBlur={() => {
+                                applyMinUsesInput(end);
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault();
+                                  applyMinUsesInput(end);
+                                }
+                              }}
+                            />
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-xs">{description}</TooltipContent>
+                        </Tooltip>
+                        {/* The tooltip's text for screen readers, always present. */}
+                        <span id={`${inputId}-description`} className="sr-only">
+                          {description}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  {allTypedAutomatic ? null : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      title="Choose both automatically for the sizes of the two Data Blocks"
+                      onClick={() => {
+                        setTypedMinUses(AUTOMATIC_MIN_USES);
+                        setMinUsesInput(NO_MIN_USES_INPUT);
+                        setMinUsesError(null);
+                      }}
+                    >
+                      Automatic
+                    </Button>
+                  )}
+                </div>
+              </TooltipProvider>
+              {describeJuxtorpusAllShown(juxtorpusSelection, cloudLimit) ? (
+                <p className="text-label-secondary text-description">
+                  {describeJuxtorpusAllShown(juxtorpusSelection, cloudLimit)}
+                </p>
+              ) : null}
               {minUsesError ? (
                 <p className="text-label-secondary text-error">{minUsesError}</p>
               ) : null}
@@ -429,7 +455,7 @@ const TokenFrequencyUnifiedTokenSectionInner = ({
                 {tokenFilter.trim() && tokenFilteredStatistics.length === 0
                   ? 'No tokens match the active filter.'
                   : isComparative && tokenFilteredStatistics.length > 0
-                    ? 'No word reaches the minimum at either end. Lower Minimum uses to see the cloud.'
+                    ? `No word is used often enough at either end. Lower the numbers in ${MIN_USES_LABEL} to see the cloud.`
                     : 'Unified cloud appears when two Data Block results and comparative statistics are available.'}
               </p>
             )}

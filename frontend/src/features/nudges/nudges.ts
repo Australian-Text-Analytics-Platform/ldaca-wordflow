@@ -190,7 +190,7 @@ export const NUDGES = {
     // Shown when one Data Block is 10 or more times the other (issue 565); the
     // detail gives both sizes. Rules live in juxtorpusSelection.ts.
     message:
-      'Each end of the Juxtorpus has its own Minimum uses, set for the size of its Data Block, so the words at both ends are about as common for their side. At the smaller one’s end, words rest on few uses and may be chance. Check both minimums, and raise one if its words look like noise.',
+      'Each Data Block has its own number of uses needed to show a word, set for its size, so the words at both ends are about as common for their side. At the smaller one’s end, words rest on few uses and may be chance. Check both numbers, and raise one if its words look like noise.',
     help: 'analysis.token-frequency.unified-word-cloud',
     targets: [NUDGE_TARGETS.juxtorpusMinUsesReference, NUDGE_TARGETS.juxtorpusMinUsesStudy],
   },
@@ -199,7 +199,7 @@ export const NUDGES = {
     // Shown when an end's minimum is below 5 (issue 565); the detail names the
     // end, and the card outlines only its box.
     message:
-      'A difference resting on so few uses may be noise rather than a pattern. Raise Minimum uses to keep only words used more often, though the cloud may then show fewer.',
+      'A difference resting on so few uses may be noise rather than a pattern. Raise the uses needed to show a word to keep only words used more often, though the cloud may then show fewer.',
     help: 'analysis.token-frequency.unified-word-cloud',
     targets: [NUDGE_TARGETS.juxtorpusMinUsesReference, NUDGE_TARGETS.juxtorpusMinUsesStudy],
   },

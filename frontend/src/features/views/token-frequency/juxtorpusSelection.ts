@@ -240,24 +240,36 @@ const formatRate = (rate: number): string =>
 
 const END_NAMES: Record<JuxtorpusEnd, string> = { reference: 'Reference', study: 'Study' };
 
+/** The Data Block names the wording uses for each end; Reference and Study when not given. */
+export type JuxtorpusEndNames = Record<JuxtorpusEnd, string>;
+
+const countTimes = (count: number): string =>
+  count === 1 ? 'once' : `${count.toLocaleString('en')} times`;
+
 /**
- * One end's line under the minimums: "Reference end: at least 3 uses in
- * Reference (576 per million words), reached by 40 of 610 words (automatic)."
+ * One end's minimum box tooltip: "Words used relatively more in Honi Soit show
+ * only if used at least 3 times in it (576 per million words). 40 of the 610
+ * such words reach this. Chosen automatically for the sizes of the two Data
+ * Blocks."
  */
-export const describeJuxtorpusEnd = (selection: JuxtorpusSelection, end: JuxtorpusEnd): string => {
+export const describeJuxtorpusEnd = (
+  selection: JuxtorpusSelection,
+  end: JuxtorpusEnd,
+  names: JuxtorpusEndNames = END_NAMES,
+): string => {
   const { minUses, automaticMinUses, isAutomatic, candidateCount, qualifyingCount } =
     selection.ends[end];
   const words = selection.wordCounts[end];
   const rate =
     words > 0 ? ` (${formatRate(perMillionWords(minUses, words))} per million words)` : '';
   const source = isAutomatic
-    ? 'automatic'
-    : `set by hand; automatic is ${automaticMinUses.toLocaleString('en')}`;
-  return `${END_NAMES[end]} end: at least ${minUses.toLocaleString('en')} ${
-    minUses === 1 ? 'use' : 'uses'
-  } in ${END_NAMES[end]}${rate}, reached by ${qualifyingCount.toLocaleString('en')} of ${candidateCount.toLocaleString('en')} ${
-    candidateCount === 1 ? 'word' : 'words'
-  } (${source}).`;
+    ? 'Chosen automatically for the sizes of the two Data Blocks.'
+    : `Set by hand; automatic would be ${automaticMinUses.toLocaleString('en')}.`;
+  return `Words used relatively more in ${names[end]} show only if used at least ${countTimes(
+    minUses,
+  )} in it${rate}. ${qualifyingCount.toLocaleString('en')} of the ${candidateCount.toLocaleString(
+    'en',
+  )} such ${candidateCount === 1 ? 'word reaches' : 'words reach'} this. ${source}`;
 };
 
 /** A caution when the cloud holds every qualifying word, so some lean only a little. */
@@ -291,7 +303,10 @@ export interface JuxtorpusSuggestion {
  * first and names both sizes; otherwise an end whose minimum is below 5 gets
  * the chance suggestion.
  */
-export const juxtorpusSuggestion = (selection: JuxtorpusSelection): JuxtorpusSuggestion | null => {
+export const juxtorpusSuggestion = (
+  selection: JuxtorpusSelection,
+  names: JuxtorpusEndNames = END_NAMES,
+): JuxtorpusSuggestion | null => {
   const { reference, study } = selection.wordCounts;
   const low = JUXTORPUS_ENDS.filter((end) => selection.ends[end].minUses < JUXTORPUS_LOW_MIN_USES);
   if (reference > 0 && study > 0) {
@@ -301,7 +316,7 @@ export const juxtorpusSuggestion = (selection: JuxtorpusSelection): JuxtorpusSug
     if (ratio >= JUXTORPUS_SIZE_RATIO_SUGGESTION) {
       return {
         id: 'juxtorpus-size-difference',
-        detail: `${END_NAMES[larger]} has ${selection.wordCounts[larger].toLocaleString('en')} words, ${Math.round(ratio).toLocaleString('en')} times the ${selection.wordCounts[smaller].toLocaleString('en')} in ${END_NAMES[smaller]}.`,
+        detail: `${names[larger]} has ${selection.wordCounts[larger].toLocaleString('en')} words, ${Math.round(ratio).toLocaleString('en')} times the ${selection.wordCounts[smaller].toLocaleString('en')} in ${names[smaller]}.`,
         ends: JUXTORPUS_ENDS,
       };
     }
@@ -313,9 +328,9 @@ export const juxtorpusSuggestion = (selection: JuxtorpusSelection): JuxtorpusSug
     if (first && second?.count === first.count) {
       detail = `Words at both ends need only ${uses(first.count)}.`;
     } else if (first && second) {
-      detail = `Words at the ${END_NAMES[first.end]} end need only ${uses(first.count)}, and at the ${END_NAMES[second.end]} end ${uses(second.count)}.`;
+      detail = `Words used relatively more in ${names[first.end]} need only ${uses(first.count)}, and those in ${names[second.end]} ${uses(second.count)}.`;
     } else if (first) {
-      detail = `Words at the ${END_NAMES[first.end]} end need only ${uses(first.count)}.`;
+      detail = `Words used relatively more in ${names[first.end]} need only ${uses(first.count)}.`;
     }
     return { id: 'juxtorpus-low-minimum', detail, ends: low };
   }
