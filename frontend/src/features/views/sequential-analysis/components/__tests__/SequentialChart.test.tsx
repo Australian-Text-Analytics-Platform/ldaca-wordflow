@@ -116,6 +116,69 @@ describe('SequentialChart', () => {
     expect(yAxes[0]).toMatchObject({ name: 'Rows', minInterval: 1 });
   });
 
+  it('writes values at the bar tips only while Show values is on', () => {
+    const barModel = buildSequentialChartModel({
+      results: {
+        data: [
+          {
+            time_period: 'Yes',
+            time_period_formatted: 'Yes',
+            period_index: 0,
+            group_index: 0,
+            sequential_count: 1143,
+          },
+        ],
+      },
+      parameters: { column_type: 'category' },
+      fallbacks: {
+        timeColumn: 'answer',
+        groupBy: [],
+        columnType: 'category',
+        numericOrigin: null,
+        numericInterval: null,
+        frequency: 'monthly',
+        customIntervalValue: null,
+        customIntervalUnit: null,
+      },
+      chartType: 'bar',
+      xAxisType: 'category',
+      minimumGroupCount: 0,
+      uncased: false,
+      excludedGroupIndices: new Set(),
+      selectedPeriodIndices: new Set(),
+      orientation: 'horizontal',
+    });
+    const labelsShown = (showValues: boolean) => {
+      render(
+        <SequentialChart
+          model={barModel}
+          minimumGroupCount={0}
+          onMinimumGroupCountChange={vi.fn()}
+          showValues={showValues}
+          onToggleGroupIndices={vi.fn()}
+          onUncasedChange={vi.fn()}
+          onPeriodClick={vi.fn()}
+          onClearSelection={vi.fn()}
+          dataResetKey="task-1"
+          containerRef={createRef<HTMLDivElement>()}
+        />,
+      );
+      const option = echartsOptions.at(-1) as {
+        series: {
+          id: string;
+          label?: { position: string; formatter: (p: unknown) => string };
+        }[];
+      };
+      return option.series.filter((item) => !item.id.startsWith('__wordflow'));
+    };
+
+    const off = labelsShown(false);
+    expect(off.every((item) => item.label === undefined)).toBe(true);
+    const on = labelsShown(true);
+    expect(on[0]?.label?.position).toBe('right');
+    expect(on[0]?.label?.formatter({ value: barModel.chartData[0] })).toBe('1,143');
+  });
+
   it('opens the legend section of the tutorial from the legend help icon', () => {
     render(
       <SequentialChart

@@ -49,21 +49,23 @@ export function buildSequentialChartExportMetadata({
     // Composition (issue 219) and the rates plot shares, not counts.
     ...(model.scale === 'composition'
       ? [{ label: 'Values', value: 'Percentage of all rows in each period' }]
-      : model.scale === 'per-million-words'
-        ? [
-            {
-              label: 'Values',
-              value: 'Rows per million words of the reference in each period',
-            },
-          ]
-        : model.scale === 'percent-of-rows'
+      : model.scale === 'percent-of-group'
+        ? [{ label: 'Values', value: "Percentage of each group's rows" }]
+        : model.scale === 'per-million-words'
           ? [
               {
                 label: 'Values',
-                value: "Percentage of the reference's rows in each period",
+                value: 'Rows per million words of the reference in each period',
               },
             ]
-          : []),
+          : model.scale === 'percent-of-rows'
+            ? [
+                {
+                  label: 'Values',
+                  value: "Percentage of the reference's rows in each period",
+                },
+              ]
+            : []),
   ];
   return { header, legend: model.legend };
 }

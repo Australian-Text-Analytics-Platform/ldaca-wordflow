@@ -277,6 +277,58 @@ describe('what the file keeps (issues 298, 299, 303)', () => {
     expect(stop).toHaveBeenCalled();
   });
 
+  it('keeps bar value labels and category labels down the side of horizontal bars', () => {
+    const payload = buildChartHtmlPayload(
+      fakeChart({
+        ...base,
+        xAxis: [{ type: 'value' }],
+        yAxis: [
+          {
+            type: 'category',
+            inverse: true,
+            axisLabel: { formatter: (v: unknown) => `Answer ${String(v)}` },
+          },
+        ],
+        series: [
+          {
+            id: 'a',
+            name: 'Group A',
+            type: 'bar',
+            label: {
+              show: true,
+              formatter: (params: { value: Record<string, unknown>; seriesId: string }) =>
+                `${String(params.value[params.seriesId])} rows`,
+            },
+          },
+          { id: 'b', name: 'Group B', type: 'bar' },
+        ],
+      }),
+    );
+    const option = payload.option as {
+      yAxis: { axisLabel: { formatter: unknown } }[];
+      series: { label?: { formatter: unknown } }[];
+    };
+    expect(option.yAxis[0]?.axisLabel.formatter).toEqual({
+      __wordflowFormatter: { kind: 'lookup', labels: { k1: 'Answer k1', k2: 'Answer k2' } },
+    });
+    expect(option.series[0]?.label?.formatter).toEqual({
+      __wordflowFormatter: { kind: 'labels', values: ['1 rows', '3 rows'] },
+    });
+
+    const setOption = vi.fn();
+    standalone<typeof runChartHtml>(runChartHtml)(
+      { init: () => ({ setOption, on: vi.fn() }) },
+      document.createElement('div'),
+      JSON.parse(JSON.stringify(payload)) as ChartHtmlPayload,
+      standalone(formatterFromSpec),
+      standalone(formatChartDate),
+    );
+    const shown = setOption.mock.calls[0]?.[0] as {
+      series: { label?: { formatter: (params: { dataIndex: number }) => string } }[];
+    };
+    expect(shown.series[0]?.label?.formatter({ dataIndex: 1 })).toBe('3 rows');
+  });
+
   it('links Wordflow in the footer to its home page', () => {
     const html = buildChartHtmlDocument(
       { option: {}, tooltips: null, tooltipSeriesIds: [], width: 1, height: 1 },

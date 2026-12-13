@@ -11,30 +11,49 @@ type SequentialAnalysisDatum = Record<string, unknown>;
 export type ChartTypeOption = 'line' | 'bar' | 'stacked-bar' | 'area';
 export type SequentialXAxisType = 'category' | 'number';
 /**
+ * Which way bars run. Horizontal bars put each category's label on its own
+ * line, which suits long category values; only category columns offer it.
+ */
+export type SequentialOrientation = 'vertical' | 'horizontal';
+/**
  * What the X axis column holds; "category" is one position per category value
  * (issue 318), "elapsed" elapsed time in seconds, labelled like 7:58 (issue 324).
  */
 export type SequentialColumnType = 'datetime' | 'numeric' | 'category' | 'elapsed';
 /**
  * What the chart's values are (Show as). Composition is each group's share of
- * its period's rows (issue 219). The other rates divide a group's rows by the
- * reference Data Block's words or rows in the same period and group.
+ * its period's rows (issue 219); % of group is each group's rows in a period
+ * as a share of that group's rows in all periods. The other rates divide a
+ * group's rows by the reference Data Block's words or rows in the same period
+ * and group.
  */
-export type SequentialScale = 'count' | 'composition' | 'per-million-words' | 'percent-of-rows';
+export type SequentialScale =
+  | 'count'
+  | 'composition'
+  | 'percent-of-group'
+  | 'per-million-words'
+  | 'percent-of-rows';
 export const SEQUENTIAL_SCALE_LABELS: Record<SequentialScale, string> = {
   count: 'Row count',
   composition: 'Composition (% of period)',
+  'percent-of-group': '% of group',
   'per-million-words': 'Per million words',
   'percent-of-rows': '% of reference rows',
 };
-/** The vertical axis title for each scale. */
+/** The value axis title for each scale. */
 export const SEQUENTIAL_SCALE_AXIS_NAMES: Record<SequentialScale, string> = {
   count: 'Rows',
   composition: '% of period',
+  'percent-of-group': '% of group',
   'per-million-words': 'Per million words',
   'percent-of-rows': '% of reference rows',
 };
-const SCALE_FACTORS: Record<Exclude<SequentialScale, 'count' | 'composition'>, number> = {
+/** Why a scale is listed but cannot be chosen with the current chart. */
+const PERCENT_OF_GROUP_NEEDS_BARS = 'with Bars only';
+const SCALE_FACTORS: Record<
+  Exclude<SequentialScale, 'count' | 'composition' | 'percent-of-group'>,
+  number
+> = {
   // Per 100,000 words is a tenth of this; one scale is enough (Chao).
   'per-million-words': 1_000_000,
   'percent-of-rows': 100,
@@ -94,6 +113,26 @@ export function minimumGroupCountTooltip(minimumGroupCount: number) {
   return count > 1
     ? `Groups with fewer than ${String(count)} rows are hidden from the chart. Enter 1 to show every group.`
     : 'Every group is shown. Enter a higher number to hide groups with only a few rows.';
+}
+
+/** Characters per line of a horizontal bar's category label. */
+const CATEGORY_LABEL_LINE_CHARS = 28;
+
+/**
+ * A category label on up to two lines, broken between words where it can,
+ * with an ellipsis when it is longer still (horizontal bars).
+ */
+export function wrapCategoryLabel(text: string, lineChars = CATEGORY_LABEL_LINE_CHARS): string {
+  if (text.length <= lineChars) return text;
+  const breakAt = (value: string) => {
+    const space = value.lastIndexOf(' ', lineChars);
+    return space > 0 ? space : lineChars;
+  };
+  const first = breakAt(text);
+  const rest = text.slice(first).trimStart();
+  const second =
+    rest.length <= lineChars ? rest : `${rest.slice(0, lineChars - 1).trimEnd()}\u2026`;
+  return `${text.slice(0, first).trimEnd()}\n${second}`;
 }
 
 const NUMERIC_X_KEY = '__x_numeric__';
@@ -292,6 +331,8 @@ export interface BuildSequentialChartModelInput {
   scale?: SequentialScale;
   /** The tab's chosen legend colours (issue 557). */
   legendColors?: LegendColors | null;
+  /** Horizontal bars, where the column is a category column. */
+  orientation?: SequentialOrientation;
 }
 
 /**
@@ -326,6 +367,17 @@ export interface SequentialChartModel {
    */
   scale: SequentialScale;
   availableScales: SequentialScale[];
+  /**
+   * Scales listed but not available with the current chart, with the reason:
+   * % of group needs side-by-side Bars.
+   */
+  disabledScales: Partial<Record<SequentialScale, string>>;
+  /** The orientation shown: horizontal only for bars of a category column. */
+  orientation: SequentialOrientation;
+  /** Whether the chart offers horizontal bars: a category column. */
+  supportsOrientation: boolean;
+  /** The text at the tip of a bar, when Show values is on (side-by-side bars). */
+  valueLabel: (seriesKey: string, row: Record<string, unknown>) => string;
   /** Rows counted in one group and period, also when the chart shows percentages (issue 269). */
   overviewValue: (row: Record<string, unknown>, seriesKey: string) => number;
   groups: SequentialChartGroup[];
@@ -669,6 +721,7 @@ export function buildSequentialChartModel({
   ungroupedLabel,
   scale: requestedScale = 'count',
   legendColors = null,
+  orientation: requestedOrientation = 'vertical',
 }: BuildSequentialChartModelInput): SequentialChartModel {
   const diagnostics: SequentialChartDiagnostic[] = [];
   const summary = buildSummary(parameters, fallbacks, diagnostics, buildReferenceSummary(results));
@@ -683,6 +736,10 @@ export function buildSequentialChartModel({
     (requestedChartType === 'line' || requestedChartType === 'area')
       ? 'bar'
       : requestedChartType;
+  // Horizontal bars suit category labels; a time or number axis stays across.
+  const supportsOrientation = summary.columnType === 'category';
+  const orientation: SequentialOrientation =
+    supportsOrientation && requestedOrientation === 'horizontal' ? 'horizontal' : 'vertical';
   const canonicalRows = normalizeRows(results, summary, diagnostics);
 
   const groupsById = new Map<
@@ -807,7 +864,14 @@ export function buildSequentialChartModel({
   // that meets the minimum group count, hidden ones included, so hiding a
   // group never changes a percentage. A period with no rows has none.
   const availableScales: SequentialScale[] = ['count'];
+  const disabledScales: Partial<Record<SequentialScale, string>> = {};
   if (filterEligibleGroupBases.length >= 2) availableScales.push('composition');
+  // % of group compares groups side by side; their values add up to nothing
+  // across groups, so stacked bars and areas would mislead.
+  if (summary.groupBy.length > 0 && filterEligibleGroupBases.length >= 1) {
+    if (chartType === 'bar') availableScales.push('percent-of-group');
+    else disabledScales['percent-of-group'] = PERCENT_OF_GROUP_NEEDS_BARS;
+  }
   if (summary.reference?.textColumn) {
     availableScales.push('per-million-words');
   }
@@ -828,6 +892,20 @@ export function buildSequentialChartModel({
         const count = row[group.id];
         if (typeof count !== 'number') return;
         row[`${COUNT_KEY_PREFIX}${group.id}`] = count;
+        row[group.id] = total > 0 ? (count / total) * 100 : null;
+      });
+    });
+  } else if (scale === 'percent-of-group') {
+    // Each group's rows in a period as a share of that group's rows in every
+    // period of the result: zooming and hiding groups change nothing, and
+    // groups merged by Ignore capitals share one total.
+    chartData.forEach((row) => {
+      filterEligibleGroupBases.forEach((group) => {
+        const count = row[group.id];
+        if (typeof count !== 'number') return;
+        const total = groupTotals.get(group.id) ?? 0;
+        row[`${COUNT_KEY_PREFIX}${group.id}`] = count;
+        row[`${DENOMINATOR_KEY_PREFIX}${group.id}`] = total;
         row[group.id] = total > 0 ? (count / total) * 100 : null;
       });
     });
@@ -992,17 +1070,30 @@ export function buildSequentialChartModel({
             rotate: 45,
           },
         }
-      : {
-          type: 'category',
-          axisLabel: {
-            formatter: (value) => String(categoryLabelFor(value)),
-            rotate: 45,
-            // Overlap hiding may drop any label, including the first or last
-            // period; always show both so the range is clear (issue 185).
-            showMinLabel: true,
-            showMaxLabel: true,
-          },
-        };
+      : orientation === 'horizontal'
+        ? {
+            // Down the side, first category at the top; each label reads
+            // across on up to two lines, the full value in the tooltip.
+            type: 'category',
+            inverse: true,
+            axisLabel: {
+              formatter: (value) => wrapCategoryLabel(String(categoryLabelFor(value))),
+              rotate: 0,
+              showMinLabel: true,
+              showMaxLabel: true,
+            },
+          }
+        : {
+            type: 'category',
+            axisLabel: {
+              formatter: (value) => String(categoryLabelFor(value)),
+              rotate: 45,
+              // Overlap hiding may drop any label, including the first or last
+              // period; always show both so the range is clear (issue 185).
+              showMinLabel: true,
+              showMaxLabel: true,
+            },
+          };
   const visibleGroups = groups.filter((group) => !group.hidden);
   const series: MultiSeriesChartSeries[] = visibleGroups.map((group) => ({
     key: group.id,
@@ -1060,6 +1151,11 @@ export function buildSequentialChartModel({
             : `${countText} (no rows in this period)`;
         }
         const denominator = row[`${DENOMINATOR_KEY_PREFIX}${seriesKey}`];
+        if (scale === 'percent-of-group') {
+          return typeof value === 'number' && typeof denominator === 'number'
+            ? `${countText} of ${denominator.toLocaleString()} rows (${value.toFixed(1)}%)`
+            : `${countText} (no rows in this group)`;
+        }
         const unit = scale === 'percent-of-rows' ? 'rows' : 'words';
         if (typeof value !== 'number' || typeof denominator !== 'number') {
           return `${countText} (no reference ${unit} in this period)`;
@@ -1072,6 +1168,22 @@ export function buildSequentialChartModel({
       },
     },
     availableScales,
+    disabledScales,
+    orientation,
+    supportsOrientation,
+    valueLabel: (seriesKey, row) => {
+      const value = row[seriesKey];
+      if (typeof value !== 'number' || !Number.isFinite(value)) return '';
+      if (scale === 'count') return value.toLocaleString();
+      if (scale === 'composition' || scale === 'percent-of-group') {
+        return `${String(Math.round(value))}%`;
+      }
+      const rate = value.toLocaleString(undefined, {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      });
+      return scale === 'percent-of-rows' ? `${rate}%` : rate;
+    },
     overviewValue: (row, seriesKey) => {
       const count = row[scale === 'count' ? seriesKey : `${COUNT_KEY_PREFIX}${seriesKey}`];
       return typeof count === 'number' ? count : 0;

@@ -36,6 +36,7 @@ import { buildSequentialChartExportMetadata } from './hooks/sequentialChartExpor
 import {
   buildSequentialChartModel,
   type ChartTypeOption,
+  type SequentialOrientation,
   type SequentialScale,
 } from './hooks/sequentialChartModel';
 import {
@@ -154,6 +155,7 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
   const savedScale = host.settings['sequential.scale'];
   const [scale, setScaleState] = useState<SequentialScale>(
     savedScale === 'composition' ||
+      savedScale === 'percent-of-group' ||
       savedScale === 'per-million-words' ||
       savedScale === 'percent-of-rows'
       ? savedScale
@@ -164,6 +166,23 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
   const setScale = (value: SequentialScale) => {
     setScaleState(value);
     host.setSetting('sequential.scale', value);
+  };
+  // Orientation and Show values, kept per tab like the chart type. The chosen
+  // values stay while the chart cannot use them (a date column, Stacked bars)
+  // and apply again when it can.
+  const [orientation, setOrientationState] = useState<SequentialOrientation>(
+    host.settings['sequential.orientation'] === 'horizontal' ? 'horizontal' : 'vertical',
+  );
+  const setOrientation = (value: SequentialOrientation) => {
+    setOrientationState(value);
+    host.setSetting('sequential.orientation', value);
+  };
+  const [showValues, setShowValuesState] = useState(
+    host.settings['sequential.showValues'] === 'true',
+  );
+  const setShowValues = (value: boolean) => {
+    setShowValuesState(value);
+    host.setSetting('sequential.showValues', value ? 'true' : 'false');
   };
   const chartControls = useSequentialChartControls(tabTaskId);
   const {
@@ -495,6 +514,7 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
     ungroupedLabel: resultNodeInfo?.name,
     scale,
     legendColors: host.legendColors,
+    orientation,
   });
   const { summary } = chartModel;
   // A colour chosen on the legend is saved with the tab (issue 557).
@@ -737,6 +757,9 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
             }}
             onXAxisTypeChange={setXAxisType}
             onScaleChange={setScale}
+            onOrientationChange={setOrientation}
+            showValues={showValues}
+            onShowValuesChange={setShowValues}
             onDownloadClick={() => {
               setDownloadDialogOpen(true);
             }}

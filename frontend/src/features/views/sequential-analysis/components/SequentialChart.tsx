@@ -24,6 +24,8 @@ interface SequentialChartProps {
   onUncasedChange: (value: boolean) => void;
   minimumGroupCount: number;
   onMinimumGroupCountChange: (value: number) => void;
+  /** Show values: each side-by-side bar's value at its tip. */
+  showValues?: boolean;
   onPeriodClick: (index: number, shiftHeld: boolean) => void;
   onClearSelection: () => void;
   dataResetKey: string;
@@ -65,6 +67,7 @@ export function SequentialChart({
   onUncasedChange,
   minimumGroupCount,
   onMinimumGroupCountChange,
+  showValues = false,
   onPeriodClick,
   onClearSelection,
   dataResetKey,
@@ -115,6 +118,8 @@ export function SequentialChart({
                   xAxis={model.xAxis}
                   height={chartHeight}
                   overviewValue={model.overviewValue}
+                  orientation={model.orientation}
+                  valueLabel={showValues ? model.valueLabel : undefined}
                   tooltip={{
                     labelFormatter: model.tooltip.labelFormatter,
                     valueFormatter: model.tooltip.valueFormatter,
@@ -129,7 +134,9 @@ export function SequentialChart({
                       color: 'var(--vscode-charts-foreground)',
                       align: 'left',
                     },
-                    ...(model.scale === 'composition' || model.scale === 'percent-of-rows'
+                    ...(model.scale === 'composition' ||
+                    model.scale === 'percent-of-group' ||
+                    model.scale === 'percent-of-rows'
                       ? {
                           min: 0,
                           // Stacked areas and bars of every group reach 100%.
@@ -174,7 +181,15 @@ export function SequentialChart({
           hiding a group does not change the others. A period with no rows is left blank.
         </p>
       ) : null}
+      {model.scale === 'percent-of-group' && !allGroupsFiltered ? (
+        <p className="mt-2 text-label-secondary text-description">
+          Each group adds up to 100% across all its periods, so groups of different sizes can be
+          compared. A group's total is its count in the list below; zooming or hiding a group does
+          not change any value.
+        </p>
+      ) : null}
       {model.scale !== 'composition' &&
+      model.scale !== 'percent-of-group' &&
       model.scale !== 'count' &&
       model.summary.reference &&
       !allGroupsFiltered ? (

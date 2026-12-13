@@ -85,6 +85,10 @@ export function runChartHtml(
       const values = spec.values ?? [];
       return (_item: unknown, params: { dataIndex?: number }) => values[params.dataIndex ?? -1];
     }
+    if (spec.kind === 'labels') {
+      const values = spec.values ?? [];
+      return (params: { dataIndex?: number }) => values[params.dataIndex ?? -1] ?? '';
+    }
     if (spec.kind === 'lookup') {
       const labels = spec.labels ?? {};
       return (value: unknown) => labels[String(value)] ?? String(value);
