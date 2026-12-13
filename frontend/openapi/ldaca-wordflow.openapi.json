@@ -6173,7 +6173,7 @@
       },
       "DuplicateColumnNodeEditRequest": {
         "additionalProperties": false,
-        "description": "Copy one column; the copy sits right of it as ``<name> copy`` (issue 143).",
+        "description": "Copy one column; the copy sits right of it (issue 143).\n\nIt is named ``output_column`` when given, otherwise like a copied file:\n``<name> copy``, then ``<name> copy 2`` (issue 566 follow-up).",
         "properties": {
           "column": {
             "maxLength": 200,
@@ -6186,6 +6186,19 @@
             "default": "duplicate_column",
             "title": "Kind",
             "type": "string"
+          },
+          "output_column": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Column"
           }
         },
         "required": [
@@ -14670,7 +14683,7 @@
   "info": {
     "description": "Workspace-oriented text analysis API",
     "title": "Wordflow API",
-    "version": "0.7.24"
+    "version": "0.7.25"
   },
   "openapi": "3.1.0",
   "paths": {

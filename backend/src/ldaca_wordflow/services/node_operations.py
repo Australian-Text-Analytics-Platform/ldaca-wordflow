@@ -327,7 +327,14 @@ def build_edited_lazyframe(
         names = node.data.collect_schema().names()
         if request.column not in names:
             raise InvalidInputError("Duplicate column is not present on the Data Block")
-        copy_name = duplicate_column_name(request.column, names)
+        if request.output_column is None:
+            copy_name = duplicate_column_name(request.column, names)
+        else:
+            copy_name = request.output_column.strip()
+            if not copy_name:
+                raise InvalidInputError("New column name cannot be blank")
+            if copy_name in names:
+                raise InvalidInputError("New column name already exists on the Data Block")
         edited = node.data.with_columns(pl.col(request.column).alias(copy_name))
         return _place_right_of(edited, request.column, [copy_name]), None
 

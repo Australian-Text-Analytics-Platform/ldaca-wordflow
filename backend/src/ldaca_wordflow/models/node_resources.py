@@ -275,10 +275,15 @@ class DeleteColumnsNodeEditRequest(_StrictRequest):
 
 
 class DuplicateColumnNodeEditRequest(_StrictRequest):
-    """Copy one column; the copy sits right of it as ``<name> copy`` (issue 143)."""
+    """Copy one column; the copy sits right of it (issue 143).
+
+    It is named ``output_column`` when given, otherwise like a copied file:
+    ``<name> copy``, then ``<name> copy 2`` (issue 566 follow-up).
+    """
 
     kind: Literal["duplicate_column"] = "duplicate_column"
     column: str = Field(min_length=1, max_length=200)
+    output_column: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 CleanTextOperation = Literal[

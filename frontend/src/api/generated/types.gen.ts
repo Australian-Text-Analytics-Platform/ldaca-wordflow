@@ -3214,7 +3214,10 @@ export type DtypeNormalizationChange = {
 /**
  * DuplicateColumnNodeEditRequest
  *
- * Copy one column; the copy sits right of it as ``<name> copy`` (issue 143).
+ * Copy one column; the copy sits right of it (issue 143).
+ *
+ * It is named ``output_column`` when given, otherwise like a copied file:
+ * ``<name> copy``, then ``<name> copy 2`` (issue 566 follow-up).
  */
 export type DuplicateColumnNodeEditRequest = {
     /**
@@ -3225,6 +3228,10 @@ export type DuplicateColumnNodeEditRequest = {
      * Kind
      */
     kind?: 'duplicate_column';
+    /**
+     * Output Column
+     */
+    output_column?: string | null;
 };
 
 /**
