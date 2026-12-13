@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import type * as ReactModule from 'react';
 import type { TokenFrequencyResponse } from '@/api';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { TokenFrequencyResultsPanel } from '../TokenFrequencyResultsPanel';
@@ -9,9 +10,10 @@ vi.mock('@/components/help/HelpIcon', () => ({ default: () => null }));
 vi.mock('@/features/views/common/hooks/useDetectedColumnLanguage', () => ({
   useDetectedColumnLanguage: () => ({ detectedLanguage: null, isDetecting: false }),
 }));
-const { singleSectionSpy, unifiedSectionSpy } = vi.hoisted(() => ({
+const { singleSectionSpy, unifiedSectionSpy, unifiedSectionMountSpy } = vi.hoisted(() => ({
   singleSectionSpy: vi.fn(),
   unifiedSectionSpy: vi.fn(),
+  unifiedSectionMountSpy: vi.fn(),
 }));
 
 vi.mock('../../results/TokenFrequencySingleTokenSection', () => ({
@@ -20,12 +22,17 @@ vi.mock('../../results/TokenFrequencySingleTokenSection', () => ({
     return null;
   },
 }));
-vi.mock('../../results/TokenFrequencyUnifiedTokenSection', () => ({
-  TokenFrequencyUnifiedTokenSection: (props: unknown) => {
-    unifiedSectionSpy(props);
-    return null;
-  },
-}));
+vi.mock('../../results/TokenFrequencyUnifiedTokenSection', async () => {
+  const { useState } = await vi.importActual<typeof ReactModule>('react');
+  return {
+    TokenFrequencyUnifiedTokenSection: (props: unknown) => {
+      // Runs once per mount, as the section's own typed-minimum state does.
+      useState(() => unifiedSectionMountSpy());
+      unifiedSectionSpy(props);
+      return null;
+    },
+  };
+});
 
 const baseProps = {
   results: { statistics: [] } as unknown as TokenFrequencyResponse,
@@ -257,5 +264,31 @@ describe('TokenFrequencyResultsPanel stop words', () => {
     await user.click(screen.getByRole('switch', { name: 'Enable stop words' }));
     expect(onStopWordsEnabledChange).toHaveBeenCalledWith(true);
     expect(screen.getByRole('textbox', { name: 'Stop words filter (0)' })).toBeInTheDocument();
+  });
+
+  describe('TokenFrequencyResultsPanel Juxtorpus minimum', () => {
+    it('remounts the Juxtorpus section for each new result, so every run starts automatic (issue 565)', () => {
+      unifiedSectionMountSpy.mockClear();
+      const { rerender } = render(
+        <TooltipProvider>
+          <TokenFrequencyResultsPanel {...baseProps} resultKey="run-1" />
+        </TooltipProvider>,
+      );
+      expect(unifiedSectionMountSpy).toHaveBeenCalledTimes(1);
+
+      rerender(
+        <TooltipProvider>
+          <TokenFrequencyResultsPanel {...baseProps} resultKey="run-1" effectiveTokenLimit={30} />
+        </TooltipProvider>,
+      );
+      expect(unifiedSectionMountSpy).toHaveBeenCalledTimes(1);
+
+      rerender(
+        <TooltipProvider>
+          <TokenFrequencyResultsPanel {...baseProps} resultKey="run-2" />
+        </TooltipProvider>,
+      );
+      expect(unifiedSectionMountSpy).toHaveBeenCalledTimes(2);
+    });
   });
 });

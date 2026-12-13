@@ -37,6 +37,8 @@ interface NudgeCardProps {
    * 414). The card closes once it is applied.
    */
   action?: { label: string; onApply: () => void };
+  /** Outlines these instead of the suggestion's own targets, a subset that applies now. */
+  targets?: readonly string[];
   className?: string;
 }
 
@@ -73,16 +75,18 @@ function NudgeCardOccurrence({
   detail,
   title,
   action,
+  targets: targetsNow,
   className,
 }: Omit<NudgeCardProps, 'occurrence'>) {
   const nudge: NudgeDefinition = NUDGES[id];
+  const targets = targetsNow ?? nudge.targets;
   const startSettingsWalk = useSettingsWalk();
   // Maximised results hide the parameters a suggestion may point at. The
   // page is read here, while rendering, because nothing else says whether a
   // target is in the results (still drawn) or in the hidden parameters.
   const resultsMaximised = useLayoutFocusStore((state) => state.maximised === 'analysis');
   const restoreLayout = useLayoutFocusStore((state) => state.restore);
-  const settingsHidden = resultsMaximised && hasHiddenNudgeTarget(nudge.targets);
+  const settingsHidden = resultsMaximised && hasHiddenNudgeTarget(targets);
   // In Basic the advanced settings a suggestion points at are hidden; once
   // Advanced is on they mount and the outline lands on them.
   const toolMode = useToolModeContext();
@@ -95,7 +99,7 @@ function NudgeCardOccurrence({
   useEffect(() => {
     if (phase !== 'shown') return;
     // Brought into view once, when the suggestion appears (Chao, issue 360).
-    const release = outlineNudgeTargets(nudge.targets, {
+    const release = outlineNudgeTargets(targets, {
       untilReleased: true,
       scroll: !revealed.current,
     });

@@ -56,6 +56,9 @@ export interface TokenFrequencyStatisticsEntry {
   log_ratio?: number | string | null;
   odds_ratio?: number | string | null;
   significance?: string;
+  /** Tokens in each Data Block, the same on every row; Int64 arrives as text. */
+  reference_total?: number | string | null;
+  study_total?: number | string | null;
 }
 
 export type TokenFrequencyResponse = Omit<TokenFrequencyResult, 'tables'> & {
