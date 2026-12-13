@@ -16,6 +16,8 @@ You can break a single trend into multiple lines by grouping on one or more cate
 
 Use the Data Block selector to pick the corpus you want to analyse. Only one Data Block can be selected at a time.
 
+**Colour**, beside the column, shows the Data Block's colour; click it to choose another. The chart is drawn in this colour when nothing is grouped, and the Data Block keeps it on the Project Graph and in other tools. A Data Block without a colour shows the one it will get when you choose **Run**.
+
 <h3 id="help-sequential-time-column">Step 2: Choose a time, number or category column</h3>
 
 The **Time, number or category column** dropdown lists every column in the selected Data Block that holds a date and time, date, elapsed time, whole number, decimal, or category value. Pick the column that represents the order or time axis you want to plot along. Dates and elapsed times come first in the list, then numbers, then categories.
@@ -257,7 +259,8 @@ columns, and is used in downloads too.
 Without grouping, the one line, area or set of bars is the Data Block itself
 and is drawn in the Data Block's colour, the colour it has on the Project
 Graph. A Data Block without a colour gets one on its first run, as in the other
-tools. Changing that colour in the legend changes the Data Block's colour, on
+tools. Changing that colour in the legend, or with **Colour** in
+[Step 1](#help-sequential-data-block), changes the Data Block's colour, on
 the Project Graph and in other tools too.
 Hidden groups retain their count and share, show **Hidden**, and use a strikethrough
 label with reduced opacity.

@@ -406,6 +406,7 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
   // tools, so the colour also marks it as used (issue 568). Ungrouped, the
   // chart draws in that colour.
   const {
+    defaultPalette,
     nodeColors,
     setNodeColor: setActiveNodeColor,
     ensureNodeColors,
@@ -740,6 +741,9 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
           >
             <SequentialAnalysisParameterPanel
               nodeInputs={nodeInputs}
+              defaultPalette={defaultPalette}
+              nodeColors={nodeColors}
+              onNodeColorChange={setActiveNodeColor}
               onColumnChange={(nodeId, column) => {
                 setNodeColumnSelection(nodeId, column);
                 setTimeColumn(column);
