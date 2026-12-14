@@ -228,7 +228,8 @@ export function SequentialAnalysisResultsPanel({
               {/* Show as: counts, composition (two or more groups that meet the
                   minimum group count, issue 219), % of group (side-by-side
                   bars of a grouped result; listed but disabled with other
-                  charts), or a rate against the reference Data Block the
+                  charts; % of all rows with any chart when nothing is
+                  grouped), or a rate against the reference Data Block the
                   result was run with. */}
               {listedScales.length > 1 ? (
                 <div className="flex shrink-0 items-center gap-2">
@@ -237,7 +238,7 @@ export function SequentialAnalysisResultsPanel({
                     <HelpIcon
                       targetKey="analysis.sequential-analysis.show-as"
                       label="About Show as"
-                      tooltip="Row count: the rows in each period. Composition: each group's share of its period. % of group: each group's share of its own rows, with Bars. Per million words and % of reference rows: rates against the reference Data Block."
+                      tooltip="Row count: the rows in each period. Composition: each group's share of its period. % of group: each group's share of its own rows, with Bars; with no groups, % of all rows. Per million words and % of reference rows: rates against the reference Data Block."
                       className="size-5 shrink-0 text-description"
                     />
                   </span>
@@ -255,7 +256,7 @@ export function SequentialAnalysisResultsPanel({
                         const reason = model.disabledScales[scale];
                         return (
                           <SelectItem key={scale} value={scale} disabled={reason !== undefined}>
-                            {SEQUENTIAL_SCALE_LABELS[scale]}
+                            {model.scaleLabels[scale]}
                             {reason ? <span className="text-description"> ({reason})</span> : null}
                           </SelectItem>
                         );

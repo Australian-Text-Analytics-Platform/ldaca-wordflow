@@ -641,7 +641,9 @@ describe('buildSequentialChartModel', () => {
         },
         { scale: 'composition' },
       );
-      expect(ungrouped.availableScales).toEqual(['count']);
+      // Every period would read 100%; % of all rows is offered instead.
+      expect(ungrouped.availableScales).toEqual(['count', 'percent-of-group']);
+      expect(ungrouped.scale).toBe('count');
     });
   });
 
@@ -1400,13 +1402,49 @@ describe('buildSequentialChartModel', () => {
 
       // A category column turns Line into Bars, so it is offered there.
       expect(build(results, { chartType: 'line' }).availableScales).toContain('percent-of-group');
-      // Nothing grouped: not offered at all.
-      const ungrouped = build(
-        { data: [datetime('A', '2024-01', 2)], analysis_params: { column_type: 'datetime' } },
-        { chartType: 'bar' },
+      // Nothing grouped: offered as % of all rows with every chart.
+      for (const chartType of ['line', 'bar', 'stacked-bar', 'area'] as const) {
+        const ungrouped = build(
+          { data: [datetime('A', '2024-01', 2)], analysis_params: { column_type: 'datetime' } },
+          { chartType },
+        );
+        expect(ungrouped.availableScales).toContain('percent-of-group');
+        expect(ungrouped.disabledScales).toEqual({});
+      }
+    });
+
+    it('reads % of all rows when nothing is grouped: each period of all the rows', () => {
+      const period = (time: number, count: number) => ({
+        time_period: time,
+        time_period_formatted: String(time),
+        period_start: time,
+        period_end: time + 1,
+        sequential_count: count,
+      });
+      const model = build(
+        {
+          data: [period(0, 1), period(1, 3), period(2, 996)],
+          analysis_params: { column_type: 'numeric', numeric_interval: 1 },
+        },
+        { chartType: 'line', scale: 'percent-of-group', ungroupedLabel: 'Speeches' },
       );
-      expect(ungrouped.availableScales).not.toContain('percent-of-group');
-      expect(ungrouped.disabledScales).toEqual({});
+      expect(model.scale).toBe('percent-of-group');
+      expect(model.scaleLabels['percent-of-group']).toBe('% of all rows');
+      expect(model.axisName).toBe('% of all rows');
+      const key = model.groups[0]?.id ?? '';
+      expect(model.chartData.map((row) => row[key])).toEqual([0.1, 0.3, 99.6]);
+      expect(model.tooltip.valueFormatter(key, model.chartData[1] ?? {})).toBe(
+        '3 of 1,000 rows (0.3%)',
+      );
+      // A share under 1% keeps one decimal on the bar, so it does not read 0%.
+      expect(model.valueLabel(key, model.chartData[0] ?? {})).toBe('0.1%');
+      expect(model.valueLabel(key, model.chartData[2] ?? {})).toBe('100%');
+    });
+
+    it('keeps the name % of group when grouped', () => {
+      const model = build(results, { chartType: 'bar', scale: 'percent-of-group' });
+      expect(model.scaleLabels['percent-of-group']).toBe('% of group');
+      expect(model.axisName).toBe('% of group');
     });
 
     it('keeps every value when a group is hidden', () => {

@@ -41,13 +41,18 @@ export const SEQUENTIAL_SCALE_LABELS: Record<SequentialScale, string> = {
   'percent-of-rows': '% of reference rows',
 };
 /** The value axis title for each scale. */
-export const SEQUENTIAL_SCALE_AXIS_NAMES: Record<SequentialScale, string> = {
+const SEQUENTIAL_SCALE_AXIS_NAMES: Record<SequentialScale, string> = {
   count: 'Rows',
   composition: '% of period',
   'percent-of-group': '% of group',
   'per-million-words': 'Per million words',
   'percent-of-rows': '% of reference rows',
 };
+/**
+ * % of group when nothing is grouped: the whole result is the one group, so
+ * each period is its share of all the rows.
+ */
+const PERCENT_OF_ALL_ROWS = '% of all rows';
 /** Why a scale is listed but cannot be chosen with the current chart. */
 const PERCENT_OF_GROUP_NEEDS_BARS = 'with Bars only';
 const SCALE_FACTORS: Record<
@@ -392,6 +397,10 @@ export interface SequentialChartModel {
    * % of group needs side-by-side Bars.
    */
   disabledScales: Partial<Record<SequentialScale, string>>;
+  /** Each scale's name in Show as: % of group reads % of all rows ungrouped. */
+  scaleLabels: Record<SequentialScale, string>;
+  /** The value axis title of the scale shown. */
+  axisName: string;
   /** The orientation shown: horizontal only for bars of a category column. */
   orientation: SequentialOrientation;
   /** Whether the chart offers horizontal bars: a category column. */
@@ -888,9 +897,11 @@ export function buildSequentialChartModel({
   const disabledScales: Partial<Record<SequentialScale, string>> = {};
   if (filterEligibleGroupBases.length >= 2) availableScales.push('composition');
   // % of group compares groups side by side; their values add up to nothing
-  // across groups, so stacked bars and areas would mislead.
-  if (summary.groupBy.length > 0 && filterEligibleGroupBases.length >= 1) {
-    if (chartType === 'bar') availableScales.push('percent-of-group');
+  // across groups, so stacked bars and areas would mislead. Ungrouped, the
+  // whole result is one group, % of all rows, and any chart shows it.
+  const ungrouped = summary.groupBy.length === 0;
+  if (filterEligibleGroupBases.length >= 1) {
+    if (ungrouped || chartType === 'bar') availableScales.push('percent-of-group');
     else disabledScales['percent-of-group'] = PERCENT_OF_GROUP_NEEDS_BARS;
   }
   if (summary.reference?.textColumn) {
@@ -1193,6 +1204,13 @@ export function buildSequentialChartModel({
     },
     availableScales,
     disabledScales,
+    scaleLabels: ungrouped
+      ? { ...SEQUENTIAL_SCALE_LABELS, 'percent-of-group': PERCENT_OF_ALL_ROWS }
+      : SEQUENTIAL_SCALE_LABELS,
+    axisName:
+      ungrouped && scale === 'percent-of-group'
+        ? PERCENT_OF_ALL_ROWS
+        : SEQUENTIAL_SCALE_AXIS_NAMES[scale],
     orientation,
     supportsOrientation,
     valueLabel: (seriesKey, row) => {
@@ -1200,7 +1218,9 @@ export function buildSequentialChartModel({
       if (typeof value !== 'number' || !Number.isFinite(value)) return '';
       if (scale === 'count') return value.toLocaleString();
       if (scale === 'composition' || scale === 'percent-of-group') {
-        return `${String(Math.round(value))}%`;
+        // Whole percentages, but a small share under 1% keeps one decimal
+        // so it does not read 0%.
+        return value > 0 && value < 0.95 ? `${value.toFixed(1)}%` : `${String(Math.round(value))}%`;
       }
       const rate = value.toLocaleString(undefined, {
         minimumFractionDigits: 1,

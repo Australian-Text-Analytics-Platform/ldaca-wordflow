@@ -50,7 +50,15 @@ export function buildSequentialChartExportMetadata({
     ...(model.scale === 'composition'
       ? [{ label: 'Values', value: 'Percentage of all rows in each period' }]
       : model.scale === 'percent-of-group'
-        ? [{ label: 'Values', value: "Percentage of each group's rows" }]
+        ? [
+            {
+              label: 'Values',
+              value:
+                summary.groupBy.length === 0
+                  ? 'Percentage of all rows in the result'
+                  : "Percentage of each group's rows",
+            },
+          ]
         : model.scale === 'per-million-words'
           ? [
               {

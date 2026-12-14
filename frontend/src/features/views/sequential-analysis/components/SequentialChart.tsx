@@ -8,7 +8,6 @@ import { MultiSeriesChart } from '@/features/views/common/components/MultiSeries
 import { FilterableSeriesControls } from '@/features/views/common/components/FilterableSeriesControls';
 import { Input } from '@/components/ui/input';
 import {
-  SEQUENTIAL_SCALE_AXIS_NAMES,
   minimumGroupCountTooltip,
   referenceNote,
   type SequentialReferenceSummary,
@@ -127,7 +126,7 @@ export function SequentialChart({
                   yAxis={{
                     // Trends counts rows: documents for a corpus, matches for a
                     // Concordance Data Block (issue 346).
-                    name: SEQUENTIAL_SCALE_AXIS_NAMES[model.scale],
+                    name: model.axisName,
                     nameLocation: 'end',
                     nameGap: 8,
                     nameTextStyle: {
@@ -183,9 +182,9 @@ export function SequentialChart({
       ) : null}
       {model.scale === 'percent-of-group' && !allGroupsFiltered ? (
         <p className="mt-2 text-label-secondary text-description">
-          Each group adds up to 100% across all its periods, so groups of different sizes can be
-          compared. A group's total is its count in the list below; zooming or hiding a group does
-          not change any value.
+          {model.summary.groupBy.length === 0
+            ? 'Each period shows its share of all the rows in the result, so the periods add up to 100%. Zooming does not change any value.'
+            : "Each group adds up to 100% across all its periods, so groups of different sizes can be compared. A group's total is its count in the list below; zooming or hiding a group does not change any value."}
         </p>
       ) : null}
       {model.scale !== 'composition' &&
