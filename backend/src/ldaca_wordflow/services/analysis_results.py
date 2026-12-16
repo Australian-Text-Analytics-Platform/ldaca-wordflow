@@ -728,6 +728,7 @@ class AnalysisResultService:
         input_snapshot: _QueryInputSnapshot | None = None
         # Labels this Preview already received, kept with its Tab.
         known_preview_labels: dict[int, str | None] = {}
+        known_preview_notes: dict[int, str] = {}
         try:
             async with self._analyses.successful_record_context(
                 user_id,
@@ -810,6 +811,7 @@ class AnalysisResultService:
                     )
                     if kept is not None and kept.analysis_id == record.id:
                         known_preview_labels = dict(kept.labels)
+                        known_preview_notes = dict(kept.notes)
 
             if isinstance(effective_query, TopicModelingResultQuery):
                 topic_stored = TopicModelingStoredResult.model_validate(stored)
@@ -862,17 +864,18 @@ class AnalysisResultService:
                     # A server AI provider's Preview is bound to this user.
                     return await server_ai.bind_credential(resolved, user_id, "preview")
 
-                payload, new_labels = await _query_annotation_snapshot(
+                payload, new_labels, new_notes = await _query_annotation_snapshot(
                     input_snapshot.path,
                     request,
                     effective_query,
                     credential,
                     known_preview_labels,
+                    known_preview_notes,
                 )
                 if new_labels:
                     try:
                         await self._analyses.save_annotation_preview_labels(
-                            user_id, workspace_id, analysis_id, new_labels
+                            user_id, workspace_id, analysis_id, new_labels, new_notes
                         )
                     except Exception:  # noqa: BLE001 - the page is shown regardless
                         logger.warning(
@@ -1819,11 +1822,13 @@ async def _query_annotation_snapshot(
     query: AnnotationResultQuery,
     credential: Callable[[], Awaitable[str | None]],
     known_labels: dict[int, str | None],
-) -> tuple[dict[str, JsonData], dict[int, str | None]]:
-    """One Preview page, and the labels newly received for it.
+    known_notes: dict[int, str] | None = None,
+) -> tuple[dict[str, JsonData], dict[int, str | None], dict[int, str]]:
+    """One Preview page, and the labels and notes newly received for it.
 
     Rows whose labels the Preview already received are not sent again; a page
-    whose rows all have them needs no provider request (or API key).
+    whose rows all have them needs no provider request (or API key). A row's
+    Model's note (issue 430) is kept and shown with its label.
     """
     source = load_snapshot_node(snapshot_dir, request.node_id)
     schema = source.data.collect_schema()
@@ -1848,8 +1853,9 @@ async def _query_annotation_snapshot(
         offset for offset in range(len(texts)) if start + offset not in known_labels
     ]
     new_labels: dict[int, str | None] = {}
+    new_notes: dict[int, str] = {}
     if missing:
-        received = await _annotate_preview_rows(
+        received, received_notes = await _annotate_preview_rows(
             snapshot_dir,
             request,
             [texts[offset] for offset in missing],
@@ -1859,6 +1865,12 @@ async def _query_annotation_snapshot(
             start + offset: received[position]
             for position, offset in enumerate(missing)
         }
+        new_notes = {
+            start + offset: received_notes[position]
+            for position, offset in enumerate(missing)
+            if position in received_notes
+        }
+    notes = {**(known_notes or {}), **new_notes}
     labels = [
         known_labels[start + offset]
         if start + offset in known_labels
@@ -1879,13 +1891,18 @@ async def _query_annotation_snapshot(
                 "rows": rows,
                 "labels": [
                     {"row_index": start + offset, "label": label}
+                    | (
+                        {"note": notes[start + offset]}
+                        if start + offset in notes
+                        else {}
+                    )
                     for offset, label in enumerate(labels)
                 ],
                 "query": query.model_dump(mode="json", exclude={"api_key"}),
             },
         },
     )
-    return payload, new_labels
+    return payload, new_labels, new_notes
 
 
 async def _annotate_preview_rows(
@@ -1893,8 +1910,12 @@ async def _annotate_preview_rows(
     request: AnnotationAnalysisRequest,
     texts: list[str],
     credential: str | None,
-) -> dict[int, str | None]:
-    """Classify Preview texts with the request's examples; labels by position."""
+) -> tuple[dict[int, str | None], dict[int, str]]:
+    """Classify Preview texts with the request's examples.
+
+    Returns the labels by position, and the Model's notes for the positions
+    that have one.
+    """
 
     examples = []
     if request.example_node_id is not None:
@@ -1912,7 +1933,7 @@ async def _annotate_preview_rows(
             random_seed=request.example_random_seed,
         )
     try:
-        labels = await annotate_preview(
+        labels, notes = await annotate_preview(
             request,
             credential,
             texts,
@@ -1930,7 +1951,9 @@ async def _annotate_preview_rows(
             provider=request.provider,
             model=request.model,
         ) from exc
-    return dict(enumerate(labels))
+    return dict(enumerate(labels)), {
+        position: note for position, note in enumerate(notes) if note is not None
+    }
 
 
 def _remove_query_root(root: Path) -> None:

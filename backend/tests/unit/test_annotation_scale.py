@@ -163,7 +163,7 @@ async def test_preview_and_run_rate_on_the_scale_with_level_examples_only(
         AnnotationExample(text="an off-scale example", label="Sarcasm"),
     ]
 
-    assert await annotate_preview(request, "key", ["one"], examples) == ["High"]
+    assert await annotate_preview(request, "key", ["one"], examples) == (["High"], [None])
     await annotate_all(
         AnnotationRunAllAnalysisRequest(source=request, batch_size=1), "key", ["two"], examples
     )

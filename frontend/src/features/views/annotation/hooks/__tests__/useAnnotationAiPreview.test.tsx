@@ -174,4 +174,44 @@ describe('useAnnotationAiPreview', () => {
     await waitFor(() => expect(queryPreview).toHaveBeenCalledTimes(3));
     expect(queryPreview.mock.calls.map(([request]) => request.page)).toEqual([1, 2, 1]);
   });
+
+  it("returns the Model's notes of a Preview that asked for them (issue 430)", async () => {
+    queryPreview.mockResolvedValue({
+      data: {
+        kind: 'annotation',
+        result: {
+          variant: 'queried',
+          node_id: 'node-1',
+          rows: [
+            { text: 'hello', label: null },
+            { text: 'bye', label: null },
+          ],
+          labels: [
+            { row_index: 0, label: 'greeting', note: 'Fits greeting and other.' },
+            { row_index: 1, label: 'other' },
+          ],
+          total_rows: 2,
+          page: 1,
+          page_size: 10,
+          query: { kind: 'annotation', page: 1, page_size: 10 },
+        },
+      },
+    });
+    const { result } = renderHook(() => useAnnotationAiPreview({ ...args, notes: true }), {
+      wrapper,
+    });
+
+    await waitFor(() =>
+      expect(result.current.predictions.notes).toEqual(['Fits greeting and other.', null]),
+    );
+    expect(result.current.columns.note).toBe('label_model_note');
+  });
+
+  it('names no notes column for a Preview that asked for none', async () => {
+    const { result } = renderHook(() => useAnnotationAiPreview(args), { wrapper });
+
+    await waitFor(() => expect(result.current.predictions.labels).toEqual(['greeting']));
+    expect(result.current.columns.note).toBeNull();
+    expect(result.current.predictions.notes).toEqual([null]);
+  });
 });

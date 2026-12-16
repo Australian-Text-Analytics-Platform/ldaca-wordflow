@@ -70,6 +70,7 @@ import { CurrentAnnotationValueItem } from './CurrentAnnotationValueItem';
 import { toastError } from '@/lib/toastError';
 import { annotationCellText } from '../annotationCellText';
 import { isLabelColumnField } from '../labelColumns';
+import { annotationNoteColumn } from '../modelNotes';
 
 const ANNOTATION_RESULT_PAGE_SIZE = 10;
 // Radix `Select` rejects an empty-string item value, so the "clear" option uses
@@ -248,17 +249,26 @@ export function AnnotationResultsPanel({
   );
   // The result columns' types, for the type symbols in the column menus.
   const resultColumnFields = columnFieldsOf(resultsQuery.data?.schema ?? []);
+  // The Model's notes are sentences, not codes: never a correction or a
+  // Compare to column (issue 430).
+  const noteColumn = annotationNoteColumn(annotationColumn);
   const availableCorrectionColumns = resultsQuery.data
     ? (dataColumns?.filter(
         (column) =>
-          column !== textColumn && column !== annotationColumn && labelColumnSet.has(column),
+          column !== textColumn &&
+          column !== annotationColumn &&
+          column !== noteColumn &&
+          labelColumnSet.has(column),
       ) ?? [])
     : null;
   // The Compare to menu lists the correction column too, greyed out.
   const comparisonMenuColumns =
     dataColumns?.filter(
       (column) =>
-        column !== textColumn && column !== annotationColumn && labelColumnSet.has(column),
+        column !== textColumn &&
+        column !== annotationColumn &&
+        column !== noteColumn &&
+        labelColumnSet.has(column),
     ) ?? [];
   const availableComparisonColumns = comparisonMenuColumns.filter(
     (column) => column !== correctionColumn,
@@ -720,6 +730,8 @@ export function AnnotationResultsPanel({
                                       rowPosition,
                                       resolved,
                                       classOptions,
+                                      // A label changed by hand loses its Model's note.
+                                      ...(dataColumns?.includes(noteColumn) ? [noteColumn] : []),
                                     ),
                                   )
                                   .then(() => {

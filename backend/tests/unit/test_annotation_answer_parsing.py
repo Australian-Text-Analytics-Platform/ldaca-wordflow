@@ -98,7 +98,7 @@ async def test_each_batch_asks_for_its_own_count_and_example_labels() -> None:
         async def list_models(self, api_key) -> list[str]:
             return []
 
-    labels = await _annotate_batch(
+    labels, _notes = await _annotate_batch(
         _Adapter(),
         "model",
         None,

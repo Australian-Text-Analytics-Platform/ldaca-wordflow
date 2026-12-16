@@ -301,7 +301,7 @@ def test_repeated_texts_are_sent_once_and_labels_saved_as_batches_return(
     async def fake_annotate_all(_request, _key, texts, *, labels_callback=None, **_kwargs):
         sent.append(list(texts))
         assert labels_callback is not None
-        labels_callback(texts[:2], ["negative", "retweet"])
+        labels_callback(texts[:2], ["negative", "retweet"], [None, None])
         return AnnotationAllResult(
             labels=["negative", "retweet", None],
             failed_rows=[False, False, True],

@@ -399,6 +399,10 @@ class _AnnotationInferenceFields(AnnotationProviderSnapshot):
     max_retries_per_batch: int = Field(default=2, ge=0, le=10)
     reasoning_enabled: bool = False
     reasoning_effort: Literal["low", "medium", "high"] = "medium"
+    # Ask the model for a short note with each label it was unsure of (issue
+    # 430). Left out of stored records when false, like task_context, so
+    # earlier versions still read Projects that don't use it.
+    notes: bool = Field(default=False, exclude_if=lambda value: value is False)
 
     @model_validator(mode="after")
     def validate_annotation_fields(self) -> _AnnotationInferenceFields:

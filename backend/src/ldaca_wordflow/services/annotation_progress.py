@@ -9,6 +9,11 @@ it, and the Annotation tab can write its labels into the column.
 When the annotation column is a category, so is the block's: its order is the
 Codebook's, which the column then takes for the codes that are new to it
 (issue 574).
+
+A run that asks for the Model's notes (issue 430) keeps them in a third
+column, named as the source's notes column is. Writing the labels back writes
+each row's note with its label: the saved note, or empty when the run asked
+for none.
 """
 
 from __future__ import annotations
@@ -18,7 +23,7 @@ from pathlib import Path
 
 import polars as pl
 
-from ..domain.annotation import annotation_category_order
+from ..domain.annotation import annotation_category_order, annotation_note_column
 from ..domain.workspace import AnalysisRecord, Node, Workspace
 from ..domain.workspace.analysis import AnnotationRunAllAnalysisRequest
 from ..domain.workspace.provenance import (
@@ -40,6 +45,7 @@ def save_annotation_progress(
     workspace_path: Path,
     record: AnalysisRecord,
     labels: dict[str, str | None],
+    notes: dict[str, str] | None = None,
 ) -> Path | None:
     """Create or refresh the run's label Data Block; returns the file written.
 
@@ -75,6 +81,14 @@ def save_annotation_progress(
         },
         schema={source.text_column: pl.String, source.annotation_column: label_dtype},
     )
+    if source.notes:
+        frame = frame.with_columns(
+            pl.Series(
+                name=annotation_note_column(source.annotation_column),
+                values=[(notes or {}).get(text) for text in labels],
+                dtype=pl.String,
+            )
+        )
     data_dir = workspace_path / "data"
     mkdir_durable(data_dir)
     # A new file per refresh: the previous one is collected once unreferenced.
@@ -151,7 +165,13 @@ def apply_annotation_progress(
         raise InvalidInputError("The annotated Data Block is no longer in the Project.")
     column = operation.annotation_column
     labels = progress.data.collect()
-    text_column = next(name for name in labels.columns if name != column)
+    note_column = annotation_note_column(column)
+    text_column = next(
+        name for name in labels.columns if name not in {column, note_column}
+    )
+    # A run that asked for notes saved them; one that did not empties the
+    # notes of the rows it labels (issue 430).
+    saved_notes = note_column in labels.columns
     schema = source.data.collect_schema()
     if text_column not in schema or column not in schema:
         raise InvalidInputError(
@@ -167,6 +187,11 @@ def apply_annotation_progress(
     saved = labels.select(
         pl.col(text_column).cast(pl.String),
         saved_label.alias("__saved_label__"),
+        (
+            pl.col(note_column).cast(pl.String)
+            if saved_notes
+            else pl.lit(None, dtype=pl.String)
+        ).alias("__saved_note__"),
     ).unique(subset=text_column, keep="last")
     if isinstance(target, pl.Enum):
         saved_dtype = labels.schema[column]
@@ -187,12 +212,26 @@ def apply_annotation_progress(
     if joined.height != frame.height:
         raise InvalidInputError("The saved labels could not be matched to single rows.")
     written = int(joined["__saved_label__"].is_not_null().sum())
-    result = joined.with_columns(
+    columns = list(frame.columns)
+    edited = [
         pl.when(pl.col("__saved_label__").is_not_null())
         .then(pl.col("__saved_label__").cast(target))
         .otherwise(pl.col(column).cast(target))
         .alias(column)
-    ).select(frame.columns)
+    ]
+    has_note_column = schema.get(note_column) == pl.String
+    if has_note_column or (saved_notes and note_column not in schema):
+        edited.append(
+            pl.when(pl.col("__saved_label__").is_not_null())
+            .then(pl.col("__saved_note__"))
+            .otherwise(
+                pl.col(note_column) if has_note_column else pl.lit(None, dtype=pl.String)
+            )
+            .alias(note_column)
+        )
+        if not has_note_column:
+            columns.insert(columns.index(column) + 1, note_column)
+    result = joined.with_columns(edited).select(columns)
     data_dir = workspace_path / "data"
     mkdir_durable(data_dir)
     path = data_dir / f"annotation-saved-{uuid.uuid4().hex}.parquet"

@@ -484,7 +484,8 @@ def _set_label_cell(
 
     A category column gains the value when it is new to it, in the order
     ``annotation_category_order`` gives. A blank value can't be a category,
-    so it empties the cell there.
+    so it empties the cell there. A value that is already in the cell changes
+    nothing, the ``clear_column`` cell included.
     """
 
     schema = node.data.collect_schema()
@@ -514,12 +515,22 @@ def _set_label_cell(
                 )
             dtype = pl.Enum(order)
             unchanged = unchanged.cast(dtype)
-    return node.data.with_columns(
+    edited = [
         pl.when(pl.int_range(pl.len()) == request.row_index)
         .then(pl.lit(value, dtype=pl.String).cast(dtype))
         .otherwise(unchanged)
         .alias(request.column)
-    )
+    ]
+    clear = request.clear_column
+    if clear is not None and clear != request.column and schema.get(clear) == pl.String:
+        # The Model's note of a label changed by hand goes with it (issue 430).
+        edited.append(
+            pl.when(pl.int_range(pl.len()) == request.row_index)
+            .then(pl.lit(None, dtype=pl.String))
+            .otherwise(pl.col(clear))
+            .alias(clear)
+        )
+    return node.data.with_columns(edited)
 
 
 def _add_category_column(

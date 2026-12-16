@@ -61,6 +61,7 @@ import { CurrentAnnotationValueItem } from '@/features/views/annotation/componen
 import { useWorkspaceActions } from '@/features/workspace/common/hooks/useWorkspaceActions';
 import { isSupportedColumnField } from '@/lib/arrow/semanticTypes';
 import { isLabelColumnField } from '../labelColumns';
+import { annotationNoteColumn } from '../modelNotes';
 import { toastError } from '@/lib/toastError';
 import {
   annotationCellText,
@@ -200,11 +201,15 @@ export function RunAllReviewTable({
       .filter((column) => column.name !== sourceRowIndexColumn && isLabelColumnField(column.field))
       .map((column) => column.name) ?? [],
   );
+  // The Model's notes are sentences, not codes: never a correction or a
+  // Compare to column (issue 430).
+  const noteColumn = annotationNoteColumn(comparisonColumn);
   const availableCorrectionColumns = data
     ? (dataColumns?.filter(
         (column) =>
           column !== requiredColumns[0] &&
           column !== comparisonColumn &&
+          column !== noteColumn &&
           labelColumnSet.has(column),
       ) ?? [])
     : null;
@@ -212,7 +217,10 @@ export function RunAllReviewTable({
   const comparisonMenuColumns =
     dataColumns?.filter(
       (column) =>
-        column !== requiredColumns[0] && column !== comparisonColumn && labelColumnSet.has(column),
+        column !== requiredColumns[0] &&
+        column !== comparisonColumn &&
+        column !== noteColumn &&
+        labelColumnSet.has(column),
     ) ?? [];
   const availableComparisonColumns = comparisonMenuColumns.filter(
     (column) => column !== correctionColumn,
@@ -460,7 +468,13 @@ export function RunAllReviewTable({
                           key={column}
                           id={column}
                           label={column}
-                          className={column === textColumn ? undefined : 'w-px whitespace-nowrap'}
+                          className={
+                            column === textColumn
+                              ? undefined
+                              : column === noteColumn
+                                ? 'min-w-48'
+                                : 'w-px whitespace-nowrap'
+                          }
                         >
                           {column === comparisonColumn ? (
                             <span className="inline-flex flex-col items-start gap-1">
@@ -640,7 +654,9 @@ export function RunAllReviewTable({
                               className={
                                 column === textColumn
                                   ? 'break-words whitespace-pre-wrap'
-                                  : 'w-px whitespace-nowrap'
+                                  : column === noteColumn
+                                    ? 'min-w-48 break-words text-description'
+                                    : 'w-px whitespace-nowrap'
                               }
                               style={highlighted ? { backgroundColor: differenceColor } : undefined}
                             >

@@ -115,7 +115,8 @@ absolute row index with a string or null value; a category column gains a value
 that is new to it (see
 [Annotation](analyses-and-imports.md#annotation)), and a blank value empties
 the cell there. Each accepted manual label or AI-preview correction is
-one checkpoint; assigning the existing value is a no-op. `annotation_classes`
+one checkpoint; assigning the existing value is a no-op. A manual label edit
+also empties that row's Model's note in the same checkpoint (`clear_column`). `annotation_classes`
 replaces the submitted class and description rows in one checkpoint, validates
 at most 200 rows, and preserves every unselected column positionally by
 truncating or null-padding it to the submitted row count.

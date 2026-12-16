@@ -456,6 +456,11 @@ class SetCellNodeEditRequest(_StrictRequest):
     ``category_order`` matters only when the value is new to a category
     column: it is the Annotation Codebook's codes in their order, and the
     column's values take their places from it (``annotation_category_order``).
+
+    ``clear_column`` names a text column whose cell in the same row is emptied
+    when the value changes: the Model's note of a label changed by hand, which
+    no longer belongs to it (issue 430). Ignored when the Data Block has no
+    text column of that name.
     """
 
     kind: Literal["set_cell"] = "set_cell"
@@ -465,6 +470,7 @@ class SetCellNodeEditRequest(_StrictRequest):
     # Not capped at a Codebook's 200 codes: Manual Annotation accepts any
     # Data Block as its Codebook.
     category_order: list[str] | None = Field(default=None, max_length=10_000)
+    clear_column: NonEmptyColumnName | None = None
 
 
 class AddCategoryColumnNodeEditRequest(_StrictRequest):

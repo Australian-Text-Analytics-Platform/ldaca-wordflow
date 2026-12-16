@@ -274,12 +274,14 @@ export const useWorkspaceTransformMutations = ({
       rowIndex,
       value,
       categoryOrder,
+      clearColumn,
     }: {
       nodeId: string;
       column: string;
       rowIndex: number;
       value: string | null;
       categoryOrder?: readonly string[];
+      clearColumn?: string;
     }) =>
       editNode({
         body: {
@@ -288,6 +290,7 @@ export const useWorkspaceTransformMutations = ({
           row_index: rowIndex,
           value,
           ...(categoryOrder ? { category_order: [...categoryOrder] } : {}),
+          ...(clearColumn ? { clear_column: clearColumn } : {}),
         },
         path: { workspace_id: ensureWorkspaceSelected(), node_id: nodeId },
         throwOnError: true,
@@ -421,7 +424,9 @@ export const useWorkspaceTransformMutations = ({
       /**
        * Writes one label to a text or category column. `categoryOrder` is the
        * Codebook's codes in order: a category column places a code that is new
-       * to it by that order (issue 574).
+       * to it by that order (issue 574). `clearColumn` names a text column
+       * whose cell in that row is emptied when the value changes: the Model's
+       * note of a label changed by hand (issue 430).
        */
       setCell: (
         nodeId: string,
@@ -429,7 +434,16 @@ export const useWorkspaceTransformMutations = ({
         rowIndex: number,
         value: string | null,
         categoryOrder?: readonly string[],
-      ) => setCellMutation.mutateAsync({ nodeId, column, rowIndex, value, categoryOrder }),
+        clearColumn?: string,
+      ) =>
+        setCellMutation.mutateAsync({
+          nodeId,
+          column,
+          rowIndex,
+          value,
+          categoryOrder,
+          clearColumn,
+        }),
       /** Adds an empty category column: a new annotation or correction column. */
       addCategoryColumn: (nodeId: string, column: string) =>
         addCategoryColumnMutation.mutateAsync({ nodeId, column }),

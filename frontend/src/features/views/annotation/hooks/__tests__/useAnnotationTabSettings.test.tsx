@@ -38,6 +38,7 @@ describe('useAnnotationTabSettings', () => {
           aiProcessingMode: 'fill_missing',
           aiReasoningEnabled: true,
           aiReasoningEffort: 'high',
+          aiNotes: true,
           annotationTargets: { 'source-node': 'annotation' },
           annotationComparisonColumns: {
             'source-node': ['reviewer_one', 'reviewer_two'],
@@ -69,6 +70,7 @@ describe('useAnnotationTabSettings', () => {
     expect(result.current.aiProcessingMode).toBe('fill_missing');
     expect(result.current.aiReasoningEnabled).toBe(true);
     expect(result.current.aiReasoningEffort).toBe('high');
+    expect(result.current.aiNotes).toBe(true);
     expect(result.current.annotationTargets).toEqual({ 'source-node': 'annotation' });
     expect(result.current.annotationComparisonColumns).toEqual({
       'source-node': ['reviewer_one', 'reviewer_two'],
@@ -107,6 +109,7 @@ describe('useAnnotationTabSettings', () => {
       result.current.setAiProcessingMode('fill_missing');
       result.current.setAiReasoningEnabled(true);
       result.current.setAiReasoningEffort('low');
+      result.current.setAiNotes(true);
       result.current.setAnnotationTarget('source-node', 'existing_annotation');
       result.current.setAnnotationComparisonColumns('source-node', [
         'reviewer_one',
@@ -136,6 +139,7 @@ describe('useAnnotationTabSettings', () => {
       aiProcessingMode: 'fill_missing',
       aiReasoningEnabled: true,
       aiReasoningEffort: 'low',
+      aiNotes: true,
       annotationTargets: { 'source-node': 'existing_annotation' },
       annotationComparisonColumns: { 'source-node': ['reviewer_one', 'reviewer_two'] },
       annotationReliabilityMetrics: { 'source-node': 'percent_agreement' },
@@ -300,5 +304,13 @@ describe('useAnnotationTabSettings', () => {
       aiProviderConfigurationId: null,
       aiProviderType: null,
     });
+  });
+
+  it("keeps the Model's note off unless a saved tab turned it on (issue 430)", () => {
+    const { result } = renderHook(() =>
+      useAnnotationTabSettings({ onTabSettingChange: vi.fn(), tabSettings: {} }),
+    );
+
+    expect(result.current.aiNotes).toBe(false);
   });
 });

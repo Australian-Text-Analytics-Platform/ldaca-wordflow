@@ -160,6 +160,12 @@ export function useAnnotationTabSettings({
     },
     [commitSettings],
   );
+  const setAiNotes = useCallback(
+    (aiNotes: boolean) => {
+      commitSettings({ aiNotes });
+    },
+    [commitSettings],
+  );
   const setAiReasoningEffort = useCallback(
     (aiReasoningEffort: string) => {
       commitSettings({ aiReasoningEffort });
@@ -252,6 +258,7 @@ export function useAnnotationTabSettings({
     commitAiMaxConcurrency,
     setAiReasoningEnabled,
     setAiReasoningEffort,
+    setAiNotes,
     setAnnotationTarget,
     setAnnotationComparisonColumns,
     setAnnotationReliabilityMetric,

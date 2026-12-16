@@ -13,6 +13,7 @@ import { queryAnnotationPreviewWithProviderCredential } from '@/features/provide
 import { queryKeys } from '@/lib/queryKeys';
 import { isSupportedColumnField } from '@/lib/arrow/semanticTypes';
 import { isLabelColumnField } from '../labelColumns';
+import { annotationNoteColumn } from '../modelNotes';
 
 const AI_PREVIEW_PAGE_SIZE = 10;
 export type AnnotationPreviewRow = Record<string, unknown>;
@@ -24,6 +25,8 @@ interface UseAnnotationAiPreviewArgs {
   nodeId: string;
   textColumn: string;
   annotationColumn: string;
+  /** Whether the Preview asked the model for notes (issue 430). */
+  notes?: boolean;
   enabled: boolean;
 }
 
@@ -42,6 +45,7 @@ export function useAnnotationAiPreview({
   nodeId,
   textColumn,
   annotationColumn,
+  notes = false,
   enabled,
 }: UseAnnotationAiPreviewArgs) {
   const scope = JSON.stringify([workspaceId, analysisId, AI_PREVIEW_PAGE_SIZE]);
@@ -126,13 +130,23 @@ export function useAnnotationAiPreview({
   const sourceRows = (sourcePageQuery.data?.rows ?? []) as AnnotationPreviewRow[];
   const rows = previewRows.map((row, index) => ({ ...sourceRows[index], ...row }));
   const byIndex = new Map<number, string | null>();
+  const noteByIndex = new Map<number, string>();
   (query.data?.labels ?? []).forEach((label: AnnotationPreviewLabel) => {
     byIndex.set(label.row_index, label.label);
+    if (label.note) noteByIndex.set(label.row_index, label.note);
   });
   const start = pagination.pageIndex * pagination.pageSize;
 
   return {
-    columns: { text: textColumn, annotation: annotationColumn },
+    columns: {
+      text: textColumn,
+      annotation: annotationColumn,
+      /**
+       * Where a Run would keep the Model's notes; null when this Preview asked
+       * for none. A Preview shows its notes without saving them.
+       */
+      note: notes ? annotationNoteColumn(annotationColumn) : null,
+    },
     // Topic coverage is not offered as metadata (issue 200).
     sourceColumns:
       sourcePageQuery.data?.schema
@@ -161,6 +175,8 @@ export function useAnnotationAiPreview({
     },
     predictions: {
       labels: rows.map((_, index) => byIndex.get(start + index) ?? null),
+      /** The Model's note of each row on the page; null when it wrote none. */
+      notes: rows.map((_, index) => noteByIndex.get(start + index) ?? null),
       query,
     },
     comparison: {

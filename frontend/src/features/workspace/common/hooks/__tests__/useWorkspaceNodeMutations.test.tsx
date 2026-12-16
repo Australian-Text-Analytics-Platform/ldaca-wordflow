@@ -485,4 +485,36 @@ describe('useWorkspaceNodeMutations', () => {
       throwOnError: true,
     });
   });
+
+  it("sends the Model's note column to empty with a manual label (issue 430)", async () => {
+    const queryClient = createTestClient();
+    workspaceSdkMock.editNode.mockResolvedValue({ data: { id: 'node-1' } });
+    const { result } = renderHook(() => useWorkspaceNodeMutations(buildArgs(queryClient)), {
+      wrapper: wrapWithClient(queryClient),
+    });
+
+    await act(async () => {
+      await result.current.actions.setCell(
+        'node-1',
+        'label',
+        4,
+        'positive',
+        ['negative', 'positive'],
+        'label_model_note',
+      );
+    });
+
+    expect(workspaceSdkMock.editNode).toHaveBeenCalledWith({
+      body: {
+        kind: 'set_cell',
+        column: 'label',
+        row_index: 4,
+        value: 'positive',
+        category_order: ['negative', 'positive'],
+        clear_column: 'label_model_note',
+      },
+      path: { workspace_id: 'ws-1', node_id: 'node-1' },
+      throwOnError: true,
+    });
+  });
 });

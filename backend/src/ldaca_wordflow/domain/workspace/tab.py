@@ -154,6 +154,9 @@ class AnnotationPreviewLabels(BaseModel):
 
     analysis_id: uuid.UUID
     labels: dict[int, str | None]
+    # The Model's notes that came with those labels (issue 430), for the rows
+    # that have one. Left out when empty, so earlier versions read the Tab.
+    notes: dict[int, str] = Field(default_factory=dict, exclude_if=lambda value: not value)
 
 
 class AnnotationTabSettings(_TabSettings):

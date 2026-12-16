@@ -26,6 +26,7 @@ from ..infrastructure.storage.durable_fs import atomic_output_path
 from ..infrastructure.storage.input_snapshots import load_snapshot_node
 from ..domain.annotation import (
     annotation_category_order,
+    annotation_note_column,
     provider_failure_message,
     text_too_long_message,
 )
@@ -49,11 +50,16 @@ def _classifying_label(rows: int, texts: int) -> str:
     return f"Classifying {rows:,} rows as {texts:,} distinct texts"
 
 
-def _keep_labels(path: Path, texts: list[str], labels: list[str | None]) -> None:
+def _keep_labels(
+    path: Path,
+    texts: list[str],
+    labels: list[str | None],
+    notes: list[str | None],
+) -> None:
     """Save a batch's labels; failing to save must never fail the run itself."""
 
     try:
-        append_labels(path, texts, labels)
+        append_labels(path, texts, labels, notes)
     except OSError:
         logger.exception("Could not keep annotation labels path=%s", path)
 
@@ -76,6 +82,12 @@ def run_annotation_analysis(
 
     Each distinct text is sent once and its label goes to every row with that
     text (issue 371). Labels are appended to ``labels_path`` as batches return.
+
+    The Model's notes (issue 430) live in the column ``annotation_note_column``
+    names. Every row this run writes a label to gets its note cell written
+    too: the new note, or empty. A run that asks for no notes therefore
+    empties the notes of the rows it labels, so a note never stays beside a
+    label it was not written for.
     """
 
     try:
@@ -87,6 +99,14 @@ def run_annotation_analysis(
             raise ValueError("Annotation text column does not exist")
         if source_request.annotation_column not in schema:
             raise ValueError("Annotation column does not exist")
+        note_column = annotation_note_column(source_request.annotation_column)
+        # Only a text column of that name holds notes; another type is left alone.
+        has_note_column = schema.get(note_column) == pl.String
+        if source_request.notes and note_column in schema and not has_note_column:
+            raise ValueError(
+                f'The column "{note_column}" is where the Model\'s notes go, and it '
+                "is not a text column. Rename it or change its type to text."
+            )
         if progress_callback:
             progress_callback(0.05, "Reading annotation input")
         frame = source.data.collect(engine="streaming")
@@ -180,8 +200,15 @@ def run_annotation_analysis(
         if len(outcome.labels) != len(texts) or len(outcome.failed_rows) != len(texts):
             raise ValueError("Annotation provider returned a misaligned result")
         labels = list(existing_labels)
+        row_notes: list[str | None] = (
+            frame.get_column(note_column).to_list()
+            if has_note_column
+            else [None] * frame.height
+        )
         failed_row_count = 0
         too_long_row_count = 0
+        note_count = 0
+        cleared_note_count = 0
         for index, text in zip(target_indices, row_texts, strict=True):
             position = text_position[text]
             if outcome.failed_rows[position]:
@@ -190,6 +217,17 @@ def run_annotation_analysis(
                     too_long_row_count += 1
             else:
                 labels[index] = outcome.labels[position]
+                # The note goes with the label: this run's, or none.
+                note = (
+                    outcome.notes[position]
+                    if source_request.notes and outcome.notes
+                    else None
+                )
+                if note is not None:
+                    note_count += 1
+                elif not source_request.notes and (row_notes[index] or "").strip():
+                    cleared_note_count += 1
+                row_notes[index] = note
         annotation_dtype = frame.schema[source_request.annotation_column]
         if annotation_dtype != pl.String:
             # A blank label can't be a category: the row stays empty.
@@ -213,6 +251,17 @@ def run_annotation_analysis(
             dtype=pl.String,
         ).cast(annotation_dtype)
         result = frame.with_columns(annotation_values)
+        if source_request.notes or has_note_column:
+            result = result.with_columns(
+                pl.Series(name=note_column, values=row_notes, dtype=pl.String)
+            )
+            if not has_note_column:
+                # A new notes column sits right after its annotation column.
+                names = [name for name in result.columns if name != note_column]
+                names.insert(
+                    names.index(source_request.annotation_column) + 1, note_column
+                )
+                result = result.select(names)
 
         if progress_callback:
             progress_callback(0.85, "Serializing annotated Data Block")
@@ -237,6 +286,13 @@ def run_annotation_analysis(
                 f"{failed_row_count} unannotated rows"
             )
         )
+        if source_request.notes:
+            counts["note_column"] = note_column
+            counts["note_count"] = note_count
+        elif cleared_note_count:
+            # The notes belonged to labels this run replaced (issue 430).
+            counts["note_column"] = note_column
+            counts["cleared_note_count"] = cleared_note_count
         if too_long_row_count:
             # Which failed rows could never fit, and why (issue 493).
             counts["too_long_row_count"] = too_long_row_count

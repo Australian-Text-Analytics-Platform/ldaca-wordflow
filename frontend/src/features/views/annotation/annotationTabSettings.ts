@@ -37,6 +37,8 @@ export interface AnnotationTabSettings {
   aiProviderConcurrency: Record<string, number>;
   aiReasoningEnabled: boolean;
   aiReasoningEffort: string;
+  /** Ask the model for a short note with each label it was unsure of (issue 430). */
+  aiNotes: boolean;
   annotationTargets: Record<string, string>;
   annotationComparisonColumns: Record<string, string[]>;
   annotationReliabilityMetrics: Record<string, IntercoderReliabilityMetric>;
@@ -61,6 +63,7 @@ export const DEFAULT_ANNOTATION_TAB_SETTINGS: AnnotationTabSettings = {
   aiProviderConcurrency: {},
   aiReasoningEnabled: false,
   aiReasoningEffort: 'medium',
+  aiNotes: false,
   annotationTargets: {},
   annotationComparisonColumns: {},
   annotationReliabilityMetrics: {},
@@ -197,6 +200,7 @@ const settingsFromRecord = (
     aiReasoningEnabled: value.aiReasoningEnabled === true,
     aiReasoningEffort:
       typeof value.aiReasoningEffort === 'string' ? value.aiReasoningEffort : 'medium',
+    aiNotes: value.aiNotes === true,
     annotationTargets: stringMap(value.annotationTargets),
     annotationReliabilityMetrics,
     ...roles,

@@ -622,6 +622,11 @@
             "title": "Node Id",
             "type": "string"
           },
+          "notes": {
+            "default": false,
+            "title": "Notes",
+            "type": "boolean"
+          },
           "outside_scale": {
             "items": {
               "minLength": 1,
@@ -869,6 +874,11 @@
             "format": "uuid",
             "title": "Node Id",
             "type": "string"
+          },
+          "notes": {
+            "default": false,
+            "title": "Notes",
+            "type": "boolean"
           },
           "outside_scale": {
             "items": {
@@ -1239,6 +1249,17 @@
             ],
             "title": "Label"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "row_index": {
             "minimum": 0.0,
             "title": "Row Index",
@@ -1273,6 +1294,13 @@
               ]
             },
             "title": "Labels",
+            "type": "object"
+          },
+          "notes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Notes",
             "type": "object"
           }
         },
@@ -1639,6 +1667,18 @@
             "title": "Attempted Count",
             "type": "integer"
           },
+          "cleared_note_count": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared Note Count"
+          },
           "committed_workspace_revision": {
             "minimum": 1.0,
             "title": "Committed Workspace Revision",
@@ -1671,6 +1711,31 @@
             "default": "annotation_run_all",
             "title": "Kind",
             "type": "string"
+          },
+          "note_column": {
+            "anyOf": [
+              {
+                "maxLength": 600,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Column"
+          },
+          "note_count": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Count"
           },
           "record_count": {
             "minimum": 0.0,
@@ -10518,7 +10583,7 @@
       },
       "SetCellNodeEditRequest": {
         "additionalProperties": false,
-        "description": "Replace one text or category cell at an absolute Data Block row index.\n\n``category_order`` matters only when the value is new to a category\ncolumn: it is the Annotation Codebook's codes in their order, and the\ncolumn's values take their places from it (``annotation_category_order``).",
+        "description": "Replace one text or category cell at an absolute Data Block row index.\n\n``category_order`` matters only when the value is new to a category\ncolumn: it is the Annotation Codebook's codes in their order, and the\ncolumn's values take their places from it (``annotation_category_order``).\n\n``clear_column`` names a text column whose cell in the same row is emptied\nwhen the value changes: the Model's note of a label changed by hand, which\nno longer belongs to it (issue 430). Ignored when the Data Block has no\ntext column of that name.",
         "properties": {
           "category_order": {
             "anyOf": [
@@ -10534,6 +10599,19 @@
               }
             ],
             "title": "Category Order"
+          },
+          "clear_column": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clear Column"
           },
           "column": {
             "maxLength": 200,

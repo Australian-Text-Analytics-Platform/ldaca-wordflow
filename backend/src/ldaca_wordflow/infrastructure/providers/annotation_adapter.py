@@ -187,6 +187,8 @@ class InferenceConfig:
     # Called with the request's prompt tokens when the provider reports them,
     # so batch sizes follow the model's own count (issue 493).
     on_usage: Callable[[int], None] | None = None
+    # The answer holds a note beside each label (issue 430), so it is longer.
+    notes: bool = False
 
 
 def reasoning_budget_tokens(effort: str) -> int:
@@ -203,9 +205,11 @@ def report_prompt_tokens(config: InferenceConfig, prompt_tokens: object) -> None
 
 
 def max_completion_tokens(config: InferenceConfig) -> int:
+    # With notes, an answer for 100 texts can pass the usual room: twice it.
+    answer = ANSWER_TOKEN_HEADROOM * (2 if config.notes else 1)
     if not config.reasoning_enabled:
-        return ANSWER_TOKEN_HEADROOM
-    return reasoning_budget_tokens(config.reasoning_effort) + ANSWER_TOKEN_HEADROOM
+        return answer
+    return reasoning_budget_tokens(config.reasoning_effort) + answer
 
 
 class AnnotationProviderAdapter(Protocol):

@@ -328,7 +328,7 @@ async def test_a_preview_page_is_sent_in_batches_that_fit_the_window(provider) -
     stand_in = provider(_StandInProvider())
     texts = _long_texts(20, 9_000)
 
-    labels = await annotate_preview(_source(), "key", texts)
+    labels, _notes = await annotate_preview(_source(), "key", texts)
 
     assert labels == ["positive"] * 20
     assert stand_in.refused == []
@@ -339,7 +339,7 @@ async def test_a_preview_page_is_sent_in_batches_that_fit_the_window(provider) -
 async def test_a_preview_page_that_fits_is_still_one_request(provider) -> None:
     stand_in = provider(_StandInProvider())
 
-    labels = await annotate_preview(_source(), "key", ["one", "two", "three"])
+    labels, _notes = await annotate_preview(_source(), "key", ["one", "two", "three"])
 
     assert labels == ["positive"] * 3
     assert stand_in.sent == [["one", "two", "three"]]
@@ -349,7 +349,7 @@ async def test_a_refused_preview_page_is_cut_smaller_and_sent_again(provider) ->
     stand_in = provider(_StandInProvider(says_window=False))
     texts = _long_texts(20, 9_000)
 
-    labels = await annotate_preview(_source(), "key", texts)
+    labels, _notes = await annotate_preview(_source(), "key", texts)
 
     assert labels == ["positive"] * 20
     assert len(stand_in.refused) == 1

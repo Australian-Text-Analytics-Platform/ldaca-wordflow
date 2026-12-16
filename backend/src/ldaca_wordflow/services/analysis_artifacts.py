@@ -393,6 +393,9 @@ def _publish_annotation_run_all(
         failed_row_count=result.result.failed_row_count,
         too_long_row_count=result.result.too_long_row_count,
         context_window_tokens=result.result.context_window_tokens,
+        note_column=result.result.note_column,
+        note_count=result.result.note_count,
+        cleared_note_count=result.result.cleared_note_count,
         annotated_count=annotated_count,
     )
 

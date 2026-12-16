@@ -14,6 +14,8 @@ vi.mock('@/components/help/HelpIcon', () => ({ default: () => null }));
 const queryWorkspaceSqlTable = vi.hoisted(() => vi.fn());
 const setCell = vi.hoisted(() => vi.fn());
 const setPagination = vi.hoisted(() => vi.fn());
+// Text columns a test adds to the Data Block, such as the Model's notes.
+const extraTextColumns = vi.hoisted(() => ({ value: [] as string[] }));
 const nodePageRows = vi.hoisted(() => ({
   value: [
     {
@@ -49,6 +51,7 @@ vi.mock('../../hooks/useAnnotationNodePage', () => ({
           'reviewer',
           'username',
           'record_id',
+          ...extraTextColumns.value,
         ],
         schema: [
           {
@@ -61,6 +64,7 @@ vi.mock('../../hooks/useAnnotationNodePage', () => ({
           { name: 'reviewer', field: new Field('reviewer', new Utf8()) },
           { name: 'username', field: new Field('username', new Utf8()) },
           { name: 'record_id', field: new Field('record_id', new Int64()) },
+          ...extraTextColumns.value.map((name) => ({ name, field: new Field(name, new Utf8()) })),
         ],
       },
       isLoading: false,
@@ -238,6 +242,7 @@ describe('AnnotationResultsPanel', () => {
     window.HTMLElement.prototype.scrollIntoView = vi.fn();
     queryWorkspaceSqlTable.mockReset();
     setCell.mockReset();
+    extraTextColumns.value = [];
     setCell.mockResolvedValue(undefined);
     setPagination.mockReset();
     codebooks.codes = { classes: ['covid', 'job'] };
@@ -752,5 +757,60 @@ describe('AnnotationResultsPanel', () => {
     expect(screen.getByText('Other')).toHaveAttribute('title', explanation);
     await user.click(classSelect);
     expect(screen.getByRole('option', { name: 'P' })).toHaveAttribute('title', explanation);
+  });
+
+  describe("Model's note (issue 430)", () => {
+    beforeEach(() => {
+      extraTextColumns.value = ['annotation_model_note'];
+      queryWorkspaceSqlTable.mockResolvedValue({ columns: [], rows: [], hasNext: false });
+      setCell.mockResolvedValue(undefined);
+    });
+
+    it("empties the row's note when a label is changed by hand", async () => {
+      const user = userEvent.setup();
+      renderPanel();
+
+      await user.click(screen.getByRole('combobox', { name: 'Class for row 1' }));
+      await user.click(screen.getByRole('option', { name: 'job' }));
+
+      await waitFor(() => {
+        expect(setCell).toHaveBeenCalledWith(
+          'node-1',
+          'annotation',
+          0,
+          'job',
+          ['covid', 'job'],
+          'annotation_model_note',
+        );
+      });
+    });
+
+    it('leaves the note alone when a correction is chosen', async () => {
+      const user = userEvent.setup();
+      renderPanel('correction');
+
+      await user.click(screen.getByRole('combobox', { name: 'Correction for row 1' }));
+      await user.click(screen.getByRole('option', { name: 'job' }));
+
+      await waitFor(() => {
+        expect(setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'job', ['covid', 'job']);
+      });
+    });
+
+    it('offers the notes column as metadata, not as a code column', async () => {
+      const user = userEvent.setup();
+      renderPanel();
+
+      await user.click(screen.getByRole('button', { name: 'Compare to' }));
+      expect(screen.getByRole('menuitemcheckbox', { name: 'username' })).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemcheckbox', { name: 'annotation_model_note' }),
+      ).not.toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      await user.click(screen.getByRole('button', { name: 'Show metadata' }));
+      expect(
+        screen.getByRole('menuitemcheckbox', { name: 'annotation_model_note' }),
+      ).toBeInTheDocument();
+    });
   });
 });

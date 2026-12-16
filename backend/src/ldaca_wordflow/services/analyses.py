@@ -58,7 +58,10 @@ from ..models.analyses import AnalysisCreate, AnalysisPage
 from ..models.analysis_results import ConcordanceRunAllStoredResult
 from .annotation_progress import save_annotation_progress
 from .failures import failure_from_exception
-from ..shared.annotation_labels import annotation_labels_path, read_labels
+from ..shared.annotation_labels import (
+    annotation_labels_path,
+    read_labels_and_notes,
+)
 from ..analysis.quotation_parts import quotation_parts_dir, quotation_stop_path, read_parts
 from .quotation_progress import save_quotation_progress
 from ..shared.errors import (
@@ -1354,8 +1357,11 @@ class AnalysisService:
         workspace_id: uuid.UUID,
         analysis_id: uuid.UUID,
         labels: dict[int, str | None],
+        notes: dict[int, str] | None = None,
     ) -> None:
         """Keep a Preview page's labels with its Tab, so it isn't sent again.
+
+        The Model's notes that came with them are kept for the same rows.
 
         Labels for a Preview its Tab no longer shows are dropped. A Tab keeps
         at most MAX_ANNOTATION_PREVIEW_LABELS; later pages are not kept.
@@ -1384,9 +1390,18 @@ class AnalysisService:
             if not new or room <= 0:
                 lease.commit_requested = False
                 return
-            kept.update(dict(list(new.items())[:room]))
+            added = dict(list(new.items())[:room])
+            kept.update(added)
+            kept_notes = (
+                dict(current.notes)
+                if current is not None and current.analysis_id == analysis_id
+                else {}
+            )
+            kept_notes.update(
+                {row: note for row, note in (notes or {}).items() if row in added}
+            )
             tab.settings.preview_labels = AnnotationPreviewLabels(
-                analysis_id=analysis_id, labels=kept
+                analysis_id=analysis_id, labels=kept, notes=kept_notes
             )
             tab.modified_at = self._clock()
             tab.revision += 1
@@ -1460,7 +1475,9 @@ class AnalysisService:
         its labels into the column already, so nothing is kept for it.
         """
 
-        labels = await run_sync_in_worker_thread(read_labels, labels_path)
+        labels, notes = await run_sync_in_worker_thread(
+            read_labels_and_notes, labels_path
+        )
         if not labels:
             return
         try:
@@ -1473,7 +1490,7 @@ class AnalysisService:
                 if record is None or record.state is AnalysisState.SUCCEEDED:
                     return
                 path = save_annotation_progress(
-                    lease.workspace, lease.path, record, labels
+                    lease.workspace, lease.path, record, labels, notes
                 )
                 if path is not None:
                     lease.rollback_paths.append(path)
@@ -1511,7 +1528,7 @@ class AnalysisService:
                     lease.path / "analyses" / str(record.id) / ".execution" / "scratch"
                 )
                 saved_path = save_annotation_progress(
-                    lease.workspace, lease.path, record, read_labels(labels_path)
+                    lease.workspace, lease.path, record, *read_labels_and_notes(labels_path)
                 )
                 if saved_path is not None:
                     lease.rollback_paths.append(saved_path)

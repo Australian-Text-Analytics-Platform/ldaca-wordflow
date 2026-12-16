@@ -94,7 +94,7 @@ def test_annotation_preview_is_durable_and_run_all_edits_the_source(
         preview_examples.append(
             [(example.text, example.label) for example in examples]
         )
-        return ["support" for _ in texts]
+        return ["support" for _ in texts], [None for _ in texts]
 
     monkeypatch.setattr(
         "ldaca_wordflow.services.analysis_results.annotate_preview",

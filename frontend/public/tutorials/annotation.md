@@ -496,7 +496,9 @@ selected provider, and the Run settings. Each provider's settings offer
 **Thinking** (the model reasons before it answers; see
 [Thinking](#help-annotation-thinking) for when to turn it on) and, where the
 model uses it, **Temperature** (lower gives more consistent answers). Anthropic
-has no temperature setting.
+has no temperature setting. **Model's note** applies to every provider: the
+model adds a short note to the labels it found hard to choose (see
+[Model's note](#help-annotation-model-note)).
 Below them, the Run settings apply to every provider: **Which rows to
 annotate** (**Only rows without an annotation**, the default, or **Annotate all
 rows again**), **Rows per request** (at most how many rows go to the model in
@@ -552,6 +554,51 @@ improve.
 Not every model can think. For a Custom provider, **Thinking** off also turns
 off the thinking of models that think by default, such as Qwen on oMLX or vLLM;
 turn it on if you want them to think.
+
+<h3 id="help-annotation-model-note">Model's note</h3>
+
+**Model's note** is off by default. Turn it on (under **Advanced settings**) to
+ask the model for a short note, of about 20 words, with each label it found
+hard to choose: the text fits two or more codes about equally, fits none of
+them well, or the code descriptions don't say how to treat it. A row with a
+clear label gets no note, so most rows stay empty.
+
+Read the notes to improve the Codebook. Several notes naming the same two
+codes mean their descriptions overlap, or that the codes could be merged or
+split. Notes saying that no code fits point to a missing code.
+
+- **Preview** shows the notes in a column beside the predicted labels and
+  saves nothing.
+- **Run** writes them to a text column named after the annotation column with
+  `_model_note` at the end (`stance_model_note` for `stance`), placed beside
+  it. The Review table shows that column. In the Manual table, add it with
+  **Show metadata**.
+
+A note always belongs to the label beside it:
+
+- Each Run writes the note cell of every row it annotates: the new note, or
+  empty. Rows it doesn't touch keep their label and their note.
+- A Run with **Model's note** off empties the notes of the rows it annotates
+  again, because they explained the earlier labels. An orange message says how
+  many were removed. If you no longer need the column, delete it in the Data
+  Editor.
+- Changing a label by hand in the Manual table empties that row's note.
+  Changing the label in the Data Editor does not.
+- A correction column leaves the label and its note as they are.
+
+The model writes the note before it chooses the label, so the label follows
+the note. This is a small extra step of reasoning: with **Model's note** on, a
+few labels can differ from a Run without it, with **Thinking** on or off. The
+notes also add output tokens, so a Run costs a little more.
+
+Treat a note like a colleague's margin note, not as the reason. It is the
+model's own account and can be wrong, a wrong label can come with no note at
+all, and different models write notes for different rows, so the number of
+notes doesn't measure how reliable a model is. A note can also steer how you
+read a text, so read the text before its note. To judge the labels, compare
+them with rows you have labelled yourself (see
+[Reliability statistics](#help-annotation-reliability)). If the notes were on,
+or led you to change the Codebook, say so when you report the labels.
 
 <h3 id="help-annotation-preview">Preview</h3>
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Analysis } from '@/api';
@@ -92,6 +93,8 @@ const mocks = vi.hoisted(() => ({
   runAllResult: null as {
     failed_row_count: number;
     failed_batch_count: number;
+    note_column?: string;
+    cleared_note_count?: number;
   } | null,
   // What the annotation column holds against the codebook (issue 499); empty by default.
   columnFit: { filled: 0, notCodes: 0, examples: [] } as {
@@ -363,9 +366,16 @@ vi.mock('../components/AnnotationResultsPanel', () => ({
 }));
 
 vi.mock('@/features/views/annotation/components/RunAllReviewTable', () => ({
-  RunAllReviewTable: ({ correction }: { correction: { onUseAsExample: () => void } }) => (
+  RunAllReviewTable: ({
+    correction,
+    requiredColumns,
+  }: {
+    correction: { onUseAsExample: () => void };
+    requiredColumns: string[];
+  }) => (
     <div>
       Run All review table
+      <span data-testid="review-columns">{requiredColumns.join(',')}</span>
       <button type="button" onClick={correction.onUseAsExample}>
         Use as example
       </button>
@@ -781,6 +791,7 @@ describe('AnnotationFeature', () => {
             aiMaxExamplesPerClass: 3,
             aiBatchSize: 50,
             aiProcessingMode: 'reprocess_all',
+            aiNotes: true,
           }),
           correctionColumns: {},
           setInputSet: mocks.setInputSet,
@@ -802,6 +813,8 @@ describe('AnnotationFeature', () => {
       max_examples_per_class: 10,
     });
     expect(previewRequest.example_node_id).toBeUndefined();
+    // The Model's note is an advanced setting too (issue 430).
+    expect(previewRequest.notes).toBeUndefined();
 
     await user.click(screen.getByRole('button', { name: 'Run' }));
     await waitFor(() => expect(mocks.submitRunAll).toHaveBeenCalledOnce());
@@ -1497,5 +1510,149 @@ describe('AnnotationFeature', () => {
     });
     scrollIntoView.mockRestore();
     vi.unstubAllGlobals();
+  });
+
+  describe("Model's note (issue 430)", () => {
+    const host = (overrides: Record<string, unknown>) => ({
+      tabId: 'tab-1',
+      analyses: [],
+      latestPreview: null,
+      latestRunAll: null,
+      activeAnalysis: null,
+      inputSets: {},
+      settings: annotationSettings({ annotationMode: 'ai' }),
+      correctionColumns: {},
+      setInputSet: mocks.setInputSet,
+      setSetting: mocks.setSetting,
+      setCorrectionColumn: vi.fn(),
+      clearCorrectionColumns: vi.fn(),
+      refreshAnalyses: vi.fn(),
+      ...overrides,
+    });
+    const runAll = (id: string, state: string, notes: boolean): Analysis => {
+      const analysis = runAllAnalysis('succeeded');
+      return {
+        ...analysis,
+        id,
+        state,
+        request: {
+          ...analysis.request,
+          source: {
+            ...(analysis.request as { source: object }).source,
+            ...(notes ? { notes } : {}),
+          },
+        },
+      } as Analysis;
+    };
+
+    it('asks for notes in Preview and Run when Advanced has it on', async () => {
+      const user = userEvent.setup();
+      mocks.classSelected = true;
+      mocks.classRows = [{ class: 'support', description: 'Supports the claim' }];
+      mocks.providerConfigurations = [
+        { id: 'provider-1', name: 'OpenAI', provider: 'openai', base_url: null, has_api_key: true },
+      ];
+      mocks.sourceColumnNames = ['text', 'annotation'];
+
+      render(
+        <AnnotationFeature
+          host={host({
+            settings: advancedSettings({
+              annotationMode: 'ai',
+              annotationTargets: { 'source-1': 'annotation' },
+              aiProviderConfigurationId: 'provider-1',
+              aiProviderType: 'openai',
+              aiProviderModels: { 'provider-1': 'gpt-test' },
+              aiNotes: true,
+            }),
+          })}
+        />,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Preview' }));
+      await waitFor(() => expect(mocks.submitPreview).toHaveBeenCalledOnce());
+      const previewRequest = mocks.submitPreview.mock.calls[0]?.[0].request;
+      expect(previewRequest.notes).toBe(true);
+
+      await user.click(screen.getByRole('button', { name: 'Run' }));
+      await waitFor(() => expect(mocks.submitRunAll).toHaveBeenCalledOnce());
+      expect(mocks.submitRunAll.mock.calls[0]?.[0].source.notes).toBe(true);
+    });
+
+    it('shows the notes column in Review only for a Run that asked for notes', () => {
+      mocks.workspaceNodes = [{ id: 'source-1', color: '#2563eb', shape: [3, 2] }];
+      mocks.runAllResult = { failed_row_count: 0, failed_batch_count: 0 };
+      const { rerender } = render(
+        <AnnotationFeature host={host({ latestRunAll: runAll('run-notes', 'succeeded', true) })} />,
+      );
+      expect(screen.getByTestId('review-columns')).toHaveTextContent(
+        'text,annotation,annotation_model_note',
+      );
+
+      rerender(
+        <AnnotationFeature
+          host={host({ latestRunAll: runAll('run-plain', 'succeeded', false) })}
+        />,
+      );
+      expect(screen.getByTestId('review-columns')).toHaveTextContent('text,annotation');
+      expect(screen.getByTestId('review-columns')).not.toHaveTextContent('model_note');
+    });
+
+    it('says once, in an orange message, that a Run without notes removed earlier notes', () => {
+      const warning = vi.spyOn(toast, 'warning').mockImplementation(() => 'toast-1');
+      mocks.workspaceNodes = [{ id: 'source-1', color: '#2563eb', shape: [3, 2] }];
+      const { rerender } = render(
+        <AnnotationFeature
+          host={host({ latestRunAll: runAll('run-cleared', 'running', false) })}
+        />,
+      );
+      expect(warning).not.toHaveBeenCalled();
+
+      mocks.runAllResult = {
+        failed_row_count: 0,
+        failed_batch_count: 0,
+        note_column: 'annotation_model_note',
+        cleared_note_count: 3,
+      };
+      rerender(
+        <AnnotationFeature
+          host={host({ latestRunAll: runAll('run-cleared', 'succeeded', false) })}
+        />,
+      );
+      expect(warning).toHaveBeenCalledOnce();
+      expect(warning).toHaveBeenCalledWith(
+        '3 Model\'s notes were removed from "annotation_model_note"',
+        expect.objectContaining({
+          description: expect.stringContaining('delete it in the Data Editor'),
+        }),
+      );
+
+      // Coming back to the Tab later does not repeat it.
+      rerender(
+        <AnnotationFeature
+          host={host({ latestRunAll: runAll('run-cleared', 'succeeded', false) })}
+        />,
+      );
+      expect(warning).toHaveBeenCalledOnce();
+      warning.mockRestore();
+    });
+
+    it('stays quiet about a Run that had finished before the Tab was opened', () => {
+      const warning = vi.spyOn(toast, 'warning').mockImplementation(() => 'toast-1');
+      mocks.workspaceNodes = [{ id: 'source-1', color: '#2563eb', shape: [3, 2] }];
+      mocks.runAllResult = {
+        failed_row_count: 0,
+        failed_batch_count: 0,
+        note_column: 'annotation_model_note',
+        cleared_note_count: 3,
+      };
+      render(
+        <AnnotationFeature host={host({ latestRunAll: runAll('run-old', 'succeeded', false) })} />,
+      );
+
+      expect(screen.getByText('Run All review table')).toBeInTheDocument();
+      expect(warning).not.toHaveBeenCalled();
+      warning.mockRestore();
+    });
   });
 });

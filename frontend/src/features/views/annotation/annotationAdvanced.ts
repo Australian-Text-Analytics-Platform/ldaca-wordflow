@@ -27,6 +27,7 @@ export interface AnnotationAdvancedSettings {
   aiMaxConcurrency: number;
   aiReasoningEnabled: boolean;
   aiReasoningEffort: string;
+  aiNotes: boolean;
 }
 
 /**
@@ -50,6 +51,7 @@ export function basicAnnotationSettings(
     aiMaxConcurrency: defaultAnnotationConcurrency(provider),
     aiReasoningEnabled: defaults.aiReasoningEnabled,
     aiReasoningEffort: defaults.aiReasoningEffort,
+    aiNotes: defaults.aiNotes,
   };
 }
 
@@ -68,7 +70,8 @@ export function annotationRunUsedAdvanced(
     (request.temperature ?? defaults.aiTemperature) !== defaults.aiTemperature ||
     (request.max_retries_per_batch ?? defaults.aiMaxRetriesPerBatch) !==
       defaults.aiMaxRetriesPerBatch ||
-    request.reasoning_enabled === true;
+    request.reasoning_enabled === true ||
+    request.notes === true;
   if (preview && sourceUsedAdvanced(preview)) return true;
   if (!runAll) return false;
   return (

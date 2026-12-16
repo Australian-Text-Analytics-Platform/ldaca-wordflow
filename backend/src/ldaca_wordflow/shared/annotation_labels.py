@@ -30,12 +30,25 @@ def annotation_progress_node_id(analysis_id: uuid.UUID) -> uuid.UUID:
     return uuid.uuid5(_PROGRESS_NODE_NAMESPACE, str(analysis_id))
 
 
-def append_labels(path: Path, texts: Sequence[str], labels: Sequence[str | None]) -> None:
-    """Append one batch and force it to disk before the next batch counts."""
+def append_labels(
+    path: Path,
+    texts: Sequence[str],
+    labels: Sequence[str | None],
+    notes: Sequence[str | None] | None = None,
+) -> None:
+    """Append one batch and force it to disk before the next batch counts.
 
+    A text's Model's note (issue 430) is kept beside its label when there is one.
+    """
+
+    batch_notes = notes if notes is not None else [None] * len(texts)
     lines = "".join(
-        json.dumps({"text": text, "label": label}, ensure_ascii=False) + "\n"
-        for text, label in zip(texts, labels, strict=True)
+        json.dumps(
+            {"text": text, "label": label} | ({} if note is None else {"note": note}),
+            ensure_ascii=False,
+        )
+        + "\n"
+        for text, label, note in zip(texts, labels, batch_notes, strict=True)
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a", encoding="utf-8") as handle:
@@ -47,11 +60,21 @@ def append_labels(path: Path, texts: Sequence[str], labels: Sequence[str | None]
 def read_labels(path: Path) -> dict[str, str | None]:
     """Every text's latest label; a line cut short by a crash is skipped."""
 
+    return read_labels_and_notes(path)[0]
+
+
+def read_labels_and_notes(path: Path) -> tuple[dict[str, str | None], dict[str, str]]:
+    """Every text's latest label, and the Model's note that came with it.
+
+    A text is in the notes only when its latest label came with one.
+    """
+
     labels: dict[str, str | None] = {}
+    notes: dict[str, str] = {}
     try:
         handle = open(path, encoding="utf-8")
     except FileNotFoundError:
-        return labels
+        return labels, notes
     with handle:
         for line in handle:
             try:
@@ -62,7 +85,12 @@ def read_labels(path: Path) -> dict[str, str | None]:
                 continue
             label = entry.get("label")
             labels[entry["text"]] = label if isinstance(label, str) else None
-    return labels
+            note = entry.get("note")
+            if isinstance(note, str):
+                notes[entry["text"]] = note
+            else:
+                notes.pop(entry["text"], None)
+    return labels, notes
 
 
 __all__ = [
@@ -71,4 +99,5 @@ __all__ = [
     "annotation_progress_node_id",
     "append_labels",
     "read_labels",
+    "read_labels_and_notes",
 ]

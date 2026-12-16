@@ -318,6 +318,10 @@ export type AnnotationAnalysisRequest = {
      */
     node_id: string;
     /**
+     * Notes
+     */
+    notes?: boolean;
+    /**
      * Outside Scale
      */
     outside_scale?: Array<string>;
@@ -433,6 +437,10 @@ export type AnnotationAnalysisSubmission = {
      * Node Id
      */
     node_id: string;
+    /**
+     * Notes
+     */
+    notes?: boolean;
     /**
      * Outside Scale
      */
@@ -632,6 +640,10 @@ export type AnnotationPreviewLabel = {
      */
     label: string | null;
     /**
+     * Note
+     */
+    note?: string | null;
+    /**
      * Row Index
      */
     row_index: number;
@@ -655,6 +667,12 @@ export type AnnotationPreviewLabels = {
      */
     labels: {
         [key: string]: string | null;
+    };
+    /**
+     * Notes
+     */
+    notes?: {
+        [key: string]: string;
     };
 };
 
@@ -846,6 +864,10 @@ export type AnnotationRunAllResult = {
      */
     attempted_count: number;
     /**
+     * Cleared Note Count
+     */
+    cleared_note_count?: number | null;
+    /**
      * Committed Workspace Revision
      */
     committed_workspace_revision: number;
@@ -865,6 +887,14 @@ export type AnnotationRunAllResult = {
      * Kind
      */
     kind?: 'annotation_run_all';
+    /**
+     * Note Column
+     */
+    note_column?: string | null;
+    /**
+     * Note Count
+     */
+    note_count?: number | null;
     /**
      * Record Count
      */
@@ -5468,12 +5498,21 @@ export type SessionUser = {
  * ``category_order`` matters only when the value is new to a category
  * column: it is the Annotation Codebook's codes in their order, and the
  * column's values take their places from it (``annotation_category_order``).
+ *
+ * ``clear_column`` names a text column whose cell in the same row is emptied
+ * when the value changes: the Model's note of a label changed by hand, which
+ * no longer belongs to it (issue 430). Ignored when the Data Block has no
+ * text column of that name.
  */
 export type SetCellNodeEditRequest = {
     /**
      * Category Order
      */
     category_order?: Array<string> | null;
+    /**
+     * Clear Column
+     */
+    clear_column?: string | null;
     /**
      * Column
      */
@@ -7780,6 +7819,10 @@ export type AnnotationAnalysisSubmissionWritable = {
      * Node Id
      */
     node_id: string;
+    /**
+     * Notes
+     */
+    notes?: boolean;
     /**
      * Outside Scale
      */

@@ -530,4 +530,70 @@ describe('RunAllReviewTable', () => {
       }),
     );
   });
+
+  describe("Model's note (issue 430)", () => {
+    const renderReview = (requiredColumns: string[]) => {
+      queryWorkspaceSqlTable.mockResolvedValue({
+        columns: ['text', 'annotation', 'annotation_model_note', 'reviewer'],
+        schema: [
+          stringColumn('text'),
+          categoricalColumn('annotation'),
+          stringColumn('annotation_model_note'),
+          stringColumn('reviewer'),
+        ],
+        rows: [
+          {
+            text: 'Example',
+            annotation: 'covid',
+            annotation_model_note: 'Fits covid and job; the vaccine decided.',
+            reviewer: 'job',
+          },
+        ],
+        hasNext: false,
+      });
+      render(
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <ReviewTable
+            workspaceId="workspace-1"
+            nodeId="node-1"
+            sourceColumns={['text', 'annotation', 'annotation_model_note', 'reviewer']}
+            sourceColor="#2563eb"
+            sql={'SELECT * FROM "node-1"'}
+            title="Annotation"
+            requiredColumns={requiredColumns}
+            comparisonColumn="annotation"
+            rowCount={1}
+          />
+        </QueryClientProvider>,
+      );
+    };
+
+    it('shows the notes column of a Run that asked for notes', async () => {
+      renderReview(['text', 'annotation', 'annotation_model_note']);
+
+      expect(
+        await screen.findByRole('columnheader', { name: 'annotation_model_note' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Fits covid and job; the vaccine decided.')).toBeInTheDocument();
+    });
+
+    it('never offers the notes column as a code column', async () => {
+      const user = userEvent.setup();
+      renderReview(['text', 'annotation']);
+
+      await user.click(await screen.findByRole('button', { name: 'Compare to' }));
+      expect(screen.getByRole('menuitemcheckbox', { name: 'reviewer' })).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemcheckbox', { name: 'annotation_model_note' }),
+      ).not.toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      // A Run without notes leaves earlier notes readable as metadata.
+      await user.click(screen.getByRole('button', { name: 'Show metadata' }));
+      expect(
+        screen.getByRole('menuitemcheckbox', { name: 'annotation_model_note' }),
+      ).toBeInTheDocument();
+    });
+  });
 });

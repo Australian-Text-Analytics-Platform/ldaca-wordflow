@@ -27,8 +27,15 @@ const preview = ({
   refetch = vi.fn(),
   rows,
   pageIndex = 0,
+  notes,
+  sourceColumns = ['text', 'annotation', 'correction', 'review', 'tweet_id'],
+  sourceLabelColumns = ['text', 'annotation', 'correction', 'review'],
 }: {
   labels: (string | null)[];
+  /** The Model's notes of a Preview that asked for them (issue 430). */
+  notes?: (string | null)[];
+  sourceColumns?: string[];
+  sourceLabelColumns?: string[];
   isFetching: boolean;
   isLoading?: boolean;
   refetch?: ReturnType<typeof vi.fn>;
@@ -36,9 +43,13 @@ const preview = ({
   pageIndex?: number;
 }) =>
   ({
-    columns: { text: 'text', annotation: 'annotation' },
-    sourceColumns: ['text', 'annotation', 'correction', 'review', 'tweet_id'],
-    sourceLabelColumns: ['text', 'annotation', 'correction', 'review'],
+    columns: {
+      text: 'text',
+      annotation: 'annotation',
+      note: notes ? 'annotation_model_note' : null,
+    },
+    sourceColumns,
+    sourceLabelColumns,
     page: {
       rows: isLoading
         ? []
@@ -68,6 +79,7 @@ const preview = ({
     },
     predictions: {
       labels,
+      notes: notes ?? labels.map(() => null),
       query: {
         isFetching,
         isError: false,
@@ -462,6 +474,86 @@ describe('AnnotationAiPreviewPanel', () => {
         'new value',
         'previous correction',
       ]);
+    });
+  });
+
+  describe("Model's note (issue 430)", () => {
+    it('shows each note beside its predicted label', () => {
+      render(
+        <PreviewPanel
+          preview={preview({
+            labels: ['replacement', 'new value'],
+            notes: ['Fits replacement and new value; the date decided.', null],
+            isFetching: false,
+          })}
+          correction={correction('correction')}
+        />,
+      );
+
+      const table = screen.getAllByRole('table')[0];
+      expect(
+        within(table)
+          .getAllByRole('columnheader')
+          .map((header) => header.textContent),
+      ).toEqual([
+        'View row',
+        'text',
+        'annotation (preview)',
+        '',
+        'Correction: correction',
+        'annotation_model_note (preview)',
+      ]);
+      const firstCells = within(
+        within(table).getByRole('row', { name: /First text/ }),
+      ).getAllByRole('cell');
+      expect(firstCells.at(-1)).toHaveTextContent(
+        'Fits replacement and new value; the date decided.',
+      );
+      const secondCells = within(
+        within(table).getByRole('row', { name: /Second text/ }),
+      ).getAllByRole('cell');
+      expect(secondCells.at(-1)).toBeEmptyDOMElement();
+    });
+
+    it('shows no notes column for a Preview that asked for none', () => {
+      render(
+        <PreviewPanel
+          preview={preview({ labels: ['replacement', 'new value'], isFetching: false })}
+          correction={correction()}
+        />,
+      );
+
+      expect(screen.queryByRole('columnheader', { name: /model_note/ })).not.toBeInTheDocument();
+    });
+
+    it('never offers saved notes as a code column', async () => {
+      const user = userEvent.setup();
+      const withSavedNotes = {
+        sourceColumns: ['text', 'annotation', 'annotation_model_note', 'review'],
+        sourceLabelColumns: ['text', 'annotation', 'annotation_model_note', 'review'],
+      };
+      render(
+        <PreviewPanel
+          preview={preview({
+            labels: ['replacement', 'new value'],
+            isFetching: false,
+            ...withSavedNotes,
+          })}
+          correction={correction()}
+        />,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Compare to' }));
+      expect(screen.getByRole('menuitemcheckbox', { name: 'review' })).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemcheckbox', { name: 'annotation_model_note' }),
+      ).not.toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      // Notes saved by an earlier Run can still be read as metadata.
+      await user.click(screen.getByRole('button', { name: 'Show metadata' }));
+      expect(
+        screen.getByRole('menuitemcheckbox', { name: 'annotation_model_note' }),
+      ).toBeInTheDocument();
     });
   });
 });

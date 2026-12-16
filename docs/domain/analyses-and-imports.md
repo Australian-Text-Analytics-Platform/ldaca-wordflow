@@ -180,6 +180,28 @@ it unchanged for every provider batch, retry, and recursive split.
 Submitting it replaces the current Annotation Preview or Run All immediately;
 a later Run All likewise replaces the earlier Run All.
 
+**Model's note** (request field `notes`, off by default and left out of the
+stored request when off) asks the model for a note of at most 20 words with
+each label it found hard to choose. The rules and the answer shape
+(`{"results": [{"note": null, "label": "..."}]}`, note first so the label
+follows it) go in the system prompt, not in the Codebook; an adapter that
+sends a JSON schema sends the matching one. A note is null for a clear label.
+A malformed note is dropped without failing the batch, and one over 40 words
+is cut. Preview returns notes on the page's label entries and keeps them with
+the Tab's Preview labels; it writes nothing. Run All writes them to the text
+column `<annotation column>_model_note`, added right after the annotation
+column when missing; a column of that name that is not text makes the Run
+fail before any request. A note belongs to the label beside it: every row a
+Run writes a label to gets its note cell written too (the note or null), so a
+Run without notes empties the notes of the rows it labels and reports
+`note_column` and `cleared_note_count` in its Result; a Run with notes reports
+`note_column` and `note_count`. Failed rows keep label and note. The labels
+kept during a Run and the *annotation in progress* Data Block carry the notes,
+and writing an interrupted Run's labels follows the same rule. A manual label
+edit sends `clear_column` so that row's note goes in the same Data Block Edit;
+assigning the existing value changes nothing. The notes column is never
+offered as a correction or Compare To column.
+
 Annotation Review shows the document and read-only completed annotation, plus
 the selected editable correction column, with other columns available through
 the metadata selector. Manual exposes the same correction selector while also

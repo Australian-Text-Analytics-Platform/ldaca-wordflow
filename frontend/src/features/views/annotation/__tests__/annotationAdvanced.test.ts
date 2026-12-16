@@ -37,6 +37,7 @@ describe('basicAnnotationSettings', () => {
       aiMaxConcurrency: 2,
       aiReasoningEnabled: false,
       aiReasoningEffort: 'medium',
+      aiNotes: false,
     });
     expect(basicAnnotationSettings('openai').aiMaxConcurrency).toBe(10);
   });
@@ -61,6 +62,7 @@ describe('annotationRunUsedAdvanced', () => {
     expect(annotationRunUsedAdvanced({ ...preview, instruction: 'Be careful.' }, null)).toBe(true);
     expect(annotationRunUsedAdvanced({ ...preview, temperature: 0.4 }, null)).toBe(true);
     expect(annotationRunUsedAdvanced({ ...preview, reasoning_enabled: true }, null)).toBe(true);
+    expect(annotationRunUsedAdvanced({ ...preview, notes: true }, null)).toBe(true);
     expect(
       annotationRunUsedAdvanced(null, {
         kind: 'annotation_run_all',

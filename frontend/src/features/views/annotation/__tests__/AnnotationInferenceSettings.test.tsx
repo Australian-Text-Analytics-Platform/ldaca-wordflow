@@ -24,6 +24,7 @@ function Harness({
   onBatchSizeCommit = vi.fn(),
   onProcessingModeChange = vi.fn(),
   onMaxConcurrencyCommit = vi.fn(),
+  onNotesChange = vi.fn(),
 }: {
   provider?: AnnotationProviderType | null;
   initialTemperature?: number;
@@ -38,6 +39,7 @@ function Harness({
   onBatchSizeCommit?: (value: number) => void;
   onProcessingModeChange?: (value: 'reprocess_all' | 'fill_missing') => void;
   onMaxConcurrencyCommit?: (value: number) => void;
+  onNotesChange?: (value: boolean) => void;
 }) {
   const [temperature, setTemperature] = useState(initialTemperature);
   const [maxRetriesPerBatch, setMaxRetriesPerBatch] = useState(initialMaxRetriesPerBatch);
@@ -47,6 +49,7 @@ function Harness({
   const [maxConcurrency, setMaxConcurrency] = useState(defaultMaxConcurrency);
   const [reasoningEnabled, setReasoningEnabled] = useState(initialReasoning);
   const [reasoningEffort, setReasoningEffort] = useState(initialEffort);
+  const [notes, setNotes] = useState(false);
   return (
     <AnnotationInferenceSettings
       provider={provider}
@@ -80,6 +83,11 @@ function Harness({
       onReasoningEnabledChange={setReasoningEnabled}
       reasoningEffort={reasoningEffort}
       onReasoningEffortChange={setReasoningEffort}
+      notes={notes}
+      onNotesChange={(value) => {
+        setNotes(value);
+        onNotesChange(value);
+      }}
       disabled={disabled}
     />
   );
@@ -148,9 +156,25 @@ describe('AnnotationInferenceSettings', () => {
 
     expect(screen.getByText('Provider parameters')).toBeInTheDocument();
     expect(screen.queryByLabelText('Temperature')).not.toBeInTheDocument();
-    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Toggle thinking' })).not.toBeInTheDocument();
     expect(screen.getByText('Run controls')).toBeInTheDocument();
   });
+
+  it.each(['openai', 'anthropic', 'google', 'openrouter', 'custom'] as const)(
+    "offers the Model's note for %s, off until switched on (issue 430)",
+    async (provider) => {
+      const user = userEvent.setup();
+      const onNotesChange = vi.fn();
+      render(<Harness provider={provider} onNotesChange={onNotesChange} />);
+
+      const notesSwitch = screen.getByRole('switch', { name: "Model's note" });
+      expect(notesSwitch).not.toBeChecked();
+      await user.click(notesSwitch);
+
+      expect(onNotesChange).toHaveBeenCalledWith(true);
+      expect(notesSwitch).toBeChecked();
+    },
+  );
 
   it('shows the reasoning-effort select only after OpenAI reasoning is enabled', async () => {
     const user = userEvent.setup();

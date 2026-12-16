@@ -57,6 +57,7 @@ import { annotationCellText, annotationValueText } from '../annotationCellText';
 import { codebookFitFromValues } from '../codebookFit';
 import { CurrentAnnotationValueItem } from './CurrentAnnotationValueItem';
 import { toastError } from '@/lib/toastError';
+import { annotationNoteColumn } from '../modelNotes';
 
 const NO_CORRECTION_VALUE = '__no_correction__';
 
@@ -120,13 +121,19 @@ export function AnnotationAiPreviewPanel({
   const [revealedComparisonColumns, setRevealedComparisonColumns] = useState<Set<string>>(
     new Set(),
   );
+  // The Model's notes are sentences, not codes: never a correction or a
+  // Compare to column. While this Preview shows its own notes, the saved
+  // notes of an earlier Run are not offered as metadata either (issue 430).
+  const savedNoteColumn = annotationNoteColumn(columns.annotation);
+  const noteColumn = columns.note;
   const secondaryColumnOptions = preview.sourceColumns.filter(
-    (column) => column !== columns.text && column !== columns.annotation,
+    (column) => column !== columns.text && column !== columns.annotation && column !== noteColumn,
   );
   const correctionColumn = correction.column;
   // The Compare to menu lists the correction column too, greyed out.
   const comparisonMenuColumns = (preview.sourceLabelColumns ?? []).filter(
-    (column) => column !== columns.text && column !== columns.annotation,
+    (column) =>
+      column !== columns.text && column !== columns.annotation && column !== savedNoteColumn,
   );
   const comparisonColumnOptions = comparisonMenuColumns.filter(
     (column) => column !== correctionColumn,
@@ -137,7 +144,8 @@ export function AnnotationAiPreviewPanel({
   const showCorrectionColumn = Boolean(correctionColumn);
   const availableCorrectionColumns =
     preview.sourceLabelColumns?.filter(
-      (column) => column !== columns.text && column !== columns.annotation,
+      (column) =>
+        column !== columns.text && column !== columns.annotation && column !== savedNoteColumn,
     ) ?? null;
   const availableMetadataColumns = secondaryColumnOptions.filter(
     (column) => column !== correctionColumn,
@@ -152,12 +160,13 @@ export function AnnotationAiPreviewPanel({
   // Columns go in the order dragged by their headers (issue 373); a correction
   // and its arrow stay with the annotation column, the row viewer first.
   const orderedColumnIds = orderColumns(
-    [columns.text, columns.annotation, ...supplementalColumns],
+    [columns.text, columns.annotation, ...(noteColumn ? [noteColumn] : []), ...supplementalColumns],
     columnOrder,
   );
   const renderInOrder = (cells: Record<string, ReactNode>) =>
     orderedColumnIds.map((id) => <Fragment key={id}>{cells[id]}</Fragment>);
   const previewColumn = `${columns.annotation} (preview)`;
+  const previewNoteColumn = noteColumn ? `${noteColumn} (preview)` : null;
   const comparisonRows = new Map<string, ConfusionCount[]>();
   activeComparisonColumns.forEach((targetColumn) => {
     const counts = new Map<string, ConfusionCount>();
@@ -236,6 +245,7 @@ export function AnnotationAiPreviewPanel({
           },
         ]
       : []),
+    ...(noteColumn ? [{ id: noteColumn, accessorFn: () => null }] : []),
     ...supplementalColumns.map((column) => ({
       id: column,
       accessorFn: (row: AnnotationPreviewRow) => row[column],
@@ -264,7 +274,11 @@ export function AnnotationAiPreviewPanel({
       const index = page.rows.indexOf(row);
       const rowPosition = page.pagination.pageIndex * page.pagination.pageSize + index;
       const selectionKey = correction.column ? `${correction.column}:${String(rowPosition)}` : '';
-      return buildAnnotationRowDetailPayload(row, {
+      // The row viewer shows the Preview's note with the row's own columns.
+      const shownRow = previewNoteColumn
+        ? { ...row, [previewNoteColumn]: predictions.notes[index] ?? null }
+        : row;
+      return buildAnnotationRowDetailPayload(shownRow, {
         textColumn: columns.text,
         annotationColumn: previewColumn,
         annotationValue: predictions.labels[index] ?? null,
@@ -274,8 +288,13 @@ export function AnnotationAiPreviewPanel({
           : null,
         comparisonColumns: activeComparisonColumns,
         revealedComparisonColumns,
-        // The existing annotation, before the preview's label.
-        metadataColumns: [columns.annotation, ...activeMetadataColumns],
+        // The Preview's note, then the existing annotation from before the
+        // preview's label.
+        metadataColumns: [
+          ...(previewNoteColumn ? [previewNoteColumn] : []),
+          columns.annotation,
+          ...activeMetadataColumns,
+        ],
         classOptions,
       });
     },
@@ -483,6 +502,19 @@ export function AnnotationAiPreviewPanel({
                       ) : null}
                     </>
                   ),
+                  ...(noteColumn && previewNoteColumn
+                    ? {
+                        [noteColumn]: (
+                          <DraggableTableHead
+                            id={noteColumn}
+                            label={previewNoteColumn}
+                            className="min-w-48"
+                          >
+                            {previewNoteColumn}
+                          </DraggableTableHead>
+                        ),
+                      }
+                    : {}),
                   ...Object.fromEntries(
                     supplementalColumns.map((column) => [
                       column,
@@ -675,6 +707,17 @@ export function AnnotationAiPreviewPanel({
                           ) : null}
                         </>
                       ),
+                      ...(noteColumn
+                        ? {
+                            [noteColumn]: (
+                              <TableCell className="min-w-48 break-words text-description">
+                                {predictions.query.isFetching
+                                  ? ''
+                                  : (predictions.notes[index] ?? '')}
+                              </TableCell>
+                            ),
+                          }
+                        : {}),
                       ...Object.fromEntries(
                         supplementalColumns.map((column) => [
                           column,

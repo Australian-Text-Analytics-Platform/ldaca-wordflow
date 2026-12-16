@@ -194,12 +194,17 @@ def test_annotation_requests_share_one_annotation_class_schema() -> None:
         "annotated_count",
         "annotation_column",
         "attempted_count",
+        # Present only when the Run emptied earlier Model's notes (issue 430).
+        "cleared_note_count",
         "committed_workspace_revision",
         # Present only when a row's text was too long for the model (issue 493).
         "context_window_tokens",
         "failed_batch_count",
         "failed_row_count",
         "kind",
+        # Present only when the Run wrote or emptied Model's notes (issue 430).
+        "note_column",
+        "note_count",
         "record_count",
         "too_long_row_count",
     }
