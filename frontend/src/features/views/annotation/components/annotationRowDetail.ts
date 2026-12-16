@@ -20,7 +20,12 @@ export interface AnnotationRowViewColumns {
   metadataColumns: readonly string[];
   /** The codebook's codes: other values in coded columns are marked as not codes. */
   classOptions?: readonly string[];
+  /** The AI explanation of the row's annotation, when it has one. */
+  explanation?: string | null;
 }
+
+/** The row viewer's name for the AI explanation of the annotation. */
+const AI_EXPLANATION_ROW_LABEL = 'AI explanation';
 
 /**
  * Every visible column of one annotator row, in table order, for the read-only
@@ -34,6 +39,10 @@ export function buildAnnotationRowDetailPayload(
     [columns.textColumn]: row[columns.textColumn],
     [columns.annotationColumn]: columns.annotationValue,
   };
+  // Shown with the label it explains; never over a column of the same name.
+  if (columns.explanation && !Object.hasOwn(record, AI_EXPLANATION_ROW_LABEL)) {
+    record[AI_EXPLANATION_ROW_LABEL] = columns.explanation;
+  }
   if (columns.correctionColumn) {
     record[columns.correctionColumn] = columns.correctionValue;
   }

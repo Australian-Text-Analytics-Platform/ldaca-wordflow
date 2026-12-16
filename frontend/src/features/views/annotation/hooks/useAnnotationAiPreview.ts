@@ -13,7 +13,7 @@ import { queryAnnotationPreviewWithProviderCredential } from '@/features/provide
 import { queryKeys } from '@/lib/queryKeys';
 import { isSupportedColumnField } from '@/lib/arrow/semanticTypes';
 import { isLabelColumnField } from '../labelColumns';
-import { annotationNoteColumn } from '../modelNotes';
+import { annotationNoteColumn } from '../aiExplanations';
 
 const AI_PREVIEW_PAGE_SIZE = 10;
 export type AnnotationPreviewRow = Record<string, unknown>;
@@ -25,7 +25,7 @@ interface UseAnnotationAiPreviewArgs {
   nodeId: string;
   textColumn: string;
   annotationColumn: string;
-  /** Whether the Preview asked the model for notes (issue 430). */
+  /** Whether the Preview asked the model for explanations (issues 430, 585). */
   notes?: boolean;
   enabled: boolean;
 }
@@ -142,7 +142,7 @@ export function useAnnotationAiPreview({
       text: textColumn,
       annotation: annotationColumn,
       /**
-       * Where a Run would keep the Model's notes; null when this Preview asked
+       * Where a Run would keep the AI explanations; null when this Preview asked
        * for none. A Preview shows its notes without saving them.
        */
       note: notes ? annotationNoteColumn(annotationColumn) : null,
@@ -175,7 +175,7 @@ export function useAnnotationAiPreview({
     },
     predictions: {
       labels: rows.map((_, index) => byIndex.get(start + index) ?? null),
-      /** The Model's note of each row on the page; null when it wrote none. */
+      /** The AI explanation of each row on the page; null when it wrote none. */
       notes: rows.map((_, index) => noteByIndex.get(start + index) ?? null),
       query,
     },

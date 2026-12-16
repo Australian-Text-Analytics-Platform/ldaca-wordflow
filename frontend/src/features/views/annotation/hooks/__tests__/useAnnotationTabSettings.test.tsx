@@ -38,7 +38,8 @@ describe('useAnnotationTabSettings', () => {
           aiProcessingMode: 'fill_missing',
           aiReasoningEnabled: true,
           aiReasoningEffort: 'high',
-          aiNotes: true,
+          aiNotes: 'all',
+          annotationExplanationsShown: true,
           annotationTargets: { 'source-node': 'annotation' },
           annotationComparisonColumns: {
             'source-node': ['reviewer_one', 'reviewer_two'],
@@ -70,7 +71,8 @@ describe('useAnnotationTabSettings', () => {
     expect(result.current.aiProcessingMode).toBe('fill_missing');
     expect(result.current.aiReasoningEnabled).toBe(true);
     expect(result.current.aiReasoningEffort).toBe('high');
-    expect(result.current.aiNotes).toBe(true);
+    expect(result.current.aiNotes).toBe('all');
+    expect(result.current.annotationExplanationsShown).toBe(true);
     expect(result.current.annotationTargets).toEqual({ 'source-node': 'annotation' });
     expect(result.current.annotationComparisonColumns).toEqual({
       'source-node': ['reviewer_one', 'reviewer_two'],
@@ -109,7 +111,8 @@ describe('useAnnotationTabSettings', () => {
       result.current.setAiProcessingMode('fill_missing');
       result.current.setAiReasoningEnabled(true);
       result.current.setAiReasoningEffort('low');
-      result.current.setAiNotes(true);
+      result.current.setAiNotes('unclear');
+      result.current.setExplanationsShown(true);
       result.current.setAnnotationTarget('source-node', 'existing_annotation');
       result.current.setAnnotationComparisonColumns('source-node', [
         'reviewer_one',
@@ -139,7 +142,8 @@ describe('useAnnotationTabSettings', () => {
       aiProcessingMode: 'fill_missing',
       aiReasoningEnabled: true,
       aiReasoningEffort: 'low',
-      aiNotes: true,
+      aiNotes: 'unclear',
+      annotationExplanationsShown: true,
       annotationTargets: { 'source-node': 'existing_annotation' },
       annotationComparisonColumns: { 'source-node': ['reviewer_one', 'reviewer_two'] },
       annotationReliabilityMetrics: { 'source-node': 'percent_agreement' },
@@ -306,11 +310,29 @@ describe('useAnnotationTabSettings', () => {
     });
   });
 
-  it("keeps the Model's note off unless a saved tab turned it on (issue 430)", () => {
+  it('starts with no AI explanation and the explanations hidden (issues 430, 585)', () => {
     const { result } = renderHook(() =>
       useAnnotationTabSettings({ onTabSettingChange: vi.fn(), tabSettings: {} }),
     );
 
-    expect(result.current.aiNotes).toBe(false);
+    expect(result.current.aiNotes).toBe('none');
+    expect(result.current.annotationExplanationsShown).toBe(false);
+  });
+
+  it.each([
+    [true, 'unclear'],
+    [false, 'none'],
+    ['all', 'all'],
+    ['some', 'none'],
+  ] as const)('reads a saved AI explanation setting of %s as %s', (saved, read) => {
+    // Before the three choices the tab held a switch: on meant unclear cases.
+    const { result } = renderHook(() =>
+      useAnnotationTabSettings({
+        onTabSettingChange: vi.fn(),
+        tabSettings: { [ANNOTATION_TAB_SETTINGS_KEY]: JSON.stringify({ aiNotes: saved }) },
+      }),
+    );
+
+    expect(result.current.aiNotes).toBe(read);
   });
 });

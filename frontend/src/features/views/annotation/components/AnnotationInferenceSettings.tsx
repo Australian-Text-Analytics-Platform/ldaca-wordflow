@@ -1,5 +1,4 @@
 import type { AnnotationProviderType } from '../aiProviders';
-import { AnnotationModelNoteSetting } from './inference-settings/AnnotationModelNoteSetting';
 import { AnnotationRunAllSettings } from './inference-settings/AnnotationRunAllSettings';
 import { AnthropicInferenceSettings } from './inference-settings/AnthropicInferenceSettings';
 import { CustomInferenceSettings } from './inference-settings/CustomInferenceSettings';
@@ -27,9 +26,6 @@ interface AnnotationInferenceSettingsProps {
   onReasoningEnabledChange: (enabled: boolean) => void;
   reasoningEffort: string;
   onReasoningEffortChange: (effort: string) => void;
-  /** Ask the model for a short note with each label it was unsure of. */
-  notes: boolean;
-  onNotesChange: (notes: boolean) => void;
   disabled?: boolean;
 }
 
@@ -52,8 +48,6 @@ export function AnnotationInferenceSettings({
   onReasoningEnabledChange,
   reasoningEffort,
   onReasoningEffortChange,
-  notes,
-  onNotesChange,
   disabled,
 }: AnnotationInferenceSettingsProps) {
   const reasoningProps = {
@@ -93,7 +87,6 @@ export function AnnotationInferenceSettings({
   return (
     <div className="space-y-6">
       {providerPanel}
-      <AnnotationModelNoteSetting notes={notes} onNotesChange={onNotesChange} disabled={disabled} />
       <AnnotationRunAllSettings
         maxRetriesPerBatch={maxRetriesPerBatch}
         onMaxRetriesPerBatchCommit={onMaxRetriesPerBatchCommit}

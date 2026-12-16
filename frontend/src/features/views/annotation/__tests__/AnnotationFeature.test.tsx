@@ -791,7 +791,7 @@ describe('AnnotationFeature', () => {
             aiMaxExamplesPerClass: 3,
             aiBatchSize: 50,
             aiProcessingMode: 'reprocess_all',
-            aiNotes: true,
+            aiNotes: 'all',
           }),
           correctionColumns: {},
           setInputSet: mocks.setInputSet,
@@ -813,8 +813,8 @@ describe('AnnotationFeature', () => {
       max_examples_per_class: 10,
     });
     expect(previewRequest.example_node_id).toBeUndefined();
-    // The Model's note is an advanced setting too (issue 430).
-    expect(previewRequest.notes).toBeUndefined();
+    // The AI explanation is not an advanced setting: Basic sends it (issue 585).
+    expect(previewRequest.notes).toBe('all');
 
     await user.click(screen.getByRole('button', { name: 'Run' }));
     await waitFor(() => expect(mocks.submitRunAll).toHaveBeenCalledOnce());
@@ -1516,7 +1516,7 @@ describe('AnnotationFeature', () => {
     vi.unstubAllGlobals();
   });
 
-  describe("Model's note (issue 430)", () => {
+  describe('AI explanation (issues 430, 585)', () => {
     const host = (overrides: Record<string, unknown>) => ({
       tabId: 'tab-1',
       analyses: [],
@@ -1549,57 +1549,95 @@ describe('AnnotationFeature', () => {
       } as Analysis;
     };
 
-    it('asks for notes in Preview and Run when Advanced has it on', async () => {
-      const user = userEvent.setup();
-      mocks.classSelected = true;
-      mocks.classRows = [{ class: 'support', description: 'Supports the claim' }];
-      mocks.providerConfigurations = [
-        { id: 'provider-1', name: 'OpenAI', provider: 'openai', base_url: null, has_api_key: true },
-      ];
-      mocks.sourceColumnNames = ['text', 'annotation'];
+    it.each(['unclear', 'all'] as const)(
+      'asks for "%s" explanations in Preview and Run, with Advanced off',
+      async (choice) => {
+        const user = userEvent.setup();
+        mocks.classSelected = true;
+        mocks.classRows = [{ class: 'support', description: 'Supports the claim' }];
+        mocks.providerConfigurations = [
+          {
+            id: 'provider-1',
+            name: 'OpenAI',
+            provider: 'openai',
+            base_url: null,
+            has_api_key: true,
+          },
+        ];
+        mocks.sourceColumnNames = ['text', 'annotation'];
 
-      render(
+        render(
+          <AnnotationFeature
+            host={host({
+              settings: annotationSettings({
+                annotationMode: 'ai',
+                annotationTargets: { 'source-1': 'annotation' },
+                aiProviderConfigurationId: 'provider-1',
+                aiProviderType: 'openai',
+                aiProviderModels: { 'provider-1': 'gpt-test' },
+                aiNotes: choice,
+              }),
+            })}
+          />,
+        );
+
+        await user.click(screen.getByRole('button', { name: 'Preview' }));
+        await waitFor(() => expect(mocks.submitPreview).toHaveBeenCalledOnce());
+        const previewRequest = mocks.submitPreview.mock.calls[0]?.[0].request;
+        expect(previewRequest.notes).toBe(choice);
+
+        await user.click(screen.getByRole('button', { name: 'Run' }));
+        await waitFor(() => expect(mocks.submitRunAll).toHaveBeenCalledOnce());
+        expect(mocks.submitRunAll.mock.calls[0]?.[0].source.notes).toBe(choice);
+      },
+    );
+
+    it('offers the choice beside the Manual / AI switch, in AI mode only', async () => {
+      const user = userEvent.setup();
+      const view = render(
         <AnnotationFeature
-          host={host({
-            settings: advancedSettings({
-              annotationMode: 'ai',
-              annotationTargets: { 'source-1': 'annotation' },
-              aiProviderConfigurationId: 'provider-1',
-              aiProviderType: 'openai',
-              aiProviderModels: { 'provider-1': 'gpt-test' },
-              aiNotes: true,
-            }),
-          })}
+          host={host({ settings: annotationSettings({ annotationMode: 'manual' }) })}
         />,
       );
+      expect(screen.queryByRole('combobox', { name: 'AI explanation' })).not.toBeInTheDocument();
+      view.unmount();
 
-      await user.click(screen.getByRole('button', { name: 'Preview' }));
-      await waitFor(() => expect(mocks.submitPreview).toHaveBeenCalledOnce());
-      const previewRequest = mocks.submitPreview.mock.calls[0]?.[0].request;
-      expect(previewRequest.notes).toBe(true);
+      render(<AnnotationFeature host={host({})} />);
+      // Shown with Advanced off (the host here has it off), and "None" until chosen.
+      const choice = screen.getByRole('combobox', { name: 'AI explanation' });
+      expect(choice).toHaveTextContent('None');
+      expect(screen.getByRole('region', { name: 'Annotation Mode' })).toContainElement(choice);
 
-      await user.click(screen.getByRole('button', { name: 'Run' }));
-      await waitFor(() => expect(mocks.submitRunAll).toHaveBeenCalledOnce());
-      expect(mocks.submitRunAll.mock.calls[0]?.[0].source.notes).toBe(true);
+      await user.click(choice);
+      expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+        'None',
+        'Unclear cases',
+        'All',
+      ]);
+      await user.click(screen.getByRole('option', { name: 'All' }));
+
+      // Kept with the tab, so the next Preview or Run in it asks the same.
+      const saved = mocks.setSetting.mock.calls.findLast(
+        ([key]) => key === ANNOTATION_TAB_SETTINGS_KEY,
+      );
+      expect(JSON.parse(String(saved?.[1]))).toMatchObject({ aiNotes: 'all' });
     });
 
-    it('shows the notes column in Review only for a Run that asked for notes', () => {
+    it('never shows the explanations as a Review column', () => {
       mocks.workspaceNodes = [{ id: 'source-1', color: '#2563eb', shape: [3, 2] }];
       mocks.runAllResult = { failed_row_count: 0, failed_batch_count: 0 };
       const { rerender } = render(
         <AnnotationFeature host={host({ latestRunAll: runAll('run-notes', 'succeeded', true) })} />,
       );
-      expect(screen.getByTestId('review-columns')).toHaveTextContent(
-        'text,annotation,annotation_model_note',
-      );
+      // They are shown with the texts (issue 585).
+      expect(screen.getByTestId('review-columns').textContent).toBe('text,annotation');
 
       rerender(
         <AnnotationFeature
           host={host({ latestRunAll: runAll('run-plain', 'succeeded', false) })}
         />,
       );
-      expect(screen.getByTestId('review-columns')).toHaveTextContent('text,annotation');
-      expect(screen.getByTestId('review-columns')).not.toHaveTextContent('model_note');
+      expect(screen.getByTestId('review-columns').textContent).toBe('text,annotation');
     });
 
     it('says once, in an orange message, that a Run without notes removed earlier notes', () => {
@@ -1615,7 +1653,7 @@ describe('AnnotationFeature', () => {
       mocks.runAllResult = {
         failed_row_count: 0,
         failed_batch_count: 0,
-        note_column: 'annotation_model_note',
+        note_column: 'annotation___explanation',
         cleared_note_count: 3,
       };
       rerender(
@@ -1625,7 +1663,7 @@ describe('AnnotationFeature', () => {
       );
       expect(warning).toHaveBeenCalledOnce();
       expect(warning).toHaveBeenCalledWith(
-        '3 Model\'s notes were removed from "annotation_model_note"',
+        '3 AI explanations were removed from "annotation___explanation"',
         expect.objectContaining({
           description: expect.stringContaining('delete it in the Data Editor'),
         }),
@@ -1647,7 +1685,7 @@ describe('AnnotationFeature', () => {
       mocks.runAllResult = {
         failed_row_count: 0,
         failed_batch_count: 0,
-        note_column: 'annotation_model_note',
+        note_column: 'annotation___explanation',
         cleared_note_count: 3,
       };
       render(

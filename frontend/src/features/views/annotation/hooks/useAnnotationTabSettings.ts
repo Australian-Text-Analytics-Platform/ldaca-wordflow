@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import type { IntercoderReliabilityMetric } from '@/features/views/annotation/columnComparisonModel';
+import type { AiExplanationChoice } from '../aiExplanations';
 import type { AnnotationProviderType } from '../aiProviders';
 import {
   ANNOTATION_TAB_SETTINGS_KEY,
@@ -161,8 +162,14 @@ export function useAnnotationTabSettings({
     [commitSettings],
   );
   const setAiNotes = useCallback(
-    (aiNotes: boolean) => {
+    (aiNotes: AiExplanationChoice) => {
       commitSettings({ aiNotes });
+    },
+    [commitSettings],
+  );
+  const setExplanationsShown = useCallback(
+    (annotationExplanationsShown: boolean) => {
+      commitSettings({ annotationExplanationsShown });
     },
     [commitSettings],
   );
@@ -259,6 +266,7 @@ export function useAnnotationTabSettings({
     setAiReasoningEnabled,
     setAiReasoningEffort,
     setAiNotes,
+    setExplanationsShown,
     setAnnotationTarget,
     setAnnotationComparisonColumns,
     setAnnotationReliabilityMetric,

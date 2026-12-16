@@ -32,7 +32,7 @@ const preview = ({
   sourceLabelColumns = ['text', 'annotation', 'correction', 'review'],
 }: {
   labels: (string | null)[];
-  /** The Model's notes of a Preview that asked for them (issue 430). */
+  /** The AI explanations of a Preview that asked for them (issue 430). */
   notes?: (string | null)[];
   sourceColumns?: string[];
   sourceLabelColumns?: string[];
@@ -46,7 +46,7 @@ const preview = ({
     columns: {
       text: 'text',
       annotation: 'annotation',
-      note: notes ? 'annotation_model_note' : null,
+      note: notes ? 'annotation___explanation' : null,
     },
     sourceColumns,
     sourceLabelColumns,
@@ -114,9 +114,11 @@ function PreviewPanel({
   const [metric, setMetric] = useState<IntercoderReliabilityMetric>('cohens_kappa');
   const [metadataColumns, setMetadataColumns] = useState<string[]>([]);
   const [correctionColumn, setCorrectionColumn] = useState(correctionValue.column);
+  const [explanationsShown, setExplanationsShown] = useState(false);
   return (
     <AnnotationAiPreviewPanel
       preview={previewValue}
+      explanations={{ shown: explanationsShown, onShownChange: setExplanationsShown }}
       sourceColor="#2563eb"
       comparison={{
         columns: comparisonColumns,
@@ -477,8 +479,9 @@ describe('AnnotationAiPreviewPanel', () => {
     });
   });
 
-  describe("Model's note (issue 430)", () => {
-    it('shows each note beside its predicted label', () => {
+  describe('AI explanation (issues 430, 585)', () => {
+    it('marks a text that has an explanation with an info icon, not a column', async () => {
+      const user = userEvent.setup();
       render(
         <PreviewPanel
           preview={preview({
@@ -495,27 +498,28 @@ describe('AnnotationAiPreviewPanel', () => {
         within(table)
           .getAllByRole('columnheader')
           .map((header) => header.textContent),
-      ).toEqual([
-        'View row',
-        'text',
-        'annotation (preview)',
-        '',
-        'Correction: correction',
-        'annotation_model_note (preview)',
-      ]);
-      const firstCells = within(
-        within(table).getByRole('row', { name: /First text/ }),
-      ).getAllByRole('cell');
-      expect(firstCells.at(-1)).toHaveTextContent(
-        'Fits replacement and new value; the date decided.',
-      );
-      const secondCells = within(
-        within(table).getByRole('row', { name: /Second text/ }),
-      ).getAllByRole('cell');
-      expect(secondCells.at(-1)).toBeEmptyDOMElement();
+      ).toEqual(['View row', 'text', 'annotation (preview)', '', 'Correction: correction']);
+      const first = within(table).getByRole('row', { name: /First text/ });
+      expect(
+        within(first).getByRole('button', {
+          name: 'AI explanation: Fits replacement and new value; the date decided.',
+        }),
+      ).toBeInTheDocument();
+      const second = within(table).getByRole('row', { name: /Second text/ });
+      expect(within(second).queryByRole('button', { name: /^AI explanation/ })).toBeNull();
+
+      await user.click(screen.getByRole('button', { name: 'Show AI explanations' }));
+
+      const shown = screen.getAllByTestId('ai-explanation');
+      expect(shown).toHaveLength(1);
+      expect(shown[0]).toHaveTextContent('Fits replacement and new value; the date decided.');
+      // Under its own text, in the same cell.
+      expect(
+        within(screen.getByRole('cell', { name: /First text/ })).getByTestId('ai-explanation'),
+      ).toBe(shown[0]);
     });
 
-    it('shows no notes column for a Preview that asked for none', () => {
+    it('has no explanations button for a Preview that asked for none', () => {
       render(
         <PreviewPanel
           preview={preview({ labels: ['replacement', 'new value'], isFetching: false })}
@@ -523,14 +527,17 @@ describe('AnnotationAiPreviewPanel', () => {
         />,
       );
 
-      expect(screen.queryByRole('columnheader', { name: /model_note/ })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Show AI explanations' }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^AI explanation/ })).not.toBeInTheDocument();
     });
 
-    it('never offers saved notes as a code column', async () => {
+    it('never offers saved explanations as a code column', async () => {
       const user = userEvent.setup();
       const withSavedNotes = {
-        sourceColumns: ['text', 'annotation', 'annotation_model_note', 'review'],
-        sourceLabelColumns: ['text', 'annotation', 'annotation_model_note', 'review'],
+        sourceColumns: ['text', 'annotation', 'annotation___explanation', 'review'],
+        sourceLabelColumns: ['text', 'annotation', 'annotation___explanation', 'review'],
       };
       render(
         <PreviewPanel
@@ -546,13 +553,14 @@ describe('AnnotationAiPreviewPanel', () => {
       await user.click(screen.getByRole('button', { name: 'Compare to' }));
       expect(screen.getByRole('menuitemcheckbox', { name: 'review' })).toBeInTheDocument();
       expect(
-        screen.queryByRole('menuitemcheckbox', { name: 'annotation_model_note' }),
+        screen.queryByRole('menuitemcheckbox', { name: 'annotation___explanation' }),
       ).not.toBeInTheDocument();
       await user.keyboard('{Escape}');
-      // Notes saved by an earlier Run can still be read as metadata.
+      // Those saved by an earlier Run belong to other labels than the
+      // Preview's: they are not shown with the texts, but can be read as metadata.
       await user.click(screen.getByRole('button', { name: 'Show metadata' }));
       expect(
-        screen.getByRole('menuitemcheckbox', { name: 'annotation_model_note' }),
+        screen.getByRole('menuitemcheckbox', { name: 'annotation___explanation' }),
       ).toBeInTheDocument();
     });
   });

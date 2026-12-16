@@ -83,7 +83,7 @@ def run_annotation_analysis(
     Each distinct text is sent once and its label goes to every row with that
     text (issue 371). Labels are appended to ``labels_path`` as batches return.
 
-    The Model's notes (issue 430) live in the column ``annotation_note_column``
+    The AI explanations (issue 430) live in the column ``annotation_note_column``
     names. Every row this run writes a label to gets its note cell written
     too: the new note, or empty. A run that asks for no notes therefore
     empties the notes of the rows it labels, so a note never stays beside a
@@ -112,7 +112,7 @@ def run_annotation_analysis(
         )
         if source_request.notes and note_column_role is not None:
             raise ValueError(
-                f'The Model\'s notes for "{source_request.annotation_column}" go in a '
+                f'The AI explanations for "{source_request.annotation_column}" go in a '
                 f'column named "{note_column}", which is the {note_column_role} column '
                 "of this Run. Rename that column, or choose another annotation column."
             )
@@ -120,7 +120,7 @@ def run_annotation_analysis(
         has_note_column = schema.get(note_column) == pl.String and note_column_role is None
         if source_request.notes and note_column in schema and not has_note_column:
             raise ValueError(
-                f'The column "{note_column}" is where the Model\'s notes go, and it '
+                f'The column "{note_column}" is where the AI explanations go, and it '
                 "is not a text column. Rename it or change its type to text."
             )
         if progress_callback:

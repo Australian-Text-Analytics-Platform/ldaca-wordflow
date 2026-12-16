@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
-from ...domain.annotation import AnnotationProviderFailureCode
+from ...domain.annotation import AnnotationNotesMode, AnnotationProviderFailureCode
 
 INFERENCE_TIMEOUT_SECONDS = 300.0
 # A connection that can't be opened fails fast; a long answer still has the
@@ -190,8 +190,9 @@ class InferenceConfig:
     # Called with the request's prompt tokens when the provider reports them,
     # so batch sizes follow the model's own count (issue 493).
     on_usage: Callable[[int], None] | None = None
-    # The answer holds a note beside each label (issue 430), so it is longer.
-    notes: bool = False
+    # The answer holds a note beside each label (issues 430, 585), so it is
+    # longer.
+    notes: AnnotationNotesMode | None = None
     # How many texts the request holds, when known: the room for their notes
     # follows it, so a few texts don't reserve a small window's worth.
     text_count: int | None = None

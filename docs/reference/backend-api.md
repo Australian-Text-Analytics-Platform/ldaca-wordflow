@@ -346,7 +346,7 @@ accepts an existing text or category column, absolute row index, and string or
 null value, plus an optional `category_order` (the Annotation Codebook's codes
 in order) that places a value new to a category column, and an optional
 `clear_column`: a text column whose cell in that row is emptied in the same
-edit when the value changes (Manual Annotation sends the Model's note column;
+edit when the value changes (Manual Annotation sends the AI explanation column;
 a name that is not a text column on the Data Block is ignored).
 `add_category_column` adds one empty category column and rejects a name already
 on the Data Block.

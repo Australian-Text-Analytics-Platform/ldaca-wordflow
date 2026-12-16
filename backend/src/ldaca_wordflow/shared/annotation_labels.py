@@ -38,7 +38,7 @@ def append_labels(
 ) -> None:
     """Append one batch and force it to disk before the next batch counts.
 
-    A text's Model's note (issue 430) is kept beside its label when there is one.
+    A text's AI explanation (issue 430) is kept beside its label when there is one.
     """
 
     batch_notes = notes if notes is not None else [None] * len(texts)
@@ -64,7 +64,7 @@ def read_labels(path: Path) -> dict[str, str | None]:
 
 
 def read_labels_and_notes(path: Path) -> tuple[dict[str, str | None], dict[str, str]]:
-    """Every text's latest label, and the Model's note that came with it.
+    """Every text's latest label, and the AI explanation that came with it.
 
     A text is in the notes only when its latest label came with one.
     """

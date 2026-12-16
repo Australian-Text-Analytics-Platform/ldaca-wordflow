@@ -1,8 +1,9 @@
-"""The Model's note: a short note with a label the model was unsure of (issue 430).
+"""The AI explanation: a short note the model writes with a label (issues 430, 585).
 
-The note is asked for before the label, kept only where there is one, and
-always belongs to the label beside it: every label a run writes takes its note
-with it, and a label changed by hand loses its note.
+Asked for with the labels another coder could have chosen differently, or with
+every label. The note is asked for before the label, kept only where there is
+one, and always belongs to the label beside it: every label a run writes takes
+its note with it, and a label changed by hand loses its note.
 """
 
 from __future__ import annotations
@@ -20,7 +21,11 @@ import polars as pl
 import pytest
 
 from ldaca_wordflow.domain import AnnotationClass
-from ldaca_wordflow.domain.annotation import annotation_note_column, clean_model_note
+from ldaca_wordflow.domain.annotation import (
+    AnnotationNotesMode,
+    annotation_note_column,
+    clean_model_note,
+)
 from ldaca_wordflow.domain.workspace import (
     AnalysisExecutionScope,
     AnalysisRecord,
@@ -67,7 +72,9 @@ CLASSES = [
 NOTE = "Fits For and Against; the last sentence decided."
 
 
-def _source(node_id: uuid.UUID | None = None, *, notes: bool) -> AnnotationAnalysisRequest:
+def _source(
+    node_id: uuid.UUID | None = None, *, notes: AnnotationNotesMode | None
+) -> AnnotationAnalysisRequest:
     return AnnotationAnalysisRequest(
         node_id=node_id or uuid.uuid4(),
         text_column="text",
@@ -88,12 +95,33 @@ def _source(node_id: uuid.UUID | None = None, *, notes: bool) -> AnnotationAnaly
 
 
 def test_a_request_without_notes_is_stored_as_before() -> None:
-    assert "notes" not in _source(notes=False).model_dump(mode="json")
-    assert _source(notes=True).model_dump(mode="json")["notes"] is True
+    assert "notes" not in _source(notes=None).model_dump(mode="json")
+    assert _source(notes="unclear").model_dump(mode="json")["notes"] == "unclear"
+    assert _source(notes="all").model_dump(mode="json")["notes"] == "all"
+
+
+@pytest.mark.parametrize(
+    ("stored", "read"),
+    [(True, "unclear"), (False, None), (None, None), ("unclear", "unclear"), ("all", "all")],
+)
+def test_a_request_stored_when_notes_were_a_switch_is_still_read(
+    stored: object, read: str | None
+) -> None:
+    # Before the three choices (issue 585) the request held true or nothing.
+    record = _source(notes=None).model_dump(mode="json") | {"notes": stored}
+    assert AnnotationAnalysisRequest.model_validate(record).notes == read
+
+
+def test_an_unknown_notes_choice_is_refused() -> None:
+    record = _source(notes=None).model_dump(mode="json") | {"notes": "some"}
+    with pytest.raises(ValueError, match="notes"):
+        AnnotationAnalysisRequest.model_validate(record)
 
 
 def test_the_notes_column_is_named_after_the_annotation_column() -> None:
-    assert annotation_note_column("stance") == "stance_model_note"
+    # Three underscores, so a dataset's own "stance_explanation" is not taken
+    # for it (Chao, 17 Dec 2026).
+    assert annotation_note_column("stance") == "stance___explanation"
 
 
 # The prompt and the answer -----------------------------------------------------------
@@ -104,7 +132,7 @@ def test_the_prompt_asks_for_a_note_before_the_label_only_when_ticked() -> None:
     assert '{"results": [{"id": 1, "label": "..."}, {"id": 2, "label": "..."}, ...]}' in plain
     assert "note" not in plain
 
-    noted = build_annotation_system_prompt("Classify", CLASSES, notes=True)
+    noted = build_annotation_system_prompt("Classify", CLASSES, notes="unclear")
     assert "another careful coder could reasonably choose a different class" in noted
     assert "If you are unsure whether a note is needed, write it." in noted
     # Both forms of an entry are shown, so the model does not copy the null one.
@@ -119,15 +147,58 @@ def test_the_prompt_asks_for_a_note_before_the_label_only_when_ticked() -> None:
     assert noted.index("- For: Supports") < noted.index("another careful coder")
 
 
+def test_the_prompt_asks_for_a_note_with_every_label_when_all_are_wanted() -> None:
+    noted = build_annotation_system_prompt("Classify", CLASSES, notes="all")
+    assert "Write a note for every text, before you choose its class" in noted
+    assert "at most 20 words" in noted
+    # The doubt test stays, so an unclear text gets the note it would get anyway.
+    assert "another careful coder could reasonably choose a different class" in noted
+    assert 'may be as short as "Self-explanatory."' in noted
+    assert "A note is never null or empty." in noted
+    assert "The label must be the class the note settles on." in noted
+    # No entry is shown with a null note.
+    assert '"note": null' not in noted
+    assert (
+        '{"id": 1, "note": "...", "label": "..."}, {"id": 2, "note": "...", "label": "..."}'
+        in noted
+    )
+    assert 'each with the text\'s "id" first, then "note", then "label"' in noted
+
+    scaled = build_annotation_system_prompt("Rate", CLASSES, scale=True, notes="all")
+    assert "before you choose its level" in scaled
+    assert "The label must be the level the note settles on." in scaled
+
+
+def test_the_schema_wants_a_note_with_every_label_when_all_are_wanted() -> None:
+    entry = cast(Any, build_labels_schema(["For", "Against"], 2, notes="all"))["properties"][
+        "results"
+    ]["items"]
+    assert list(entry["properties"]) == ["id", "note", "label"]
+    assert entry["properties"]["note"] == {"type": "string"}
+    assert entry["required"] == ["id", "note", "label"]
+
+
+def test_a_missing_note_fails_no_row_when_all_are_wanted() -> None:
+    # A model that leaves a note out anyway still has its label taken.
+    labels, notes = align_answers(
+        '{"results": [{"id": 1, "note": "Self-explanatory.", "label": "For"}, '
+        '{"id": 2, "note": null, "label": "Against"}, {"id": 3, "label": "For"}]}',
+        3,
+        ["For", "Against"],
+    )
+    assert labels == ["For", "Against", "For"]
+    assert notes == ["Self-explanatory.", None, None]
+
+
 def test_a_scale_prompt_speaks_of_levels() -> None:
-    noted = build_annotation_system_prompt("Rate", CLASSES, scale=True, notes=True)
+    noted = build_annotation_system_prompt("Rate", CLASSES, scale=True, notes="unclear")
     assert "fits two or more levels" in noted
     assert "choose a different level" in noted
     assert "The label must be the level the note settles on." in noted
 
 
 def test_the_schema_puts_the_note_before_the_label() -> None:
-    schema = build_labels_schema(["For", "Against"], 3, notes=True)
+    schema = build_labels_schema(["For", "Against"], 3, notes="unclear")
     results = cast(Any, schema)["properties"]["results"]
     assert (results["minItems"], results["maxItems"]) == (3, 3)
     entry = results["items"]
@@ -180,7 +251,7 @@ def test_a_note_is_one_line_and_an_essay_is_cut() -> None:
 
 def test_an_answer_with_notes_gets_room_for_each_texts_note() -> None:
     plain = InferenceConfig(temperature=0, reasoning_enabled=False, reasoning_effort="low")
-    noted = replace(plain, notes=True)
+    noted = replace(plain, notes="unclear")
     assert max_completion_tokens(plain) == ANSWER_TOKEN_HEADROOM
     assert max_completion_tokens(replace(plain, text_count=100)) == ANSWER_TOKEN_HEADROOM
     # A count not known, or a large batch: twice the usual room.
@@ -201,7 +272,7 @@ def test_notes_leave_a_small_window_its_room_for_texts() -> None:
     # A model with an 8,192-token window (issue 430): twice the usual room
     # would be the whole window, and every text would count as too long.
     noted = InferenceConfig(
-        temperature=0, reasoning_enabled=False, reasoning_effort="low", notes=True
+        temperature=0, reasoning_enabled=False, reasoning_effort="low", notes="unclear"
     )
     budget = TokenBudget(
         window=8192,
@@ -239,8 +310,11 @@ class _Adapter:
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("asked", [True, False])
-async def test_a_batch_keeps_notes_only_when_the_request_asked(asked: bool) -> None:
+@pytest.mark.parametrize("mode", [None, "unclear", "all"])
+async def test_a_batch_keeps_notes_only_when_the_request_asked(
+    mode: AnnotationNotesMode | None,
+) -> None:
+    asked = mode is not None
     adapter = _Adapter()
     labels, notes = await _annotate_batch(
         adapter,
@@ -250,13 +324,13 @@ async def test_a_batch_keeps_notes_only_when_the_request_asked(asked: bool) -> N
         CLASSES,
         ["one", "two"],
         InferenceConfig(
-            temperature=0, reasoning_enabled=False, reasoning_effort="low", notes=asked
+            temperature=0, reasoning_enabled=False, reasoning_effort="low", notes=mode
         ),
         0,
     )
     assert labels == ["Against", "For"]
     assert notes == ([NOTE, None] if asked else [None, None])
-    assert ("write a note" in adapter.systems[0]) is asked
+    assert ("write a note" in adapter.systems[0].lower()) is asked
     entry = adapter.schemas[0]["properties"]["results"]["items"]["properties"]
     assert ("note" in entry) is asked
     # The answer's room follows the two texts of this request.
@@ -278,7 +352,7 @@ def _run(
     monkeypatch,
     *,
     columns: dict[str, list[object]],
-    notes: bool,
+    notes: AnnotationNotesMode | None,
     outcome: AnnotationAllResult,
     processing_mode: str = "reprocess_all",
     roles: dict[str, str] | None = None,
@@ -317,7 +391,7 @@ def test_a_run_with_notes_adds_the_column_beside_the_annotation_column(
             "stance": _unlabelled(3),
             "year": [2020, 2021, 2022],
         },
-        notes=True,
+        notes="unclear",
         outcome=AnnotationAllResult(
             labels=["For", "Against", "For"],
             failed_rows=[False, False, False],
@@ -327,11 +401,11 @@ def test_a_run_with_notes_adds_the_column_beside_the_annotation_column(
         ),
     )
     assert frame is not None
-    assert frame.columns == ["text", "stance", "stance_model_note", "year"]
-    assert frame.schema["stance_model_note"] == pl.String
-    assert frame["stance_model_note"].to_list() == [None, NOTE, None]
+    assert frame.columns == ["text", "stance", "stance___explanation", "year"]
+    assert frame.schema["stance___explanation"] == pl.String
+    assert frame["stance___explanation"].to_list() == [None, NOTE, None]
     counts = result["result"]
-    assert (counts["note_column"], counts["note_count"]) == ("stance_model_note", 1)
+    assert (counts["note_column"], counts["note_count"]) == ("stance___explanation", 1)
     assert "cleared_note_count" not in counts
     assert counts["output_columns"] == frame.columns
 
@@ -348,9 +422,9 @@ def test_every_label_a_run_writes_takes_its_note_with_it(
         columns={
             "text": ["one", "two", "three"],
             "stance": ["Against", "Against", "For"],
-            "stance_model_note": ["Old note one.", "Old note two.", None],
+            "stance___explanation": ["Old note one.", "Old note two.", None],
         },
-        notes=True,
+        notes="unclear",
         outcome=AnnotationAllResult(
             labels=["For", None, "Against"],
             failed_rows=[False, True, False],
@@ -361,7 +435,7 @@ def test_every_label_a_run_writes_takes_its_note_with_it(
     )
     assert frame is not None
     assert frame["stance"].to_list() == ["For", "Against", "Against"]
-    assert frame["stance_model_note"].to_list() == [None, "Old note two.", NOTE]
+    assert frame["stance___explanation"].to_list() == [None, "Old note two.", NOTE]
     assert result["result"]["note_count"] == 1
 
 
@@ -375,9 +449,9 @@ def test_a_run_without_notes_empties_the_notes_of_the_rows_it_labels(
         columns={
             "text": ["one", "two", "three"],
             "stance": ["Against", "For", "For"],
-            "stance_model_note": ["Old note one.", None, "Old note three."],
+            "stance___explanation": ["Old note one.", None, "Old note three."],
         },
-        notes=False,
+        notes=None,
         outcome=AnnotationAllResult(
             labels=["For", "For", "Against"],
             failed_rows=[False, False, False],
@@ -387,10 +461,10 @@ def test_a_run_without_notes_empties_the_notes_of_the_rows_it_labels(
     )
     assert frame is not None
     # The column stays, empty: it can be deleted in the Data Editor.
-    assert frame.columns == ["text", "stance", "stance_model_note"]
-    assert frame["stance_model_note"].to_list() == [None, None, None]
+    assert frame.columns == ["text", "stance", "stance___explanation"]
+    assert frame["stance___explanation"].to_list() == [None, None, None]
     counts = result["result"]
-    assert (counts["note_column"], counts["cleared_note_count"]) == ("stance_model_note", 2)
+    assert (counts["note_column"], counts["cleared_note_count"]) == ("stance___explanation", 2)
     assert "note_count" not in counts
 
 
@@ -404,9 +478,9 @@ def test_only_rows_without_an_annotation_keeps_the_other_rows_notes(
         columns={
             "text": ["one", "two"],
             "stance": ["Against", None],
-            "stance_model_note": ["Old note one.", None],
+            "stance___explanation": ["Old note one.", None],
         },
-        notes=False,
+        notes=None,
         processing_mode="fill_missing",
         outcome=AnnotationAllResult(
             labels=["For"],
@@ -417,7 +491,7 @@ def test_only_rows_without_an_annotation_keeps_the_other_rows_notes(
     )
     assert frame is not None
     assert frame["stance"].to_list() == ["Against", "For"]
-    assert frame["stance_model_note"].to_list() == ["Old note one.", None]
+    assert frame["stance___explanation"].to_list() == ["Old note one.", None]
     assert "note_column" not in result["result"]
 
 
@@ -429,7 +503,7 @@ def test_a_run_that_never_met_notes_adds_no_column(
         worker_snapshot,
         monkeypatch,
         columns={"text": ["one"], "stance": _unlabelled(1)},
-        notes=False,
+        notes=None,
         outcome=AnnotationAllResult(
             labels=["For"], failed_rows=[False], failed_batch_count=0, failed_row_count=0
         ),
@@ -448,14 +522,14 @@ def test_a_column_of_that_name_that_is_not_text_is_never_touched(
     columns: dict[str, list[object]] = {
         "text": ["one"],
         "stance": _unlabelled(1),
-        "stance_model_note": [3],
+        "stance___explanation": [3],
     }
     # Without notes it is someone's own column: left as it is.
     _result, frame = _run(
-        tmp_path, worker_snapshot, monkeypatch, columns=columns, notes=False, outcome=outcome
+        tmp_path, worker_snapshot, monkeypatch, columns=columns, notes=None, outcome=outcome
     )
     assert frame is not None
-    assert frame["stance_model_note"].to_list() == [3]
+    assert frame["stance___explanation"].to_list() == [3]
 
 
 def test_a_run_with_notes_refuses_a_notes_column_that_is_not_text(
@@ -466,8 +540,8 @@ def test_a_run_with_notes_refuses_a_notes_column_that_is_not_text(
             tmp_path,
             worker_snapshot,
             monkeypatch,
-            columns={"text": ["one"], "stance": _unlabelled(1), "stance_model_note": [3]},
-            notes=True,
+            columns={"text": ["one"], "stance": _unlabelled(1), "stance___explanation": [3]},
+            notes="unclear",
             outcome=AnnotationAllResult(
                 labels=["For"],
                 failed_rows=[False],
@@ -486,7 +560,7 @@ def test_a_column_the_run_reads_is_never_its_notes_column(
     columns: dict[str, list[object]] = {
         "text": ["one", "two"],
         "stance": _unlabelled(2),
-        "stance_model_note": ["first kept value", "second kept value"],
+        "stance___explanation": ["first kept value", "second kept value"],
     }
     outcome = AnnotationAllResult(
         labels=["For", "Against"],
@@ -495,7 +569,7 @@ def test_a_column_the_run_reads_is_never_its_notes_column(
         failed_row_count=0,
         notes=[NOTE, None],
     )
-    roles = {role: "stance_model_note"}
+    roles = {role: "stance___explanation"}
     for folder in ("off", "on"):
         (tmp_path / folder).mkdir()
 
@@ -505,13 +579,13 @@ def test_a_column_the_run_reads_is_never_its_notes_column(
         worker_snapshot,
         monkeypatch,
         columns=columns,
-        notes=False,
+        notes=None,
         outcome=outcome,
         roles=roles,
     )
     assert frame is not None
     assert frame["stance"].to_list() == ["For", "Against"]
-    assert frame["stance_model_note"].to_list() == ["first kept value", "second kept value"]
+    assert frame["stance___explanation"].to_list() == ["first kept value", "second kept value"]
     assert "cleared_note_count" not in result["result"]
 
     # With notes there is nowhere to put them: the Run says so and writes nothing.
@@ -521,7 +595,7 @@ def test_a_column_the_run_reads_is_never_its_notes_column(
             worker_snapshot,
             monkeypatch,
             columns=columns,
-            notes=True,
+            notes="unclear",
             outcome=outcome,
             roles=roles,
         )
@@ -535,13 +609,13 @@ def test_a_hand_edit_can_name_the_notes_column_of_the_longest_column_name() -> N
         value="For",
         clear_column=annotation_note_column(column),
     )
-    assert request.clear_column == f"{column}_model_note"
+    assert request.clear_column == f"{column}___explanation"
 
 
 # Labels kept from a run that stopped ------------------------------------------------
 
 
-def _stopped_run(*, notes: bool) -> tuple[Workspace, AnalysisRecord, uuid.UUID]:
+def _stopped_run(*, notes: AnnotationNotesMode | None) -> tuple[Workspace, AnalysisRecord, uuid.UUID]:
     source_id = uuid.uuid4()
     workspace = Workspace(name="Annotation")
     workspace.add_node(
@@ -552,12 +626,12 @@ def _stopped_run(*, notes: bool) -> tuple[Workspace, AnalysisRecord, uuid.UUID]:
                 {
                     "text": ["one", "two", "one", "three"],
                     "stance": ["Against", None, "Against", "For"],
-                    "stance_model_note": ["Old one.", None, "Old one.", "Old three."],
+                    "stance___explanation": ["Old one.", None, "Old one.", "Old three."],
                 },
                 schema={
                     "text": pl.String,
                     "stance": pl.String,
-                    "stance_model_note": pl.String,
+                    "stance___explanation": pl.String,
                 },
             ).lazy(),
             document="text",
@@ -585,14 +659,14 @@ def test_the_labels_file_keeps_a_note_with_its_label(tmp_path: Path) -> None:
 
 
 def test_saved_labels_carry_their_notes_and_write_them_back(tmp_path: Path) -> None:
-    workspace, record, source_id = _stopped_run(notes=True)
+    workspace, record, source_id = _stopped_run(notes="unclear")
     save_annotation_progress(
         workspace, tmp_path, record, {"one": "For", "two": "Against"}, {"two": NOTE}
     )
     block = workspace.nodes[annotation_progress_node_id(record.id)].data.collect()
     assert block.to_dicts() == [
-        {"text": "one", "stance": "For", "stance_model_note": None},
-        {"text": "two", "stance": "Against", "stance_model_note": NOTE},
+        {"text": "one", "stance": "For", "stance___explanation": None},
+        {"text": "two", "stance": "Against", "stance___explanation": NOTE},
     ]
 
     _source_node, column, written, _path = apply_annotation_progress(
@@ -602,13 +676,13 @@ def test_saved_labels_carry_their_notes_and_write_them_back(tmp_path: Path) -> N
     frame = workspace.nodes[source_id].data.collect()
     assert frame["stance"].to_list() == ["For", "Against", "For", "For"]
     # Written rows take the saved note or none; the untouched row keeps its own.
-    assert frame["stance_model_note"].to_list() == [None, NOTE, None, "Old three."]
+    assert frame["stance___explanation"].to_list() == [None, NOTE, None, "Old three."]
 
 
 def test_saved_labels_without_notes_empty_the_notes_of_the_rows_they_write(
     tmp_path: Path,
 ) -> None:
-    workspace, record, source_id = _stopped_run(notes=False)
+    workspace, record, source_id = _stopped_run(notes=None)
     save_annotation_progress(workspace, tmp_path, record, {"one": "For"})
     block = workspace.nodes[annotation_progress_node_id(record.id)].data.collect()
     assert block.columns == ["text", "stance"]
@@ -616,20 +690,20 @@ def test_saved_labels_without_notes_empty_the_notes_of_the_rows_they_write(
     apply_annotation_progress(workspace, tmp_path, annotation_progress_node_id(record.id))
     frame = workspace.nodes[source_id].data.collect()
     assert frame["stance"].to_list() == ["For", None, "For", "For"]
-    assert frame["stance_model_note"].to_list() == [None, None, None, "Old three."]
+    assert frame["stance___explanation"].to_list() == [None, None, None, "Old three."]
 
 
 def test_writing_saved_notes_adds_the_column_when_the_source_has_none(
     tmp_path: Path,
 ) -> None:
-    workspace, record, source_id = _stopped_run(notes=True)
+    workspace, record, source_id = _stopped_run(notes="unclear")
     source = workspace.nodes[source_id]
-    source.data = source.data.drop("stance_model_note")
+    source.data = source.data.drop("stance___explanation")
     save_annotation_progress(workspace, tmp_path, record, {"two": "Against"}, {"two": NOTE})
     apply_annotation_progress(workspace, tmp_path, annotation_progress_node_id(record.id))
     frame = workspace.nodes[source_id].data.collect()
-    assert frame.columns == ["text", "stance", "stance_model_note"]
-    assert frame["stance_model_note"].to_list() == [None, NOTE, None, None]
+    assert frame.columns == ["text", "stance", "stance___explanation"]
+    assert frame["stance___explanation"].to_list() == [None, NOTE, None, None]
 
 
 # A label changed by hand ------------------------------------------------------------
@@ -660,7 +734,7 @@ async def test_a_label_changed_by_hand_loses_its_note_in_the_same_edit() -> None
                 {
                     "text": ["one", "two"],
                     "stance": ["For", "Against"],
-                    "stance_model_note": ["Note one.", "Note two."],
+                    "stance___explanation": ["Note one.", "Note two."],
                     "year": [2020, 2021],
                 }
             ).lazy(),
@@ -687,20 +761,20 @@ async def test_a_label_changed_by_hand_loses_its_note_in_the_same_edit() -> None
         return revision
 
     # The same label again is no edit: the note stays.
-    unchanged = await set_cell("Against", "stance_model_note")
-    assert node.data.collect()["stance_model_note"].to_list() == ["Note one.", "Note two."]
+    unchanged = await set_cell("Against", "stance___explanation")
+    assert node.data.collect()["stance___explanation"].to_list() == ["Note one.", "Note two."]
 
-    changed = await set_cell("For", "stance_model_note")
+    changed = await set_cell("For", "stance___explanation")
     assert changed == unchanged + 1
     frame = node.data.collect()
     assert frame["stance"].to_list() == ["For", "For"]
-    assert frame["stance_model_note"].to_list() == ["Note one.", None]
+    assert frame["stance___explanation"].to_list() == ["Note one.", None]
 
     # One Undo brings back the label and its note together.
     await service.undo("user", workspace.id, node.id)
     frame = node.data.collect()
     assert frame["stance"].to_list() == ["For", "Against"]
-    assert frame["stance_model_note"].to_list() == ["Note one.", "Note two."]
+    assert frame["stance___explanation"].to_list() == ["Note one.", "Note two."]
 
     # A column that is missing or not text is ignored.
     await set_cell("For", "no_such_column")
@@ -736,7 +810,7 @@ async def test_a_preview_page_shows_new_and_kept_notes(monkeypatch, tmp_path) ->
     query = analysis_results.AnnotationResultQuery(kind="annotation", page=1, page_size=3)
     payload, new_labels, new_notes = await analysis_results._query_annotation_snapshot(
         tmp_path,
-        _source(notes=True),
+        _source(notes="unclear"),
         query,
         key,
         {0: "Against"},
@@ -764,16 +838,16 @@ def test_saved_labels_never_take_the_text_column_for_the_notes_column(tmp_path: 
             id=source_id,
             name="letters",
             data=pl.DataFrame(
-                {"stance_model_note": ["one", "two"], "stance": [None, None]},
-                schema={"stance_model_note": pl.String, "stance": pl.String},
+                {"stance___explanation": ["one", "two"], "stance": [None, None]},
+                schema={"stance___explanation": pl.String, "stance": pl.String},
             ).lazy(),
-            document="stance_model_note",
+            document="stance___explanation",
         )
     )
     record = AnalysisRecord.create(
         AnnotationRunAllAnalysisRequest(
-            source=_source(source_id, notes=False).model_copy(
-                update={"text_column": "stance_model_note"}
+            source=_source(source_id, notes=None).model_copy(
+                update={"text_column": "stance___explanation"}
             )
         ),
         tab_id=uuid.uuid4(),
@@ -789,7 +863,7 @@ def test_saved_labels_never_take_the_text_column_for_the_notes_column(tmp_path: 
     frame = workspace.nodes[source_id].data.collect()
     assert written == 1
     assert frame["stance"].to_list() == ["For", None]
-    assert frame["stance_model_note"].to_list() == ["one", "two"]
+    assert frame["stance___explanation"].to_list() == ["one", "two"]
 
 
 def test_saved_labels_leave_columns_named_like_the_working_columns_alone(tmp_path: Path) -> None:
@@ -809,7 +883,7 @@ def test_saved_labels_leave_columns_named_like_the_working_columns_alone(tmp_pat
         )
     )
     record = AnalysisRecord.create(
-        AnnotationRunAllAnalysisRequest(source=_source(source_id, notes=True)),
+        AnnotationRunAllAnalysisRequest(source=_source(source_id, notes="unclear")),
         tab_id=uuid.uuid4(),
         execution_scope=AnalysisExecutionScope.RUN_ALL,
         timestamp=datetime.now(UTC),
@@ -820,7 +894,7 @@ def test_saved_labels_leave_columns_named_like_the_working_columns_alone(tmp_pat
 
     frame = workspace.nodes[source_id].data.collect()
     assert frame["stance"].to_list() == ["For", None]
-    assert frame["stance_model_note"].to_list() == [NOTE, None]
+    assert frame["stance___explanation"].to_list() == [NOTE, None]
     for name in names:
         assert frame[name].to_list() == [f"{name} 1", f"{name} 2"]
 
@@ -847,12 +921,12 @@ def test_saved_labels_of_a_fill_missing_run_leave_labelled_rows_alone(
                 {
                     "text": ["same", "same", "other"],
                     "stance": ["Against", None, None],
-                    "stance_model_note": ["kept note", None, None],
+                    "stance___explanation": ["kept note", None, None],
                 },
                 schema={
                     "text": pl.String,
                     "stance": pl.String,
-                    "stance_model_note": pl.String,
+                    "stance___explanation": pl.String,
                 },
             ).lazy(),
             document="text",
@@ -860,7 +934,7 @@ def test_saved_labels_of_a_fill_missing_run_leave_labelled_rows_alone(
     )
     record = AnalysisRecord.create(
         AnnotationRunAllAnalysisRequest(
-            source=_source(source_id, notes=True),
+            source=_source(source_id, notes="unclear"),
             processing_mode=cast(Any, processing_mode),
         ),
         tab_id=uuid.uuid4(),
@@ -876,5 +950,5 @@ def test_saved_labels_of_a_fill_missing_run_leave_labelled_rows_alone(
 
     frame = workspace.nodes[source_id].data.collect()
     assert frame["stance"].to_list() == labels
-    assert frame["stance_model_note"].to_list() == notes
+    assert frame["stance___explanation"].to_list() == notes
     assert written == (1 if processing_mode == "fill_missing" else 2)

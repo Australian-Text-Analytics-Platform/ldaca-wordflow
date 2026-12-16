@@ -41,6 +41,7 @@ function ReviewTable({
   | 'tableHeight'
   | 'onTableHeightChange'
   | 'correction'
+  | 'explanations'
 > & { correctionColumn?: string }) {
   const [comparisonColumns, setComparisonColumns] = useState<string[]>([]);
   const [metadataColumns, setMetadataColumns] = useState<string[]>([]);
@@ -49,9 +50,11 @@ function ReviewTable({
   );
   const [reliabilityMetric, setReliabilityMetric] =
     useState<IntercoderReliabilityMetric>('cohens_kappa');
+  const [explanationsShown, setExplanationsShown] = useState(false);
   return (
     <RunAllReviewTable
       {...props}
+      explanations={{ shown: explanationsShown, onShownChange: setExplanationsShown }}
       comparisonColumns={comparisonColumns}
       onComparisonColumnsChange={setComparisonColumns}
       metadataColumns={metadataColumns}
@@ -531,21 +534,21 @@ describe('RunAllReviewTable', () => {
     );
   });
 
-  describe("Model's note (issue 430)", () => {
-    const renderReview = (requiredColumns: string[]) => {
+  describe('AI explanation (issues 430, 585)', () => {
+    const renderReview = (requiredColumns: string[] = ['text', 'annotation']) => {
       queryWorkspaceSqlTable.mockResolvedValue({
-        columns: ['text', 'annotation', 'annotation_model_note', 'reviewer'],
+        columns: ['text', 'annotation', 'annotation___explanation', 'reviewer'],
         schema: [
           stringColumn('text'),
           categoricalColumn('annotation'),
-          stringColumn('annotation_model_note'),
+          stringColumn('annotation___explanation'),
           stringColumn('reviewer'),
         ],
         rows: [
           {
             text: 'Example',
             annotation: 'covid',
-            annotation_model_note: 'Fits covid and job; the vaccine decided.',
+            annotation___explanation: 'Fits covid and job; the vaccine decided.',
             reviewer: 'job',
           },
         ],
@@ -558,7 +561,7 @@ describe('RunAllReviewTable', () => {
           <ReviewTable
             workspaceId="workspace-1"
             nodeId="node-1"
-            sourceColumns={['text', 'annotation', 'annotation_model_note', 'reviewer']}
+            sourceColumns={['text', 'annotation', 'annotation___explanation', 'reviewer']}
             sourceColor="#2563eb"
             sql={'SELECT * FROM "node-1"'}
             title="Annotation"
@@ -570,30 +573,54 @@ describe('RunAllReviewTable', () => {
       );
     };
 
-    it('shows the notes column of a Run that asked for notes', async () => {
-      renderReview(['text', 'annotation', 'annotation_model_note']);
+    it('marks a text that has an explanation with an info icon, not a column', async () => {
+      renderReview();
 
       expect(
-        await screen.findByRole('columnheader', { name: 'annotation_model_note' }),
+        await screen.findByRole('button', {
+          name: 'AI explanation: Fits covid and job; the vaccine decided.',
+        }),
       ).toBeInTheDocument();
-      expect(screen.getByText('Fits covid and job; the vaccine decided.')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('columnheader', { name: /___explanation/ }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ai-explanation')).not.toBeInTheDocument();
     });
 
-    it('never offers the notes column as a code column', async () => {
+    it('shows every explanation under its text from the header button', async () => {
       const user = userEvent.setup();
-      renderReview(['text', 'annotation']);
+      renderReview();
+
+      await user.click(await screen.findByRole('button', { name: 'Show AI explanations' }));
+
+      const shown = screen.getByTestId('ai-explanation');
+      expect(shown).toHaveTextContent('Fits covid and job; the vaccine decided.');
+      // Under its own text, in the same cell.
+      expect(
+        within(screen.getByRole('cell', { name: /Example/ })).getByTestId('ai-explanation'),
+      ).toBe(shown);
+      expect(screen.getByRole('button', { name: 'Hide AI explanations' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+
+    it('offers the explanations column neither as a code column nor as metadata', async () => {
+      const user = userEvent.setup();
+      renderReview();
 
       await user.click(await screen.findByRole('button', { name: 'Compare to' }));
       expect(screen.getByRole('menuitemcheckbox', { name: 'reviewer' })).toBeInTheDocument();
       expect(
-        screen.queryByRole('menuitemcheckbox', { name: 'annotation_model_note' }),
+        screen.queryByRole('menuitemcheckbox', { name: 'annotation___explanation' }),
       ).not.toBeInTheDocument();
       await user.keyboard('{Escape}');
-      // A Run without notes leaves earlier notes readable as metadata.
+      // Each text already carries its own explanation.
       await user.click(screen.getByRole('button', { name: 'Show metadata' }));
+      expect(screen.getByRole('menuitemcheckbox', { name: 'reviewer' })).toBeInTheDocument();
       expect(
-        screen.getByRole('menuitemcheckbox', { name: 'annotation_model_note' }),
-      ).toBeInTheDocument();
+        screen.queryByRole('menuitemcheckbox', { name: 'annotation___explanation' }),
+      ).not.toBeInTheDocument();
     });
   });
 });

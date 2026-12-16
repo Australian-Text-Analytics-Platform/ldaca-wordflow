@@ -15,6 +15,7 @@ from ...analysis.annotation_examples import AnnotationExample
 from ...domain.annotation import (
     MODEL_NOTE_MAX_WORDS,
     AnnotationClass,
+    AnnotationNotesMode,
     clean_model_note,
 )
 from ...domain.workspace.analysis import (
@@ -66,7 +67,7 @@ class AnnotationAllResult:
     failed_rows: list[bool]
     failed_batch_count: int
     failed_row_count: int
-    # The Model's note beside each label, None where the model wrote none;
+    # The AI explanation beside each label, None where the model wrote none;
     # all None when the request asked for no notes (issue 430).
     notes: list[str | None] = field(default_factory=list)
     # Failed rows whose text is too long for the model's context window, and
@@ -75,7 +76,7 @@ class AnnotationAllResult:
     context_window: int | None = None
 
 
-# A successful batch's texts, their labels, and the Model's note beside each.
+# A successful batch's texts, their labels, and the AI explanation beside each.
 type LabelsCallback = Callable[[list[str], list[str | None], list[str | None]], None]
 
 
@@ -146,14 +147,15 @@ def build_annotation_system_prompt(
     task_context: str = "",
     scale: bool = False,
     outside_scale: Collection[str] = (),
-    notes: bool = False,
+    notes: AnnotationNotesMode | None = None,
 ) -> str:
     """Assemble the instruction, Task context, classes, examples, and strict JSON contract.
 
-    With ``notes`` the answer holds a note before each label (issue 430): the
-    model writes one only when the choice was not clear, and is asked to write
-    it before the label, so the label is chosen with the note in view. The
-    order is asked for; nothing checks that a label agrees with its note.
+    With ``notes`` the answer holds a note before each label (issues 430,
+    585): with "unclear" the model writes one only when the choice was not
+    clear, with "all" for every text. It is asked to write the note before the
+    label, so the label is chosen with the note in view. The order is asked
+    for; nothing checks that a label agrees with its note.
 
     Every text gets a class; the model is never asked for null, since an
     empty label means "not coded" (Chao, 16 Nov 2026).
@@ -209,8 +211,31 @@ def build_annotation_system_prompt(
             'the class for texts that fit none of the others, such as "Other", if there '
             "is one; otherwise use the closest class.",
         ]
-    if notes:
-        choice, choices = ("level", "levels") if scale else ("class", "classes")
+    choice, choices = ("level", "levels") if scale else ("class", "classes")
+    if notes == "all":
+        parts += [
+            # Every label is explained (issue 585). The doubt test stays, so an
+            # unclear text still gets the note "unclear" would give it; a plain
+            # text may get the shortest note there is (Chao, 17 Dec 2026).
+            f"- Write a note for every text, before you choose its {choice}: one "
+            f"sentence of at most {MODEL_NOTE_MAX_WORDS} words, in plain words and in "
+            f"the language of the {choice} definitions, saying what in the text decides "
+            f"the {choice}.",
+            f"- If another careful coder could reasonably choose a different {choice}, "
+            f"the note names the {choices} in doubt and what decided between them. This "
+            f"covers a text that fits two or more {choices}, fits none of them well, is "
+            "too short or vague to judge, depends on irony, an implied meaning or a "
+            "condition, or is of a kind the definitions do not mention.",
+            f"- If the text plainly states its {choice} and nothing more can be said, "
+            'the note may be as short as "Self-explanatory.". A note is never null '
+            "or empty.",
+            f"- The label must be the {choice} the note settles on.",
+            '- Respond with ONLY a JSON object of the form {"results": [{"id": 1, "note": '
+            '"...", "label": "..."}, {"id": 2, "note": "...", "label": "..."}, ...]}',
+            "  containing one entry per input text, in the same order, each with the "
+            'text\'s "id" first, then "note", then "label". No prose, no markdown.',
+        ]
+    elif notes:
         parts += [
             # The test is another coder, not the model's own certainty: asked
             # only whether the choice was clear, Qwen4 35B wrote notes for 12 of
@@ -282,7 +307,7 @@ def build_annotation_user_prompt(texts: list[str]) -> str:
 
 
 def build_labels_schema(
-    labels: list[str], count: int, notes: bool = False
+    labels: list[str], count: int, notes: AnnotationNotesMode | None = None
 ) -> dict[str, object]:
     """The answer for one batch as a strict JSON schema (issue 406).
 
@@ -292,13 +317,14 @@ def build_labels_schema(
     gets a class, since an empty label means "not coded" (Chao, 16 Nov 2026).
     A model that answers null anyway leaves its row empty.
 
-    With ``notes`` a note (text or null) comes between the two (issue 430).
+    With ``notes`` a note comes between the two (issues 430, 585): text or
+    null for "unclear", always text for "all".
     """
 
     known = list(dict.fromkeys(labels))
     entry: dict[str, object] = {"id": {"type": "integer"}}
     if notes:
-        entry["note"] = {"type": ["string", "null"]}
+        entry["note"] = {"type": "string" if notes == "all" else ["string", "null"]}
     # The type is stated: some servers' strict mode wants it beside the enum.
     entry["label"] = {"type": "string", "enum": known}
     return {
@@ -814,7 +840,7 @@ async def annotate_preview(
 
     The page is one request when it fits the model's context window, and
     several otherwise (issue 493). Any failure fails the page. Returns the
-    labels and the Model's note beside each (issue 430).
+    labels and the AI explanation beside each (issue 430).
     """
 
     if not texts:

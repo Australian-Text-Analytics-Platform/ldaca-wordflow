@@ -190,19 +190,26 @@ it unchanged for every provider batch, retry, and recursive split.
 Submitting it replaces the current Annotation Preview or Run All immediately;
 a later Run All likewise replaces the earlier Run All.
 
-**Model's note** (request field `notes`, off by default and left out of the
-stored request when off) asks the model for a note of at most 20 words with
-each label another careful coder could reasonably have chosen differently
-(two or more codes fit, none fits well, the text is too short or vague,
-irony or a condition, a kind of text the definitions don't mention; when
-unsure it writes the note). The rules and the answer shape
+**AI explanation** (request field `notes`: `"unclear"`, `"all"` or absent;
+left out of the stored request when absent, and a stored `true` from before
+the three choices reads as `"unclear"`) asks the model for a note of at most
+20 words. It is chosen beside the Manual / AI switch (None, Unclear cases,
+All), is not an advanced setting, and is kept per Tab. With `"unclear"` the
+model writes a note with each label another careful coder could reasonably
+have chosen differently (two or more codes fit, none fits well, the text is
+too short or vague, irony or a condition, a kind of text the definitions don't
+mention; when unsure it writes the note). With `"all"` it writes one with
+every label, which may be as short as "Self-explanatory." for a plain text; the
+schema then wants a string, but a missing note fails no row. In code and in
+the answer the explanation is called a note. The rules and the answer shape
 (`{"results": [{"id": 1, "note": null, "label": "..."}]}`, note before the
 label so the label follows it) go in the system prompt, not in the Codebook; an adapter that
-sends a JSON schema sends the matching one. A note is null for a clear label.
+sends a JSON schema sends the matching one. With `"unclear"` a note is null for a clear label.
 A malformed note is dropped without failing the batch, and one over 40 words
 is cut. Preview returns notes on the page's label entries and keeps them with
 the Tab's Preview labels; it writes nothing. Run All writes them to the text
-column `<annotation column>_model_note`, added right after the annotation
+column `<annotation column>___explanation` (three underscores, so a dataset's
+own `<column>_explanation` is not taken for it), added right after the annotation
 column when missing; a column of that name that is not text, or that is the
 Run's text or correction column, makes the Run fail before any request, and a
 Run without notes leaves such a column alone. The answer's room for notes
@@ -223,6 +230,15 @@ that has a notes column of its own (it was once a Run's annotation column)
 clears that note in the same way; a column the table reads as its texts,
 annotation or correction is never sent as `clear_column`. The notes column is never
 offered as a correction or Compare To column.
+
+The Manual, Preview and Review tables show an explanation with its text, not
+as a column: an info icon at the end of the text (tooltip on hover or focus),
+and a button in the text column's header that shows every explanation under
+its text (one choice per Tab, `annotationExplanationsShown`). Manual and Review
+read the annotation column's own explanations column, whoever made it (any
+text column of that name), and no longer offer it under Show metadata; a row
+whose label was just changed by hand shows none. Preview shows its own unsaved
+explanations. The row viewer lists the explanation as "AI explanation".
 
 Annotation Review shows the document and read-only completed annotation, plus
 the selected editable correction column, with other columns available through

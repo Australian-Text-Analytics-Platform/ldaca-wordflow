@@ -586,7 +586,7 @@ class _AnnotationRunAllCounts(_StrictModel):
     context_window_tokens: int | None = Field(
         default=None, ge=1, exclude_if=lambda value: value is None
     )
-    # The Model's notes (issue 430): the column they are in, and either the
+    # The AI explanations (issue 430): the column they are in, and either the
     # notes this run wrote (a run that asked for them) or the earlier notes it
     # emptied (a run that did not, on rows it gave new labels). Left out when
     # the run had nothing to do with notes, so earlier versions read those
@@ -790,7 +790,7 @@ class AnnotationStoredResult(PreviewReadyStoredResult):
 class AnnotationPreviewLabel(_StrictModel):
     row_index: int = Field(ge=0)
     label: str | None
-    # The Model's note that came with the label (issue 430); left out when
+    # The AI explanation that came with the label (issue 430); left out when
     # there is none.
     note: str | None = Field(default=None, exclude_if=lambda value: value is None)
 

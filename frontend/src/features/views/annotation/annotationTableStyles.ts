@@ -8,7 +8,3 @@
  * 13px, so 28rem is about 364px, some 55 characters a line.
  */
 export const ANNOTATION_TEXT_CELL_CLASS = 'min-w-[28rem] break-words whitespace-pre-wrap';
-
-/** The Model's note column: a note of 20 words in about four lines. */
-export const ANNOTATION_NOTE_HEAD_CLASS = 'min-w-64';
-export const ANNOTATION_NOTE_CELL_CLASS = `${ANNOTATION_NOTE_HEAD_CLASS} break-words text-description`;

@@ -10,7 +10,7 @@ When the annotation column is a category, so is the block's: its order is the
 Codebook's, which the column then takes for the codes that are new to it
 (issue 574).
 
-A run that asks for the Model's notes (issue 430) keeps them in a third
+A run that asks for the AI explanations (issue 430) keeps them in a third
 column, named as the source's notes column is. Writing the labels back writes
 each row's note with its label: the saved note, or empty when the run asked
 for none.

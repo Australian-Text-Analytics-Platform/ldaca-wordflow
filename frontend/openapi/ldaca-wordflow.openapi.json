@@ -623,9 +623,19 @@
             "type": "string"
           },
           "notes": {
-            "default": false,
-            "title": "Notes",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "enum": [
+                  "unclear",
+                  "all"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
           },
           "outside_scale": {
             "items": {
@@ -876,9 +886,19 @@
             "type": "string"
           },
           "notes": {
-            "default": false,
-            "title": "Notes",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "enum": [
+                  "unclear",
+                  "all"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
           },
           "outside_scale": {
             "items": {
@@ -10583,7 +10603,7 @@
       },
       "SetCellNodeEditRequest": {
         "additionalProperties": false,
-        "description": "Replace one text or category cell at an absolute Data Block row index.\n\n``category_order`` matters only when the value is new to a category\ncolumn: it is the Annotation Codebook's codes in their order, and the\ncolumn's values take their places from it (``annotation_category_order``).\n\n``clear_column`` names a text column whose cell in the same row is emptied\nwhen the value changes: the Model's note of a label changed by hand, which\nno longer belongs to it (issue 430). Ignored when the Data Block has no\ntext column of that name.",
+        "description": "Replace one text or category cell at an absolute Data Block row index.\n\n``category_order`` matters only when the value is new to a category\ncolumn: it is the Annotation Codebook's codes in their order, and the\ncolumn's values take their places from it (``annotation_category_order``).\n\n``clear_column`` names a text column whose cell in the same row is emptied\nwhen the value changes: the AI explanation of a label changed by hand, which\nno longer belongs to it (issue 430). Ignored when the Data Block has no\ntext column of that name.",
         "properties": {
           "category_order": {
             "anyOf": [
@@ -10603,7 +10623,7 @@
           "clear_column": {
             "anyOf": [
               {
-                "maxLength": 211,
+                "maxLength": 214,
                 "minLength": 1,
                 "type": "string"
               },

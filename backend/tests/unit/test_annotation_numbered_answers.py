@@ -1,7 +1,7 @@
 """Texts go out numbered and each answer entry repeats its number (issue 579).
 
 With a plain list answered by a plain list, a model now and then lost its
-place in a batch and gave a text the label, and the Model's note, of the text
+place in a batch and gave a text the label, and the AI explanation, of the text
 beside it. Nothing in the answer showed it.
 """
 
@@ -13,6 +13,7 @@ from typing import Any, cast
 import pytest
 
 from ldaca_wordflow.domain import AnnotationClass
+from ldaca_wordflow.domain.annotation import AnnotationNotesMode
 from ldaca_wordflow.infrastructure.providers.annotation_adapter import (
     AnnotationResponseError,
     InferenceConfig,
@@ -44,8 +45,8 @@ def test_each_text_is_sent_with_its_number() -> None:
     ]
 
 
-@pytest.mark.parametrize("notes", [False, True])
-def test_the_answer_is_asked_for_with_the_number_first(notes: bool) -> None:
+@pytest.mark.parametrize("notes", [None, "unclear", "all"])
+def test_the_answer_is_asked_for_with_the_number_first(notes: AnnotationNotesMode | None) -> None:
     system = build_annotation_system_prompt(
         "Classify", [AnnotationClass(name=name) for name in CLASSES], notes=notes
     )

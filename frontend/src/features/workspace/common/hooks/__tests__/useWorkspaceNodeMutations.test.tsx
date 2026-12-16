@@ -486,7 +486,7 @@ describe('useWorkspaceNodeMutations', () => {
     });
   });
 
-  it("sends the Model's note column to empty with a manual label (issue 430)", async () => {
+  it('sends the AI explanation column to empty with a manual label (issue 430)', async () => {
     const queryClient = createTestClient();
     workspaceSdkMock.editNode.mockResolvedValue({ data: { id: 'node-1' } });
     const { result } = renderHook(() => useWorkspaceNodeMutations(buildArgs(queryClient)), {
@@ -500,7 +500,7 @@ describe('useWorkspaceNodeMutations', () => {
         4,
         'positive',
         ['negative', 'positive'],
-        'label_model_note',
+        'label___explanation',
       );
     });
 
@@ -511,7 +511,7 @@ describe('useWorkspaceNodeMutations', () => {
         row_index: 4,
         value: 'positive',
         category_order: ['negative', 'positive'],
-        clear_column: 'label_model_note',
+        clear_column: 'label___explanation',
       },
       path: { workspace_id: 'ws-1', node_id: 'node-1' },
       throwOnError: true,

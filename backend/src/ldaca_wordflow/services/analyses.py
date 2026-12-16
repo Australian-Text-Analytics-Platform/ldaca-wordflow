@@ -1361,7 +1361,7 @@ class AnalysisService:
     ) -> None:
         """Keep a Preview page's labels with its Tab, so it isn't sent again.
 
-        The Model's notes that came with them are kept for the same rows.
+        The AI explanations that came with them are kept for the same rows.
 
         Labels for a Preview its Tab no longer shows are dropped. A Tab keeps
         at most MAX_ANNOTATION_PREVIEW_LABELS; later pages are not kept.

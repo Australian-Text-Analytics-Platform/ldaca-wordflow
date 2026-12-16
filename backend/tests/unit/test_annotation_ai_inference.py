@@ -376,7 +376,7 @@ async def test_anthropic_answers_get_the_shared_room_also_with_notes(monkeypatch
     # The adapter had its own figure, without the extra room for notes (issue 430).
     _constructor_kwargs, create_kwargs = _install_fake_anthropic(monkeypatch)
     plain = InferenceConfig(temperature=0, reasoning_enabled=thinking, reasoning_effort="low")
-    noted = replace(plain, notes=True)
+    noted = replace(plain, notes="unclear")
 
     await AnthropicAnnotationAdapter().complete("claude-haiku-5-5", "key", "system", "user", plain)
     assert create_kwargs["max_tokens"] == max_completion_tokens(plain)

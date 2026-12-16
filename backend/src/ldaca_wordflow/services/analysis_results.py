@@ -1828,7 +1828,7 @@ async def _query_annotation_snapshot(
 
     Rows whose labels the Preview already received are not sent again; a page
     whose rows all have them needs no provider request (or API key). A row's
-    Model's note (issue 430) is kept and shown with its label.
+    AI explanation (issue 430) is kept and shown with its label.
     """
     source = load_snapshot_node(snapshot_dir, request.node_id)
     schema = source.data.collect_schema()
@@ -1913,7 +1913,7 @@ async def _annotate_preview_rows(
 ) -> tuple[dict[int, str | None], dict[int, str]]:
     """Classify Preview texts with the request's examples.
 
-    Returns the labels by position, and the Model's notes for the positions
+    Returns the labels by position, and the AI explanations for the positions
     that have one.
     """
 

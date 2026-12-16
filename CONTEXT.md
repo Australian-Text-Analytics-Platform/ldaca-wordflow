@@ -289,16 +289,19 @@ Codebook's order for the codes that are new to it; a text one stays text.
 _Avoid_: ordinal codebook, rating codebook
 _Avoid_: class descriptions, class-description node
 
-**Model's Note**:
-A note of at most 20 words that an AI Annotation model writes beside a label
-another careful coder could reasonably have chosen differently; clear labels
-get none. Off by default (Advanced
-settings). Preview shows notes without saving them; Run All keeps them in the
-text column `<annotation column>_model_note`. A note belongs to the label
-beside it: a Run rewrites the note cell of every row it labels, a Run without
-notes empties those cells, and a manual label edit empties that row's note.
-It replaces the confidence score that was decided against.
-_Avoid_: confidence score, explanation column, reasoning (that is Thinking)
+**AI Explanation**:
+A note of at most 20 words that an AI Annotation model writes with a label,
+saying why it chose it. Chosen beside the Manual / AI switch: None (the
+default), Unclear cases (only labels another careful coder could reasonably
+have chosen differently) or All (every label). Preview shows explanations
+without saving them; Run All keeps them in the text column
+`<annotation column>___explanation`. The tables show an explanation with its
+text, not as a column. An explanation belongs to the label beside it: a Run
+rewrites the explanation cell of every row it labels, a Run without
+explanations empties those cells, and a manual label edit empties that row's
+explanation. It replaces the confidence score that was decided against. In
+code it is a note (`notes`, `note_column`).
+_Avoid_: confidence score, Model's note (its name before 0.7.26), reasoning (that is Thinking)
 
 **User Correction Column**:
 A text or category column selected from the Annotation Manual, Preview, or Review table

@@ -26,6 +26,7 @@ from ..annotation import (
     TASK_CONTEXT_MAX_CHARS,
     AnnotationClass,
     AnnotationExampleSamplingMethod,
+    AnnotationNotesMode,
     AnnotationProviderSnapshot,
 )
 from ..background import BackgroundState, Failure, Progress
@@ -399,10 +400,22 @@ class _AnnotationInferenceFields(AnnotationProviderSnapshot):
     max_retries_per_batch: int = Field(default=2, ge=0, le=10)
     reasoning_enabled: bool = False
     reasoning_effort: Literal["low", "medium", "high"] = "medium"
-    # Ask the model for a short note with each label it was unsure of (issue
-    # 430). Left out of stored records when false, like task_context, so
-    # earlier versions still read Projects that don't use it.
-    notes: bool = Field(default=False, exclude_if=lambda value: value is False)
+    # AI explanation (issues 430, 585): ask the model for a short note with
+    # each label another coder could have chosen differently ("unclear"), or
+    # with every label ("all"). Left out of stored records when not asked
+    # for, like task_context, so earlier versions still read Projects that
+    # don't use it.
+    notes: AnnotationNotesMode | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def _notes_from_a_switch(cls, value: object) -> object:
+        # Before the three choices this was a switch: on meant unclear labels.
+        if value is True:
+            return "unclear"
+        return None if value is False else value
 
     @model_validator(mode="after")
     def validate_annotation_fields(self) -> _AnnotationInferenceFields:

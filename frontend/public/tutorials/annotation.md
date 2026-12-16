@@ -492,6 +492,10 @@ same Project, on this computer. If the Project hasn't used the provider yet,
 it starts with the provider's **Default model** from Settings, if you set one,
 or the server's default for its own providers. Choosing a model in a Project
 never changes the default in Settings.
+**AI explanation**, at the end of the **Manual / AI** row, asks the model to say
+briefly why it chose a label (see
+[AI explanation](#help-annotation-ai-explanation)).
+
 The rest of the AI settings are advanced: turn on [**Advanced**](./ui.md#help-ui-tool-mode) at the top right of the Annotation parameters to see them, listed under **Advanced settings**. With **Advanced** off, Preview and Run use no Example Data Block, the default prompt, and the default for every setting below; what you had set is kept for when you turn it on again. Choosing **Use as example** beside a correction column turns **Advanced** on.
 
 An **Example Data Block** is optional; if used, choose both its text column and
@@ -506,9 +510,7 @@ selected provider, and the Run settings. Each provider's settings offer
 **Thinking** (the model reasons before it answers; see
 [Thinking](#help-annotation-thinking) for when to turn it on) and, where the
 model uses it, **Temperature** (lower gives more consistent answers). Anthropic
-has no temperature setting. **Model's note** applies to every provider: the
-model adds a short note to the labels it found hard to choose (see
-[Model's note](#help-annotation-model-note)).
+has no temperature setting.
 Below them, the Run settings apply to every provider: **Which rows to
 annotate** (**Only rows without an annotation**, the default, or **Annotate all
 rows again**), **Rows per request** (at most how many rows go to the model in
@@ -565,57 +567,73 @@ Not every model can think. For a Custom provider, **Thinking** off also turns
 off the thinking of models that think by default, such as Qwen on oMLX or vLLM;
 turn it on if you want them to think.
 
-<h3 id="help-annotation-model-note">Model's note</h3>
+<h3 id="help-annotation-ai-explanation">AI explanation</h3>
 
-**Model's note** is off by default. Turn it on (under **Advanced settings**) to
-ask the model for a short note, of about 20 words, with each label that
-another careful coder could reasonably have chosen differently: the text fits
-two or more codes, fits none of them well, is too short or vague to judge,
-depends on irony, an implied meaning or a condition, or is of a kind the code
-descriptions don't mention. A row with a clear label gets no note.
+With **AI** chosen, **AI explanation** sits at the end of the **Manual / AI**
+row. It asks the model to say, in about 20 words, why it chose a label. It
+applies to every provider, with **Thinking** on or off, and the tab keeps your
+choice for its next Preview or Run.
 
-Read the notes to improve the Codebook. Several notes naming the same two
+- **None** (the default): no explanations.
+- **Unclear cases**: an explanation only with a label that another careful
+  coder could reasonably have chosen differently: the text fits two or more
+  codes, fits none of them well, is too short or vague to judge, depends on
+  irony, an implied meaning or a condition, or is of a kind the code
+  descriptions don't mention. A row with a clear label gets none.
+- **All**: an explanation with every label. Where the choice is obvious it can
+  be as short as "Self-explanatory".
+
+Read the explanations to improve the Codebook. Several that name the same two
 codes mean their descriptions overlap, or that the codes could be merged or
-split. Notes saying that no code fits point to a missing code.
+split. Explanations saying that no code fits point to a missing code.
 
-- **Preview** shows the notes in a column beside the predicted labels and
-  writes nothing to the Data Block.
-- **Run** writes them to a text column named after the annotation column with
-  `_model_note` at the end (`stance_model_note` for `stance`), placed beside
-  it. The Review table shows that column. In the Manual table, add it with
-  **Show metadata**.
+**Where you see them.** A row with an explanation has a small info icon at the
+end of its text, in the Manual, Preview and Review tables: point at it, or
+move to it with the Tab key, to read the explanation. The button beside the
+text column's name shows every explanation under its text, and hides them
+again. The row viewer shows a row's explanation too.
 
-A note always belongs to the label beside it:
+**Where they are kept.** **Preview** writes nothing to the Data Block. **Run**
+writes the explanations to a text column named after the annotation column
+with `___explanation` at the end (`stance___explanation` for `stance`), placed
+beside it. It is an ordinary column: you can read it in the Data Editor and it
+is in every download. The tables treat any text column of that name as the
+explanations of that annotation column, so you can also write your own.
 
-- Each Run writes the note cell of every row it annotates: the new note, or
-  empty. Rows it doesn't touch keep their label and their note.
-- A Run with **Model's note** off empties the notes of the rows it annotates
-  again, because they explained the earlier labels. An orange message says how
-  many were removed. If you no longer need the column, delete it in the Data
-  Editor.
-- Changing a label by hand in the Manual table empties that row's note.
+An explanation always belongs to the label beside it:
+
+- Each Run writes the explanation cell of every row it annotates: the new
+  explanation, or empty. Rows it doesn't touch keep their label and their
+  explanation.
+- A Run with **AI explanation** at **None** empties the explanations of the
+  rows it annotates again, because they explained the earlier labels. An
+  orange message says how many were removed. If you no longer need the column,
+  delete it in the Data Editor.
+- Changing a label by hand in the Manual table empties that row's explanation.
   Changing the label in the Data Editor does not.
-- A correction column leaves the label and its note as they are.
+- A correction column leaves the label and its explanation as they are.
 
-The model writes the note before it chooses the label, so the label follows
-the note. This is a small extra step of reasoning: with **Model's note** on, a
-few labels can differ from a Run without it, with **Thinking** on or off. The
-notes also add output tokens, so a Run costs a little more.
+The model writes the explanation before it chooses the label, so the label
+follows the explanation. This is a small extra step of reasoning: with
+explanations asked for, a few labels can differ from a Run without them, with
+**Thinking** on or off. They also add output tokens, so a Run costs a little
+more, and **All** more than **Unclear cases**.
 
-How many notes you get depends on the texts, the Codebook and the model. On
-made-up test texts, a mid-sized local model wrote a note for almost every
-unclear text and for none of the clear ones; a small one wrote either no notes
-at all or a note on every row. If a model you trust for labels writes no
-notes on texts you find unclear, try a larger model.
+How many explanations **Unclear cases** gives depends on the texts, the
+Codebook and the model. On made-up test texts, a mid-sized local model wrote
+one for almost every unclear text and for none of the clear ones; a small one
+wrote either none at all or one on every row. If a model you trust for labels
+writes none on texts you find unclear, try a larger model, or choose **All**.
 
-Treat a note like a colleague's margin note, not as the reason. It is the
-model's own account and can be wrong, a wrong label can come with no note at
-all, and different models write notes for different rows, so the number of
-notes doesn't measure how reliable a model is. A note can also steer how you
-read a text, so read the text before its note. To judge the labels, compare
-them with rows you have labelled yourself (see
-[Reliability statistics](#help-annotation-reliability)). If the notes were on,
-or led you to change the Codebook, say so when you report the labels.
+Treat an explanation like a colleague's margin note, not as the reason. It is
+the model's own account and can be wrong, a wrong label can come with a
+confident explanation or with none, and different models explain different
+rows, so the number of explanations doesn't measure how reliable a model is.
+An explanation can also steer how you read a text, so read the text before
+it. To judge the labels, compare them with rows you have labelled yourself
+(see [Reliability statistics](#help-annotation-reliability)). If explanations
+were asked for, or led you to change the Codebook, say so when you report the
+labels.
 
 <h3 id="help-annotation-checked-models">Models we have checked</h3>
 
@@ -652,8 +670,9 @@ Notes on the table:
   few billion parameters or fewer, keep **Rows per request** at 20 or lower
   and check a Preview against your own labels.
 - **Liquid LFM 3 1.7B** gave almost no answers, with **Thinking** on or off.
-- **The Mac's built-in model** refused some harmless texts and wrote a
-  Model's note on almost every row. Wordflow makes no allowance for it.
+- **The Mac's built-in model** refused some harmless texts and, asked to
+  explain unclear cases only, explained almost every row. Wordflow makes no
+  allowance for it.
 - **Not on the list** doesn't mean a model won't work. Larger models from the
   same providers are expected to follow the form at least as well, and were
   not all sent the test.

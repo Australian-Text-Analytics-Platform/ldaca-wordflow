@@ -320,7 +320,7 @@ export type AnnotationAnalysisRequest = {
     /**
      * Notes
      */
-    notes?: boolean;
+    notes?: 'unclear' | 'all' | null;
     /**
      * Outside Scale
      */
@@ -440,7 +440,7 @@ export type AnnotationAnalysisSubmission = {
     /**
      * Notes
      */
-    notes?: boolean;
+    notes?: 'unclear' | 'all' | null;
     /**
      * Outside Scale
      */
@@ -5500,7 +5500,7 @@ export type SessionUser = {
  * column's values take their places from it (``annotation_category_order``).
  *
  * ``clear_column`` names a text column whose cell in the same row is emptied
- * when the value changes: the Model's note of a label changed by hand, which
+ * when the value changes: the AI explanation of a label changed by hand, which
  * no longer belongs to it (issue 430). Ignored when the Data Block has no
  * text column of that name.
  */
@@ -7822,7 +7822,7 @@ export type AnnotationAnalysisSubmissionWritable = {
     /**
      * Notes
      */
-    notes?: boolean;
+    notes?: 'unclear' | 'all' | null;
     /**
      * Outside Scale
      */

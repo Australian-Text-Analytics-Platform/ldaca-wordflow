@@ -523,7 +523,7 @@ def _set_label_cell(
     ]
     clear = request.clear_column
     if clear is not None and clear != request.column and schema.get(clear) == pl.String:
-        # The Model's note of a label changed by hand goes with it (issue 430).
+        # The AI explanation of a label changed by hand goes with it (issue 430).
         edited.append(
             pl.when(pl.int_range(pl.len()) == request.row_index)
             .then(pl.lit(None, dtype=pl.String))

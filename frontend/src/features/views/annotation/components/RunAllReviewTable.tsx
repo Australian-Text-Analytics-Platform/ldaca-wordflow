@@ -1,8 +1,4 @@
-import {
-  ANNOTATION_NOTE_CELL_CLASS,
-  ANNOTATION_NOTE_HEAD_CLASS,
-  ANNOTATION_TEXT_CELL_CLASS,
-} from '@/features/views/annotation/annotationTableStyles';
+import { ANNOTATION_TEXT_CELL_CLASS } from '@/features/views/annotation/annotationTableStyles';
 import { columnFieldsOf } from '@/features/workspace/common/columnTypeOptions';
 import { DataBlockDownloadButton } from '@/features/views/common/components/DataBlockDownloadButton';
 import HelpIcon from '@/components/help/HelpIcon';
@@ -66,7 +62,13 @@ import { CurrentAnnotationValueItem } from '@/features/views/annotation/componen
 import { useWorkspaceActions } from '@/features/workspace/common/hooks/useWorkspaceActions';
 import { isSupportedColumnField } from '@/lib/arrow/semanticTypes';
 import { isLabelColumnField } from '../labelColumns';
-import { annotationNoteColumn, noteColumnToClear } from '../modelNotes';
+import {
+  annotationNoteColumn,
+  explanationText,
+  noteColumnToClear,
+  shownExplanationColumn,
+} from '../aiExplanations';
+import { ExplanationsToggle, TextWithExplanation } from './AiExplanation';
 import { toastError } from '@/lib/toastError';
 import {
   annotationCellText,
@@ -112,6 +114,8 @@ interface RunAllReviewTableProps {
   /** Column order from dragged headers, and how to save a new one (issue 373). */
   columnOrder?: readonly string[];
   onReorderColumns?: (order: string[]) => void;
+  /** Whether every AI explanation is shown under its text, and how to change that. */
+  explanations: { shown: boolean; onShownChange: (shown: boolean) => void };
 }
 
 /**
@@ -144,6 +148,7 @@ export function RunAllReviewTable({
   rowCount,
   columnOrder = [],
   onReorderColumns,
+  explanations,
 }: RunAllReviewTableProps) {
   const correctionColumn = correction.column;
   const classOptions = normalizeAnnotationClassOptions(correction.classOptions);
@@ -193,11 +198,20 @@ export function RunAllReviewTable({
       .filter((column) => !isSupportedColumnField(column.field))
       .map((column) => column.name) ?? [],
   );
+  // The annotation column's AI explanations are shown with the texts (issue
+  // 585), so the column is not offered as metadata: each text carries its own.
+  const explanationColumn = shownExplanationColumn(comparisonColumn, resultColumnFields, [
+    textColumn,
+    correctionColumn,
+  ]);
+  const explanationOf = (row: Record<string, unknown>): string | null =>
+    explanationColumn ? explanationText(row[explanationColumn]) : null;
   const availableMetadataColumns =
     dataColumns?.filter(
       (column) =>
         !requiredColumnSet.has(column) &&
         column !== correctionColumn &&
+        column !== explanationColumn &&
         !unsupportedColumnSet.has(column),
     ) ?? [];
   // Text and category columns: a correction column or a Compare to column.
@@ -206,7 +220,7 @@ export function RunAllReviewTable({
       .filter((column) => column.name !== sourceRowIndexColumn && isLabelColumnField(column.field))
       .map((column) => column.name) ?? [],
   );
-  // The Model's notes are sentences, not codes: never a correction or a
+  // The AI explanations are sentences, not codes: never a correction or a
   // Compare to column (issue 430).
   const noteColumn = annotationNoteColumn(comparisonColumn);
   const availableCorrectionColumns = data
@@ -351,6 +365,7 @@ export function RunAllReviewTable({
           ...activeMetadataColumns,
         ],
         classOptions,
+        explanation: explanationOf(row),
       });
     },
   });
@@ -473,15 +488,14 @@ export function RunAllReviewTable({
                           key={column}
                           id={column}
                           label={column}
-                          className={
-                            column === textColumn
-                              ? undefined
-                              : column === noteColumn
-                                ? ANNOTATION_NOTE_HEAD_CLASS
-                                : 'w-px whitespace-nowrap'
-                          }
+                          className={column === textColumn ? undefined : 'w-px whitespace-nowrap'}
                         >
-                          {column === comparisonColumn ? (
+                          {column === textColumn && explanationColumn ? (
+                            <span className="inline-flex items-center gap-1.5">
+                              <span>{column}</span>
+                              <ExplanationsToggle {...explanations} />
+                            </span>
+                          ) : column === comparisonColumn ? (
                             <span className="inline-flex flex-col items-start gap-1">
                               {showMultiCoderAlpha ? (
                                 <MultiCoderAlphaBadge
@@ -659,9 +673,7 @@ export function RunAllReviewTable({
                               className={
                                 column === textColumn
                                   ? ANNOTATION_TEXT_CELL_CLASS
-                                  : column === noteColumn
-                                    ? ANNOTATION_NOTE_CELL_CLASS
-                                    : 'w-px whitespace-nowrap'
+                                  : 'w-px whitespace-nowrap'
                               }
                               style={highlighted ? { backgroundColor: differenceColor } : undefined}
                             >
@@ -672,6 +684,14 @@ export function RunAllReviewTable({
                                 >
                                   {annotationCellText(row[column])}
                                 </span>
+                              ) : column === textColumn ? (
+                                <TextWithExplanation
+                                  explanation={explanationOf(row)}
+                                  shown={explanations.shown}
+                                  color={sourceColor}
+                                >
+                                  {annotationCellText(row[column])}
+                                </TextWithExplanation>
                               ) : (
                                 annotationCellText(row[column])
                               )}

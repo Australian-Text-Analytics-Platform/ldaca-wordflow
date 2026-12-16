@@ -71,7 +71,13 @@ import { CurrentAnnotationValueItem } from './CurrentAnnotationValueItem';
 import { toastError } from '@/lib/toastError';
 import { annotationCellText } from '../annotationCellText';
 import { isLabelColumnField } from '../labelColumns';
-import { annotationNoteColumn, noteColumnToClear } from '../modelNotes';
+import {
+  annotationNoteColumn,
+  explanationText,
+  noteColumnToClear,
+  shownExplanationColumn,
+} from '../aiExplanations';
+import { ExplanationsToggle, TextWithExplanation } from './AiExplanation';
 
 const ANNOTATION_RESULT_PAGE_SIZE = 10;
 // Radix `Select` rejects an empty-string item value, so the "clear" option uses
@@ -113,6 +119,8 @@ interface AnnotationResultsPanelProps {
   /** Column order from dragged headers, and how to save a new one (issue 373). */
   columnOrder?: readonly string[];
   onReorderColumns?: (order: string[]) => void;
+  /** Whether every AI explanation is shown under its text, and how to change that. */
+  explanations: { shown: boolean; onShownChange: (shown: boolean) => void };
 }
 
 /**
@@ -160,6 +168,7 @@ export function AnnotationResultsPanel({
   correction,
   columnOrder = [],
   onReorderColumns,
+  explanations,
 }: AnnotationResultsPanelProps) {
   const tableViewportRef = useRef<HTMLDivElement>(null);
   const correctionColumn = correction.column;
@@ -250,9 +259,15 @@ export function AnnotationResultsPanel({
   );
   // The result columns' types, for the type symbols in the column menus.
   const resultColumnFields = columnFieldsOf(resultsQuery.data?.schema ?? []);
-  // The Model's notes are sentences, not codes: never a correction or a
+  // The AI explanations are sentences, not codes: never a correction or a
   // Compare to column (issue 430).
   const noteColumn = annotationNoteColumn(annotationColumn);
+  // They are shown with the texts (issue 585), so the column is not offered
+  // as metadata either: each text already carries its own.
+  const explanationColumn = shownExplanationColumn(annotationColumn, resultColumnFields, [
+    textColumn,
+    correctionColumn,
+  ]);
   const availableCorrectionColumns = resultsQuery.data
     ? (dataColumns?.filter(
         (column) =>
@@ -286,6 +301,7 @@ export function AnnotationResultsPanel({
         column !== textColumn &&
         column !== annotationColumn &&
         column !== correctionColumn &&
+        column !== explanationColumn &&
         !unsupportedColumnSet.has(column),
     ) ?? [];
   const activeComparisonColumns = comparisonColumns.filter((column) =>
@@ -333,6 +349,12 @@ export function AnnotationResultsPanel({
       setPagination(next);
     },
   });
+  // A row's explanation; none once its label was changed by hand here, since
+  // the edit emptied it and the page may not have been read again yet.
+  const explanationOf = (row: AnnotationResultRow): string | null =>
+    explanationColumn && !Object.hasOwn(selections, Number(row[sourceRowIndexColumn]))
+      ? explanationText(row[explanationColumn])
+      : null;
   // Read-only viewer for a whole row, including long metadata (issue 92).
   const { openRowAt, rowViewer } = useAnnotationRowViewer({
     sequenceKey: `${nodeId}\0${annotationColumn}\0${String(pagination.pageSize)}\0${JSON.stringify(activeFilter ?? null)}`,
@@ -366,6 +388,7 @@ export function AnnotationResultsPanel({
         revealedComparisonColumns,
         metadataColumns: activeMetadataColumns,
         classOptions,
+        explanation: explanationOf(row),
       });
     },
   });
@@ -527,7 +550,14 @@ export function AnnotationResultsPanel({
                   {renderInOrder({
                     [textColumn]: (
                       <DraggableTableHead id={textColumn} label={textColumn}>
-                        {textColumn}
+                        {explanationColumn ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <span>{textColumn}</span>
+                            <ExplanationsToggle {...explanations} />
+                          </span>
+                        ) : (
+                          textColumn
+                        )}
                       </DraggableTableHead>
                     ),
                     [annotationColumn]: (
@@ -682,7 +712,13 @@ export function AnnotationResultsPanel({
                     {renderInOrder({
                       [textColumn]: (
                         <TableCell className={ANNOTATION_TEXT_CELL_CLASS}>
-                          {annotationCellText(row[textColumn])}
+                          <TextWithExplanation
+                            explanation={explanationOf(row)}
+                            shown={explanations.shown}
+                            color={sourceColor}
+                          >
+                            {annotationCellText(row[textColumn])}
+                          </TextWithExplanation>
                         </TableCell>
                       ),
                       [annotationColumn]: (
@@ -731,7 +767,7 @@ export function AnnotationResultsPanel({
                                       rowPosition,
                                       resolved,
                                       classOptions,
-                                      // A label changed by hand loses its Model's note.
+                                      // A label changed by hand loses its AI explanation.
                                       ...noteColumnToClear(annotationColumn, dataColumns, [
                                         textColumn,
                                         correctionColumn,

@@ -10,7 +10,8 @@ import { DEFAULT_ANNOTATION_PROMPT } from './components/AnnotationPromptInput';
  * Annotation's advanced settings, as a tab holds them: the Example Data Block
  * and its sampling, the prompt, the provider's inference settings, and the
  * Run controls. Provider and Model are never advanced, since they decide
- * where text is sent.
+ * where text is sent; nor is the AI explanation choice, which sits beside the
+ * Manual / AI switch (issue 585).
  */
 export interface AnnotationAdvancedSettings {
   /** Whether a complete Example Data Block is chosen. */
@@ -27,7 +28,6 @@ export interface AnnotationAdvancedSettings {
   aiMaxConcurrency: number;
   aiReasoningEnabled: boolean;
   aiReasoningEffort: string;
-  aiNotes: boolean;
 }
 
 /**
@@ -51,7 +51,6 @@ export function basicAnnotationSettings(
     aiMaxConcurrency: defaultAnnotationConcurrency(provider),
     aiReasoningEnabled: defaults.aiReasoningEnabled,
     aiReasoningEffort: defaults.aiReasoningEffort,
-    aiNotes: defaults.aiNotes,
   };
 }
 
@@ -70,8 +69,7 @@ export function annotationRunUsedAdvanced(
     (request.temperature ?? defaults.aiTemperature) !== defaults.aiTemperature ||
     (request.max_retries_per_batch ?? defaults.aiMaxRetriesPerBatch) !==
       defaults.aiMaxRetriesPerBatch ||
-    request.reasoning_enabled === true ||
-    request.notes === true;
+    request.reasoning_enabled === true;
   if (preview && sourceUsedAdvanced(preview)) return true;
   if (!runAll) return false;
   return (

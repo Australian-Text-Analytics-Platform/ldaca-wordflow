@@ -175,7 +175,7 @@ describe('useAnnotationAiPreview', () => {
     expect(queryPreview.mock.calls.map(([request]) => request.page)).toEqual([1, 2, 1]);
   });
 
-  it("returns the Model's notes of a Preview that asked for them (issue 430)", async () => {
+  it('returns the AI explanations of a Preview that asked for them (issue 430)', async () => {
     queryPreview.mockResolvedValue({
       data: {
         kind: 'annotation',
@@ -204,7 +204,7 @@ describe('useAnnotationAiPreview', () => {
     await waitFor(() =>
       expect(result.current.predictions.notes).toEqual(['Fits greeting and other.', null]),
     );
-    expect(result.current.columns.note).toBe('label_model_note');
+    expect(result.current.columns.note).toBe('label___explanation');
   });
 
   it('names no notes column for a Preview that asked for none', async () => {

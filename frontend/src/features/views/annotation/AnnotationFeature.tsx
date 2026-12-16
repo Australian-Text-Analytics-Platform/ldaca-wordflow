@@ -68,6 +68,7 @@ import { hasParameterDiff } from '../common/parameterComparison';
 import { getRerunActionState } from '../common/rerunActionState';
 import { GREY } from '../common/vizPalette';
 import { canAnnotate, canListModels, resolveAnnotationProviderConfiguration } from './aiProviders';
+import { AiExplanationSetting } from './components/AiExplanation';
 import { AnnotationAiPreviewPanel } from './components/AnnotationAiPreviewPanel';
 import { AdvancedSwitch } from '../common/toolMode/AdvancedSwitch';
 import { ToolModeContext } from '../common/toolMode/ToolModeContext';
@@ -97,7 +98,11 @@ import { useAnnotationAiPreview } from './hooks/useAnnotationAiPreview';
 import { useAnnotationClassDescriptions } from './hooks/useAnnotationClassDescriptions';
 import { useAnnotationTabSettings } from './hooks/useAnnotationTabSettings';
 import { defaultAnnotationConcurrency } from './annotationTabSettings';
-import { annotationNoteColumn, clearedNotesMessage } from './modelNotes';
+import {
+  annotationNoteColumn,
+  clearedNotesMessage,
+  parseAiExplanationChoice,
+} from './aiExplanations';
 import {
   capServerAiConcurrency,
   serverAiConcurrencyLimit,
@@ -323,6 +328,8 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     setAiReasoningEffort,
     aiNotes,
     setAiNotes,
+    annotationExplanationsShown,
+    setExplanationsShown,
     annotationTargets,
     setAnnotationTarget,
     annotationComparisonColumns,
@@ -498,7 +505,6 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     aiMaxConcurrency: aiMaxConcurrencySetting,
     aiReasoningEnabled,
     aiReasoningEffort,
-    aiNotes,
   };
   // What Preview and Run send. The controls keep showing the draft, which is
   // the same while Advanced is on and hidden while it is off.
@@ -676,7 +682,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     sourceLabelColumns.includes(storedAiCorrectionColumn) &&
     storedAiCorrectionColumn !== sourceNode?.column &&
     storedAiCorrectionColumn !== resolvedAnnotationColumn &&
-    // Never the column the Model's notes of this annotation column go in.
+    // Never the column the AI explanations of this annotation column go in.
     storedAiCorrectionColumn !== annotationNoteColumn(resolvedAnnotationColumn)
       ? storedAiCorrectionColumn
       : null;
@@ -960,8 +966,9 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
           example_random_seed: sent.aiExampleRandomSeed,
           reasoning_enabled: sent.aiReasoningEnabled,
           reasoning_effort: normalizedReasoningEffort,
-          // Sent only when ticked, as the stored request leaves it out when off.
-          ...(sent.aiNotes ? { notes: true } : {}),
+          // The AI explanation choice is never an advanced setting. Sent only
+          // when asked for, as the stored request leaves it out otherwise.
+          ...(aiNotes !== 'none' ? { notes: aiNotes } : {}),
         }
       : null;
 
@@ -1060,7 +1067,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
       }
       setAiReasoningEnabled(request.reasoning_enabled ?? false);
       setAiReasoningEffort(request.reasoning_effort ?? 'medium');
-      setAiNotes(request.notes ?? false);
+      setAiNotes(parseAiExplanationChoice(request.notes));
     },
     onCleared: refreshAnalyses,
   });
@@ -1280,7 +1287,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     nodeId: serverAiRequest?.node_id ?? '',
     textColumn: serverAiRequest?.text_column ?? '',
     annotationColumn: serverAiRequest?.annotation_column ?? '',
-    notes: serverAiRequest?.notes === true,
+    notes: parseAiExplanationChoice(serverAiRequest?.notes) !== 'none',
     enabled: Boolean(aiResult),
   });
   const annotationRunAllResult = useQuery<AnnotationRunAllResult | null>({
@@ -1299,8 +1306,9 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     },
   });
 
-  // A Run that asked for no notes empties the notes of the rows it annotates
-  // again. Say so once, when a Run seen unfinished here finishes (issue 430).
+  // A Run that asked for no explanations empties those of the rows it
+  // annotates again. Say so once, when a Run seen unfinished here finishes
+  // (issue 430).
   const runAllId = annotationRunAll?.id ?? null;
   const runAllUnfinished =
     annotationRunAll?.state === 'queued' || annotationRunAll?.state === 'running';
@@ -1317,6 +1325,13 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     const { title, description } = clearedNotesMessage(clearedNoteColumn, clearedNoteCount);
     toast.warning(title, { description, duration: 20_000 });
   }, [runAllId, runAllUnfinished, clearedNoteCount, clearedNoteColumn]);
+
+  // Whether the tables show every AI explanation under its text; one choice
+  // for the tab's Manual, Preview and Review tables.
+  const explanationsDisplay = {
+    shown: annotationExplanationsShown,
+    onShownChange: setExplanationsShown,
+  };
 
   const sourceReady = Boolean(sourceNode && selectedAnnotationColumnExists);
   const codebookReady = Boolean(
@@ -1559,7 +1574,8 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
                     aria-label="Annotation Mode"
                     className="mt-5 rounded-lg border bg-editor/60 p-4"
                   >
-                    <div className="flex items-center gap-3">
+                    {/* In a narrow panel the AI explanation choice wraps under the switch. */}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                       <span
                         className={cn(
                           'text-body font-medium',
@@ -1584,6 +1600,13 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
                       >
                         AI
                       </span>
+                      {annotationMode === 'ai' ? (
+                        <AiExplanationSetting
+                          choice={aiNotes}
+                          onChoiceChange={setAiNotes}
+                          disabled={controlsLocked}
+                        />
+                      ) : null}
                     </div>
                     {annotationMode === 'ai' ? (
                       <div className="mt-4">
@@ -1657,8 +1680,6 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
                                 onReasoningEnabledChange={setAiReasoningEnabled}
                                 reasoningEffort={aiReasoningEffort}
                                 onReasoningEffortChange={setAiReasoningEffort}
-                                notes={aiNotes}
-                                onNotesChange={setAiNotes}
                                 disabled={controlsLocked}
                               />
                             </>
@@ -1831,6 +1852,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
               rowCount={shownManualReview.setup.rowCount}
               textColumn={shownManualReview.setup.textColumn}
               annotationColumn={shownManualReview.setup.annotationColumn}
+              explanations={explanationsDisplay}
               classNodeId={shownManualReview.codebook.classNodeId}
               classColumn={shownManualReview.codebook.classColumn}
               descriptionColumn={shownManualReview.codebook.descriptionColumn}
@@ -1929,11 +1951,8 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
                 requiredColumns={[
                   annotationRunAllSource.text_column,
                   annotationRunAllSource.annotation_column,
-                  // A Run that asked for the Model's notes shows them (issue 430).
-                  ...(annotationRunAllSource.notes
-                    ? [annotationNoteColumn(annotationRunAllSource.annotation_column)]
-                    : []),
                 ]}
+                explanations={explanationsDisplay}
                 comparisonColumn={annotationRunAllSource.annotation_column}
                 comparisonColumns={
                   annotationComparisonColumns[annotationRunAllSource.node_id] ?? []
@@ -1986,6 +2005,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
               ) : null}
               <AnnotationAiPreviewPanel
                 preview={aiPreview}
+                explanations={explanationsDisplay}
                 sourceColor={nodeColors[serverAiRequest.node_id] ?? sourceColor ?? GREY}
                 comparison={{
                   columns: annotationComparisonColumns[serverAiRequest.node_id] ?? [],

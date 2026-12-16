@@ -606,10 +606,10 @@ const tutorial = {
     anchor: 'help-annotation-checked-models',
     label: 'Models we have checked',
   },
-  'analysis.annotation.model-note': {
+  'analysis.annotation.ai-explanation': {
     file: 'tutorials/annotation.md',
-    anchor: 'help-annotation-model-note',
-    label: "Model's note",
+    anchor: 'help-annotation-ai-explanation',
+    label: 'AI explanation',
   },
   'analysis.annotation.row-viewer': {
     file: 'tutorials/annotation.md',

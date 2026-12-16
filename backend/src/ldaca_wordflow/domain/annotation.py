@@ -116,17 +116,23 @@ TASK_CONTEXT_MAX_CHARS = 2_000
 SCALE_CODE = "__scale__"
 RESERVED_CODEBOOK_CODES = frozenset({TASK_CONTEXT_CODE, SCALE_CODE})
 
-# The Model's note (issue 430): a short note the model writes with a label
-# when the choice was not clear, kept in a text column named after the
-# annotation column. The length is asked of the model; a note far beyond it is
-# cut, so one essay cannot fill the column.
-MODEL_NOTE_COLUMN_SUFFIX = "_model_note"
+# The AI explanation (issues 430, 585; in code a "note"): a short note the
+# model writes with a label, kept in a text column named after the annotation
+# column. The length is asked of the model; a note far beyond it is cut, so
+# one essay cannot fill the column.
+# Three underscores: a loaded dataset is unlikely to bring a column of this
+# name by chance, where "<column>_explanation" is a common header (Chao,
+# 17 Dec 2026). Any text column of this name counts as the explanations.
+MODEL_NOTE_COLUMN_SUFFIX = "___explanation"
+# Which labels get a note: those another careful coder could have chosen
+# differently ("unclear"), or every label ("all"). None: no notes are asked for.
+AnnotationNotesMode = Literal["unclear", "all"]
 MODEL_NOTE_MAX_WORDS = 20
 _MODEL_NOTE_CUT_WORDS = 2 * MODEL_NOTE_MAX_WORDS
 
 
 def annotation_note_column(annotation_column: str) -> str:
-    """The column that holds the Model's notes for an annotation column."""
+    """The column that holds the AI explanations for an annotation column."""
 
     return f"{annotation_column}{MODEL_NOTE_COLUMN_SUFFIX}"
 
@@ -247,6 +253,7 @@ class AnnotationProviderSnapshot(BaseModel):
 
 __all__ = [
     "MODEL_NOTE_COLUMN_SUFFIX",
+    "AnnotationNotesMode",
     "MODEL_NOTE_MAX_WORDS",
     "RESERVED_CODEBOOK_CODES",
     "annotation_category_order",
