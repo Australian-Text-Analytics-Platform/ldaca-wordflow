@@ -2,6 +2,7 @@
 
 import asyncio
 import uuid
+from dataclasses import replace
 
 import pytest
 from openai import Timeout
@@ -24,6 +25,7 @@ from ldaca_wordflow.infrastructure.providers.annotation_ai import (
 )
 from ldaca_wordflow.infrastructure.providers.annotation_adapter import (
     completion_error,
+    max_completion_tokens,
     reasoning_budget_tokens,
 )
 from ldaca_wordflow.infrastructure.providers.annotation_anthropic import (
@@ -367,6 +369,20 @@ async def test_current_anthropic_models_use_adaptive_thinking_and_effort(
     assert create_kwargs["thinking"] == {"type": "adaptive"}
     assert create_kwargs["output_config"] == {"effort": "medium"}
     assert "budget_tokens" not in create_kwargs["thinking"]
+
+
+@pytest.mark.parametrize("thinking", [False, True])
+async def test_anthropic_answers_get_the_shared_room_also_with_notes(monkeypatch, thinking):
+    # The adapter had its own figure, without the extra room for notes (issue 430).
+    _constructor_kwargs, create_kwargs = _install_fake_anthropic(monkeypatch)
+    plain = InferenceConfig(temperature=0, reasoning_enabled=thinking, reasoning_effort="low")
+    noted = replace(plain, notes=True)
+
+    await AnthropicAnnotationAdapter().complete("claude-haiku-5-5", "key", "system", "user", plain)
+    assert create_kwargs["max_tokens"] == max_completion_tokens(plain)
+    await AnthropicAnnotationAdapter().complete("claude-haiku-5-5", "key", "system", "user", noted)
+    assert create_kwargs["max_tokens"] == max_completion_tokens(noted)
+    assert max_completion_tokens(noted) > max_completion_tokens(plain)
 
 
 async def test_older_anthropic_models_retain_fixed_budget_thinking(monkeypatch):
