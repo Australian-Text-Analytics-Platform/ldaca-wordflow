@@ -1,3 +1,4 @@
+import { ANNOTATION_TEXT_CELL_CLASS } from '@/features/views/annotation/annotationTableStyles';
 import { columnFieldsOf } from '@/features/workspace/common/columnTypeOptions';
 import { DataBlockDownloadButton } from '@/features/views/common/components/DataBlockDownloadButton';
 import HelpIcon from '@/components/help/HelpIcon';
@@ -680,7 +681,7 @@ export function AnnotationResultsPanel({
                     </TableCell>
                     {renderInOrder({
                       [textColumn]: (
-                        <TableCell className="break-words whitespace-pre-wrap">
+                        <TableCell className={ANNOTATION_TEXT_CELL_CLASS}>
                           {annotationCellText(row[textColumn])}
                         </TableCell>
                       ),

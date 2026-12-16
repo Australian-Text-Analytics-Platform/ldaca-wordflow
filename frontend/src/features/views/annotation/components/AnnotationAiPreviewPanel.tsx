@@ -1,3 +1,8 @@
+import {
+  ANNOTATION_NOTE_CELL_CLASS,
+  ANNOTATION_NOTE_HEAD_CLASS,
+  ANNOTATION_TEXT_CELL_CLASS,
+} from '@/features/views/annotation/annotationTableStyles';
 import HelpIcon from '@/components/help/HelpIcon';
 import { ArrowRight, Loader2, RefreshCw } from 'lucide-react';
 import { AnnotationRowViewButton } from '@/features/views/annotation/components/AnnotationRowViewer';
@@ -508,7 +513,7 @@ export function AnnotationAiPreviewPanel({
                           <DraggableTableHead
                             id={noteColumn}
                             label={previewNoteColumn}
-                            className="min-w-48"
+                            className={ANNOTATION_NOTE_HEAD_CLASS}
                           >
                             {previewNoteColumn}
                           </DraggableTableHead>
@@ -611,7 +616,7 @@ export function AnnotationAiPreviewPanel({
                     </TableCell>
                     {renderInOrder({
                       [columns.text]: (
-                        <TableCell className="break-words whitespace-pre-wrap">
+                        <TableCell className={ANNOTATION_TEXT_CELL_CLASS}>
                           {annotationCellText(row[columns.text])}
                         </TableCell>
                       ),
@@ -710,7 +715,7 @@ export function AnnotationAiPreviewPanel({
                       ...(noteColumn
                         ? {
                             [noteColumn]: (
-                              <TableCell className="min-w-48 break-words text-description">
+                              <TableCell className={ANNOTATION_NOTE_CELL_CLASS}>
                                 {predictions.query.isFetching
                                   ? ''
                                   : (predictions.notes[index] ?? '')}

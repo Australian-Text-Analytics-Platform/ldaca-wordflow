@@ -333,7 +333,10 @@ the toolbar opens this section.
   The Example Data Block then scrolls into view in the parameters and pulses
   until you click it. See [AI workflow](#help-annotation-ai).
 - **Show metadata** shows more of the Data Block's columns beside the codes,
-  for context. A column can be compared or shown as metadata, not both.
+  for context. A column can be compared or shown as metadata, not both. Like
+  Compare to, the list opens on the first ticked column. The text column
+  keeps a readable width however many columns you show; when they no longer
+  fit, the table scrolls sideways.
 - The **download** button saves the annotated Data Block as CSV or Excel. See
   [Results, Clear, and Undo](#help-annotation-results). Preview has no
   download, as nothing is written until Run.

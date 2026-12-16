@@ -1,3 +1,8 @@
+import {
+  ANNOTATION_NOTE_CELL_CLASS,
+  ANNOTATION_NOTE_HEAD_CLASS,
+  ANNOTATION_TEXT_CELL_CLASS,
+} from '@/features/views/annotation/annotationTableStyles';
 import { columnFieldsOf } from '@/features/workspace/common/columnTypeOptions';
 import { DataBlockDownloadButton } from '@/features/views/common/components/DataBlockDownloadButton';
 import HelpIcon from '@/components/help/HelpIcon';
@@ -472,7 +477,7 @@ export function RunAllReviewTable({
                             column === textColumn
                               ? undefined
                               : column === noteColumn
-                                ? 'min-w-48'
+                                ? ANNOTATION_NOTE_HEAD_CLASS
                                 : 'w-px whitespace-nowrap'
                           }
                         >
@@ -653,9 +658,9 @@ export function RunAllReviewTable({
                               key={column}
                               className={
                                 column === textColumn
-                                  ? 'break-words whitespace-pre-wrap'
+                                  ? ANNOTATION_TEXT_CELL_CLASS
                                   : column === noteColumn
-                                    ? 'min-w-48 break-words text-description'
+                                    ? ANNOTATION_NOTE_CELL_CLASS
                                     : 'w-px whitespace-nowrap'
                               }
                               style={highlighted ? { backgroundColor: differenceColor } : undefined}
