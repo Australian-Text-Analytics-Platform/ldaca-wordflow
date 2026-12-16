@@ -451,12 +451,31 @@ NonEmptyColumnName = Annotated[
 
 
 class SetCellNodeEditRequest(_StrictRequest):
-    """Replace one string cell at an absolute Data Block row index."""
+    """Replace one text or category cell at an absolute Data Block row index.
+
+    ``category_order`` matters only when the value is new to a category
+    column: it is the Annotation Codebook's codes in their order, and the
+    column's values take their places from it (``annotation_category_order``).
+    """
 
     kind: Literal["set_cell"] = "set_cell"
     column: NonEmptyColumnName
     row_index: int = Field(ge=0)
     value: str | None = None
+    # Not capped at a Codebook's 200 codes: Manual Annotation accepts any
+    # Data Block as its Codebook.
+    category_order: list[str] | None = Field(default=None, max_length=10_000)
+
+
+class AddCategoryColumnNodeEditRequest(_StrictRequest):
+    """Add one empty category column: a new annotation or correction column.
+
+    The column starts with no values in its order; ``set_cell`` and Annotation
+    Run All add them as labels are written.
+    """
+
+    kind: Literal["add_category_column"] = "add_category_column"
+    column: NonEmptyColumnName
 
 
 class AnnotationClassRow(_StrictRequest):
@@ -508,6 +527,7 @@ NodeEditRequest = Annotated[
     | ReplaceNodeEditRequest
     | ExpressionNodeEditRequest
     | SetCellNodeEditRequest
+    | AddCategoryColumnNodeEditRequest
     | AnnotationClassesNodeEditRequest,
     Field(discriminator="kind"),
 ]

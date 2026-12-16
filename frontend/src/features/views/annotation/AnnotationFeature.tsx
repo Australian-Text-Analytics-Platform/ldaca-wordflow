@@ -92,7 +92,7 @@ import {
   DEFAULT_ANNOTATION_PROMPT,
 } from './components/AnnotationPromptInput';
 import { AnnotationResultsPanel } from './components/AnnotationResultsPanel';
-import { CreateStringColumnDialog } from './components/CreateStringColumnDialog';
+import { CreateColumnDialog } from './components/CreateColumnDialog';
 import { useAnnotationAiPreview } from './hooks/useAnnotationAiPreview';
 import { useAnnotationClassDescriptions } from './hooks/useAnnotationClassDescriptions';
 import { useAnnotationTabSettings } from './hooks/useAnnotationTabSettings';
@@ -110,6 +110,7 @@ import {
   projectAiModelsKey,
   useAnalysisTabsPresentationStore,
 } from '@/features/views/common/tabs/analysisTabsPresentationStore';
+import { isLabelColumnField } from './labelColumns';
 import { layerProviderModels } from './providerModels';
 import { tooLongRowsNote } from './tooLongRowsNote';
 import { toastError } from '@/lib/toastError';
@@ -429,7 +430,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     'annotation.columns',
   );
   const {
-    polarsExpressionApply,
+    addCategoryColumn,
     createSqlDataBlock,
     setNodeColor: persistNodeColor,
   } = useWorkspaceActions();
@@ -506,13 +507,15 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     void persistDocumentColumn(nodeId, column);
   };
 
-  const renderAnnotationColumnPicker = ({
-    nodeId,
-    columns,
-    columnFields,
-  }: NodeInputColumnAddonArgs) => {
+  const renderAnnotationColumnPicker = ({ nodeId, node }: NodeInputColumnAddonArgs) => {
     const value = annotationTargets[nodeId] ?? '';
-    const selectedColumnOption = value && !columns.includes(value) ? [{ value, label: value }] : [];
+    const nodeColumns = sourceNodeInputs.getColumnInfos(node);
+    // Codes go to a text or category column (issue 574).
+    const labelColumns = nodeColumns.filter((column) => isLabelColumnField(column.field));
+    const selectedColumnOption =
+      value && !labelColumns.some((column) => column.name === value)
+        ? [{ value, label: value }]
+        : [];
     return (
       <AnnotationColumnPicker
         label="Annotation column"
@@ -525,17 +528,21 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
             label: 'Start new annotation',
           },
           ...selectedColumnOption,
-          ...columns.map((column) => ({
-            value: column,
-            label: column,
-            field: columnFields.get(column),
+          ...labelColumns.map((column) => ({
+            value: column.name,
+            label: column.name,
+            field: column.field,
           })),
         ]}
         onValueChange={(next) => {
           if (next === CREATE_ANNOTATION_COLUMN_ACTION) {
             setNewColumnName('');
             setCreateColumnError(null);
-            setCreateColumnDialog({ kind: 'annotation', nodeId, columns });
+            setCreateColumnDialog({
+              kind: 'annotation',
+              nodeId,
+              columns: nodeColumns.map((column) => column.name),
+            });
             return;
           }
           setAnnotationTarget(nodeId, next);
@@ -573,22 +580,21 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
   // Annotation-column picker for the AI example selector. Mirrors the source
   // selector's addon but offers only existing columns (no "Start new
   // annotation"), since examples point at columns that already hold labels.
-  const renderExampleAnnotationColumnPicker = ({
-    nodeId,
-    columns,
-    columnFields,
-  }: NodeInputColumnAddonArgs) => {
+  const renderExampleAnnotationColumnPicker = ({ nodeId, node }: NodeInputColumnAddonArgs) => {
     const value = exampleAnnotationColumns[nodeId] ?? '';
+    const labelColumns = exampleNodeInputs
+      .getColumnInfos(node)
+      .filter((column) => isLabelColumnField(column.field));
     return (
       <AnnotationColumnPicker
         label="Annotation column"
         value={value}
         placeholder="Select annotation column"
         disabled={controlsLocked}
-        options={columns.map((column) => ({
-          value: column,
-          label: column,
-          field: columnFields.get(column),
+        options={labelColumns.map((column) => ({
+          value: column.name,
+          label: column.name,
+          field: column.field,
         }))}
         onValueChange={(next) => {
           setExampleAnnotationColumns((current) => ({
@@ -638,7 +644,12 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
       }),
     );
   };
-  const sourceColumns = sourceNode?.columnOptions.map((option) => option.name) ?? [];
+  // Every column of the source Data Block; codes go to its text and category columns.
+  const sourceColumnInfos = sourceNode ? sourceNodeInputs.getColumnInfos(sourceNode.node) : [];
+  const sourceColumns = sourceColumnInfos.map((column) => column.name);
+  const sourceLabelColumns = sourceColumnInfos
+    .filter((column) => isLabelColumnField(column.field))
+    .map((column) => column.name);
   const { defaultPalette, nodeColors, setNodeColor, ensureNodeColors } = useNodeColorControls({
     nodeIds: sourceNode ? [sourceNode.id] : [],
     nodes: sourceNode ? [sourceNode.node] : [],
@@ -647,11 +658,11 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
   const sourceColor = sourceNode ? nodeColors[sourceNode.id] : undefined;
   const resolvedAnnotationColumn = sourceNode ? (annotationTargets[sourceNode.id] ?? '') : '';
   const selectedAnnotationColumnExists =
-    resolvedAnnotationColumn.length > 0 && sourceColumns.includes(resolvedAnnotationColumn);
+    resolvedAnnotationColumn.length > 0 && sourceLabelColumns.includes(resolvedAnnotationColumn);
   const storedAiCorrectionColumn = sourceNode ? (host.correctionColumns[sourceNode.id] ?? '') : '';
   const aiCorrectionColumn =
     storedAiCorrectionColumn &&
-    sourceColumns.includes(storedAiCorrectionColumn) &&
+    sourceLabelColumns.includes(storedAiCorrectionColumn) &&
     storedAiCorrectionColumn !== sourceNode?.column &&
     storedAiCorrectionColumn !== resolvedAnnotationColumn
       ? storedAiCorrectionColumn
@@ -717,14 +728,17 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     canAnnotate(selectedAiProvider, aiModel);
 
   // Creating an annotation or correction column is the same identity-preserving
-  // Data Block edit; only the selected role differs after creation.
+  // Data Block edit, an empty category column (issue 574); only the selected
+  // role differs after creation.
   const handleCreateColumn = async () => {
     if (!createColumnDialog || !currentWorkspaceId) return;
     const columnName = newColumnName.trim() || defaultColumnName;
-    const currentColumns =
-      sourceNodeInputs.resolvedNodes
-        .find((node) => node.id === createColumnDialog.nodeId)
-        ?.columnOptions.map((option) => option.name) ?? createColumnDialog.columns;
+    const dialogNode = sourceNodeInputs.resolvedNodes.find(
+      (node) => node.id === createColumnDialog.nodeId,
+    );
+    const currentColumns = dialogNode
+      ? sourceNodeInputs.getColumnInfos(dialogNode.node).map((column) => column.name)
+      : createColumnDialog.columns;
     if (currentColumns.includes(columnName)) {
       setCreateColumnError(`A column named "${columnName}" already exists.`);
       return;
@@ -732,21 +746,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     setCreateColumnError(null);
     setIsCreatingColumn(true);
     try {
-      await polarsExpressionApply(createColumnDialog.nodeId, {
-        context: 'with_columns',
-        expressions: [
-          {
-            expression: {
-              op: 'cast',
-              operand: { op: 'literal', value: null },
-              dtype: 'string',
-              strict: false,
-            },
-            alias: columnName,
-          },
-        ],
-        group_by: [],
-      });
+      await addCategoryColumn(createColumnDialog.nodeId, columnName);
       if (createColumnDialog.kind === 'annotation') {
         setAnnotationTarget(createColumnDialog.nodeId, columnName);
       } else {
@@ -1673,7 +1673,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
             </div>
           }
         >
-          <CreateStringColumnDialog
+          <CreateColumnDialog
             open={Boolean(createColumnDialog)}
             title={
               createColumnDialog?.kind === 'correction'
@@ -1682,8 +1682,8 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
             }
             description={
               createColumnDialog?.kind === 'correction'
-                ? 'Add an empty text column to this Data Block and select it for user corrections.'
-                : 'Add an empty text column to this Data Block and select it for annotation.'
+                ? 'Add an empty category column to this Data Block and select it for user corrections.'
+                : 'Add an empty category column to this Data Block and select it for annotation.'
             }
             inputId={
               createColumnDialog?.kind === 'correction'

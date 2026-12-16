@@ -284,12 +284,13 @@ the lowest to the highest, rather than unordered categories. Codes below the
 row, such as Not applicable, are outside the scale: not levels, and as far
 from every level as the two most distant levels are from each other. AI
 annotation rates each text against the level definitions alone, and Compare to
-uses weighted Kappa and ordinal Alpha. Annotation labels stay text.
+uses weighted Kappa and ordinal Alpha. A category annotation column takes the
+Codebook's order for the codes that are new to it; a text one stays text.
 _Avoid_: ordinal codebook, rating codebook
 _Avoid_: class descriptions, class-description node
 
 **User Correction Column**:
-A string column selected from the Annotation Manual, Preview, or Review table
+A text or category column selected from the Annotation Manual, Preview, or Review table
 toolbar. The Tab keeps the live selection per source Data Block, while each
 submitted Analysis captures an immutable snapshot of that selection for
 provenance. Selecting **None** or using **Clear Results** removes the live Tab

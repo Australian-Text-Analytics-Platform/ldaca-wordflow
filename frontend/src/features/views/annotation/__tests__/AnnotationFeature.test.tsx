@@ -56,7 +56,7 @@ vi.mock('@/features/guidance/useProgressiveContextualHints', () => ({
 
 const mocks = vi.hoisted(() => ({
   createSqlDataBlock: vi.fn(),
-  polarsExpressionApply: vi.fn(),
+  addCategoryColumn: vi.fn(),
   setInputSet: vi.fn(),
   setSetting: vi.fn(),
   invalidateQueries: vi.fn(),
@@ -82,6 +82,8 @@ const mocks = vi.hoisted(() => ({
     has_api_key: boolean;
   }[],
   sourceColumnNames: ['text'] as string[],
+  // Source columns that are not text; the rest are.
+  sourceColumnTypes: {} as Record<string, 'category' | 'number'>,
   workspaceNodes: [] as {
     id: string;
     color: string;
@@ -127,7 +129,7 @@ vi.mock('@/features/workspace/common/hooks/useNodeColumnInfos', () => ({
 vi.mock('@/features/workspace/common/hooks/useWorkspaceActions', () => ({
   useWorkspaceActions: () => ({
     createSqlDataBlock: mocks.createSqlDataBlock,
-    polarsExpressionApply: mocks.polarsExpressionApply,
+    addCategoryColumn: mocks.addCategoryColumn,
   }),
 }));
 
@@ -144,46 +146,66 @@ vi.mock('@/features/views/common/hooks/useNodeColorControls', () => ({
   }),
 }));
 
-vi.mock('@/features/views/common/nodeInputs', async (importOriginal) => ({
-  ...(await importOriginal()),
-  useTabNodeInputs: ({ selectorId }: { selectorId: string }) => {
-    const sourceSelected = selectorId === 'source';
-    const classSelected = selectorId === 'classDescriptions' && mocks.classSelected;
-    const exampleSelected = selectorId === 'exampleNodes' && mocks.exampleSelected;
-    const selected = sourceSelected || classSelected || exampleSelected;
-    const nodeId = sourceSelected ? 'source-1' : classSelected ? 'class-1' : 'example-1';
-    const column = classSelected ? 'class' : 'text';
-    const columnNames = classSelected
-      ? ['class', 'description']
-      : exampleSelected
-        ? ['text', 'class']
-        : mocks.sourceColumnNames;
-    return {
-      inputs: selected ? [{ node_id: nodeId, column }] : [],
-      resolvedNodes: selected
-        ? [
-            {
-              id: nodeId,
-              name: sourceSelected ? 'Source' : classSelected ? 'Codebook' : 'Example',
-              column,
-              node: { shape: [2380, 21] },
-              columnOptions: columnNames.map((name) => ({ name })),
-            },
-          ]
-        : [],
-      availableNodes: [],
-      canAddMore: !sourceSelected,
-      addNodes: vi.fn(),
-      removeNode: vi.fn(),
-      clear: vi.fn(),
-      setColumn: sourceSelected
-        ? mocks.setSourceColumn
+vi.mock('@/features/views/common/nodeInputs', async (importOriginal) => {
+  const { Dictionary, Field, Int32, Int64, Utf8 } = await import('apache-arrow');
+  const fieldOf = (name: string, type: 'category' | 'number' | undefined) =>
+    new Field(
+      name,
+      type === 'category'
+        ? new Dictionary(new Utf8(), new Int32())
+        : type === 'number'
+          ? new Int64()
+          : new Utf8(),
+    );
+  return {
+    ...(await importOriginal()),
+    useTabNodeInputs: ({ selectorId }: { selectorId: string }) => {
+      const sourceSelected = selectorId === 'source';
+      const classSelected = selectorId === 'classDescriptions' && mocks.classSelected;
+      const exampleSelected = selectorId === 'exampleNodes' && mocks.exampleSelected;
+      const selected = sourceSelected || classSelected || exampleSelected;
+      const nodeId = sourceSelected ? 'source-1' : classSelected ? 'class-1' : 'example-1';
+      const column = classSelected ? 'class' : 'text';
+      const columnNames = classSelected
+        ? ['class', 'description']
         : exampleSelected
-          ? mocks.setExampleColumn
-          : vi.fn(),
-    };
-  },
-}));
+          ? ['text', 'class']
+          : mocks.sourceColumnNames;
+      const columnTypes = sourceSelected ? mocks.sourceColumnTypes : {};
+      const columnInfos = columnNames.map((name) => ({
+        name,
+        field: fieldOf(name, columnTypes[name]),
+      }));
+      return {
+        inputs: selected ? [{ node_id: nodeId, column }] : [],
+        resolvedNodes: selected
+          ? [
+              {
+                id: nodeId,
+                name: sourceSelected ? 'Source' : classSelected ? 'Codebook' : 'Example',
+                column,
+                node: { shape: [2380, 21] },
+                // The selectors take text columns only.
+                columnOptions: columnInfos.filter((column) => !columnTypes[column.name]),
+              },
+            ]
+          : [],
+        availableNodes: [],
+        canAddMore: !sourceSelected,
+        addNodes: vi.fn(),
+        removeNode: vi.fn(),
+        clear: vi.fn(),
+        setColumn: sourceSelected
+          ? mocks.setSourceColumn
+          : exampleSelected
+            ? mocks.setExampleColumn
+            : vi.fn(),
+        // Every column of the selected Data Block, whatever its type.
+        getColumnInfos: () => (selected ? columnInfos : []),
+      };
+    },
+  };
+});
 
 vi.mock('@/features/views/common/components/NodeInputsPanel', () => ({
   NodeInputsPanel: ({
@@ -428,7 +450,7 @@ describe('AnnotationFeature', () => {
     window.HTMLElement.prototype.releasePointerCapture = vi.fn();
     window.HTMLElement.prototype.scrollIntoView = vi.fn();
     mocks.createSqlDataBlock.mockReset();
-    mocks.polarsExpressionApply.mockReset();
+    mocks.addCategoryColumn.mockReset();
     mocks.setInputSet.mockReset();
     mocks.setSetting.mockReset();
     mocks.invalidateQueries.mockReset();
@@ -449,10 +471,11 @@ describe('AnnotationFeature', () => {
     mocks.outsideScale = [];
     mocks.providerConfigurations = [];
     mocks.sourceColumnNames = ['text'];
+    mocks.sourceColumnTypes = {};
     mocks.workspaceNodes = [];
     mocks.runAllResult = null;
     mocks.createSqlDataBlock.mockResolvedValue({ id: 'class-node-1' });
-    mocks.polarsExpressionApply.mockResolvedValue(undefined);
+    mocks.addCategoryColumn.mockResolvedValue(undefined);
     mocks.clearResults.mockResolvedValue(undefined);
     mocks.ensureNodeColors.mockResolvedValue(undefined);
     mocks.submitPreview.mockResolvedValue({ data: { id: 'analysis-1' } });
@@ -1023,6 +1046,75 @@ describe('AnnotationFeature', () => {
     ]);
   });
 
+  it('offers text and category columns as the annotation column (issue 574)', async () => {
+    const user = userEvent.setup();
+    mocks.sourceColumnNames = ['text', 'stance', 'year'];
+    mocks.sourceColumnTypes = { stance: 'category', year: 'number' };
+
+    render(
+      <AnnotationFeature
+        host={{
+          tabId: 'tab-1',
+          analyses: [],
+          latestPreview: null,
+          latestRunAll: null,
+          activeAnalysis: null,
+          inputSets: {},
+          settings: annotationSettings({ annotationMode: 'manual' }),
+          correctionColumns: {},
+          setInputSet: mocks.setInputSet,
+          setSetting: mocks.setSetting,
+          setCorrectionColumn: vi.fn(),
+          clearCorrectionColumns: vi.fn(),
+          refreshAnalyses: vi.fn(),
+        }}
+      />,
+    );
+
+    await user.click(screen.getByRole('combobox', { name: 'Annotation column' }));
+    expect(screen.getByRole('option', { name: /text/ })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /year/ })).toBeNull();
+    await user.click(screen.getByRole('option', { name: /stance/ }));
+
+    expect(JSON.parse(mocks.setSetting.mock.lastCall?.[1] ?? '{}').annotationTargets).toEqual({
+      'source-1': 'stance',
+    });
+  });
+
+  it('opens the Manual table on a category annotation column (issue 574)', async () => {
+    const user = userEvent.setup();
+    mocks.sourceColumnNames = ['text', 'stance'];
+    mocks.sourceColumnTypes = { stance: 'category' };
+
+    render(
+      <AnnotationFeature
+        host={{
+          tabId: 'tab-1',
+          analyses: [],
+          latestPreview: null,
+          latestRunAll: null,
+          activeAnalysis: null,
+          inputSets: {},
+          settings: annotationSettings({
+            annotationMode: 'manual',
+            annotationTargets: { 'source-1': 'stance' },
+          }),
+          correctionColumns: {},
+          setInputSet: mocks.setInputSet,
+          setSetting: mocks.setSetting,
+          setCorrectionColumn: vi.fn(),
+          clearCorrectionColumns: vi.fn(),
+          refreshAnalyses: vi.fn(),
+        }}
+      />,
+    );
+
+    const start = screen.getByRole('button', { name: 'Start' });
+    expect(start).toBeEnabled();
+    await user.click(start);
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+  });
+
   it('creates and selects a new annotation column from the picker dialog', async () => {
     const user = userEvent.setup();
 
@@ -1061,21 +1153,8 @@ describe('AnnotationFeature', () => {
     expect(columnName).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Create' }));
 
-    expect(mocks.polarsExpressionApply).toHaveBeenCalledWith('source-1', {
-      context: 'with_columns',
-      expressions: [
-        {
-          expression: {
-            op: 'cast',
-            operand: { op: 'literal', value: null },
-            dtype: 'string',
-            strict: false,
-          },
-          alias: 'annotation',
-        },
-      ],
-      group_by: [],
-    });
+    // A new annotation column is a category column (issue 574).
+    expect(mocks.addCategoryColumn).toHaveBeenCalledWith('source-1', 'annotation');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Annotation column' })).toHaveTextContent(
       'annotation',
@@ -1227,7 +1306,7 @@ describe('AnnotationFeature', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('A column named "text" already exists.');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(mocks.polarsExpressionApply).not.toHaveBeenCalled();
+    expect(mocks.addCategoryColumn).not.toHaveBeenCalled();
     expect(mocks.setSetting).not.toHaveBeenCalled();
   });
 
@@ -1276,12 +1355,7 @@ describe('AnnotationFeature', () => {
     await waitFor(() => {
       expect(setCorrectionColumn).toHaveBeenCalledWith('source-1', 'annotation.correction');
     });
-    expect(mocks.polarsExpressionApply).toHaveBeenCalledWith(
-      'source-1',
-      expect.objectContaining({
-        expressions: [expect.objectContaining({ alias: 'annotation.correction' })],
-      }),
-    );
+    expect(mocks.addCategoryColumn).toHaveBeenCalledWith('source-1', 'annotation.correction');
   });
 
   it('clears the persisted correction-column draft with the task results', async () => {

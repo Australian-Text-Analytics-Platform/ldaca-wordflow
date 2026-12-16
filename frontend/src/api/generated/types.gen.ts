@@ -5,6 +5,25 @@ export type ClientOptions = {
 };
 
 /**
+ * AddCategoryColumnNodeEditRequest
+ *
+ * Add one empty category column: a new annotation or correction column.
+ *
+ * The column starts with no values in its order; ``set_cell`` and Annotation
+ * Run All add them as labels are written.
+ */
+export type AddCategoryColumnNodeEditRequest = {
+    /**
+     * Column
+     */
+    column: string;
+    /**
+     * Kind
+     */
+    kind?: 'add_category_column';
+};
+
+/**
  * AiDefaultModelUpdate
  *
  * Set one provider's default model, or remove it with null.
@@ -5444,9 +5463,17 @@ export type SessionUser = {
 /**
  * SetCellNodeEditRequest
  *
- * Replace one string cell at an absolute Data Block row index.
+ * Replace one text or category cell at an absolute Data Block row index.
+ *
+ * ``category_order`` matters only when the value is new to a category
+ * column: it is the Annotation Codebook's codes in their order, and the
+ * column's values take their places from it (``annotation_category_order``).
  */
 export type SetCellNodeEditRequest = {
+    /**
+     * Category Order
+     */
+    category_order?: Array<string> | null;
     /**
      * Column
      */
@@ -12817,6 +12844,8 @@ export type EditNodeData = {
     } & ExpressionNodeEditRequest) | ({
         kind: 'set_cell';
     } & SetCellNodeEditRequest) | ({
+        kind: 'add_category_column';
+    } & AddCategoryColumnNodeEditRequest) | ({
         kind: 'annotation_classes';
     } & AnnotationClassesNodeEditRequest);
     path: {
@@ -12906,6 +12935,8 @@ export type PreviewNodeEditData = {
     } & ExpressionNodeEditRequest) | ({
         kind: 'set_cell';
     } & SetCellNodeEditRequest) | ({
+        kind: 'add_category_column';
+    } & AddCategoryColumnNodeEditRequest) | ({
         kind: 'annotation_classes';
     } & AnnotationClassesNodeEditRequest);
     path: {

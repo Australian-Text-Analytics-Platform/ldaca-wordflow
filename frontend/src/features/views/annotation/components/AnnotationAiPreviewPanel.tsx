@@ -124,7 +124,7 @@ export function AnnotationAiPreviewPanel({
     (column) => column !== columns.text && column !== columns.annotation,
   );
   const correctionColumn = correction.column;
-  const comparisonColumnOptions = preview.sourceComparableColumns.filter(
+  const comparisonColumnOptions = (preview.sourceLabelColumns ?? []).filter(
     (column) =>
       column !== columns.text && column !== columns.annotation && column !== correctionColumn,
   );
@@ -133,7 +133,7 @@ export function AnnotationAiPreviewPanel({
   );
   const showCorrectionColumn = Boolean(correctionColumn);
   const availableCorrectionColumns =
-    preview.sourceStringColumns?.filter(
+    preview.sourceLabelColumns?.filter(
       (column) => column !== columns.text && column !== columns.annotation,
     ) ?? null;
   const availableMetadataColumns = secondaryColumnOptions.filter(
@@ -292,7 +292,7 @@ export function AnnotationAiPreviewPanel({
     const selectionKey = `${correction.column}:${String(rowPosition)}`;
     setSelections((current) => ({ ...current, [selectionKey]: resolved }));
     setSavingRows((current) => new Set(current).add(selectionKey));
-    void setCell(correction.nodeId, correction.column, rowPosition, resolved || null)
+    void setCell(correction.nodeId, correction.column, rowPosition, resolved || null, classOptions)
       .catch((error: unknown) => {
         setSelections((current) => {
           const nextSelections = { ...current };

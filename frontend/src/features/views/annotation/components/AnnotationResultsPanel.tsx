@@ -50,7 +50,6 @@ import { MultiCoderAlphaBadge } from '@/features/views/annotation/components/Mul
 import { type ServerColumnDef, useServerTable } from '@/features/views/common/hooks/useServerTable';
 import { useWorkspaceActions } from '@/features/workspace/common/hooks/useWorkspaceActions';
 import { queryKeys } from '@/lib/queryKeys';
-import { isArrowDictionaryField, isArrowStringField } from '@/lib/arrow/arrowTable';
 import { isSupportedColumnField } from '@/lib/arrow/semanticTypes';
 import { toBgColor } from '@/features/views/common/vizPalette';
 import {
@@ -70,6 +69,7 @@ import { AnnotationTableFrame } from './AnnotationTableFrame';
 import { CurrentAnnotationValueItem } from './CurrentAnnotationValueItem';
 import { toastError } from '@/lib/toastError';
 import { annotationCellText } from '../annotationCellText';
+import { isLabelColumnField } from '../labelColumns';
 
 const ANNOTATION_RESULT_PAGE_SIZE = 10;
 // Radix `Select` rejects an empty-string item value, so the "clear" option uses
@@ -240,23 +240,18 @@ export function AnnotationResultsPanel({
   const dataColumns = resultsQuery.data?.columns.filter(
     (column) => column !== sourceRowIndexColumn,
   );
-  const comparableColumnSet = new Set(
+  // Text and category columns: a correction column or a Compare to column.
+  const labelColumnSet = new Set(
     resultsQuery.data?.schema
-      .filter((column) => column.name !== sourceRowIndexColumn)
-      .filter((column) => isArrowStringField(column.field) || isArrowDictionaryField(column.field))
+      .filter((column) => column.name !== sourceRowIndexColumn && isLabelColumnField(column.field))
       .map((column) => column.name) ?? [],
   );
   // The result columns' types, for the type symbols in the column menus.
   const resultColumnFields = columnFieldsOf(resultsQuery.data?.schema ?? []);
-  const stringColumnSet = new Set(
-    resultsQuery.data?.schema
-      .filter((column) => column.name !== sourceRowIndexColumn && isArrowStringField(column.field))
-      .map((column) => column.name) ?? [],
-  );
   const availableCorrectionColumns = resultsQuery.data
     ? (dataColumns?.filter(
         (column) =>
-          column !== textColumn && column !== annotationColumn && stringColumnSet.has(column),
+          column !== textColumn && column !== annotationColumn && labelColumnSet.has(column),
       ) ?? [])
     : null;
   const availableComparisonColumns =
@@ -265,7 +260,7 @@ export function AnnotationResultsPanel({
         column !== textColumn &&
         column !== annotationColumn &&
         column !== correctionColumn &&
-        comparableColumnSet.has(column),
+        labelColumnSet.has(column),
     ) ?? [];
   // Topic coverage is not offered as metadata (issue 200).
   const unsupportedColumnSet = new Set(
@@ -717,7 +712,13 @@ export function AnnotationResultsPanel({
                                   ),
                                 )
                                   .then(() =>
-                                    setCell(nodeId, annotationColumn, rowPosition, resolved),
+                                    setCell(
+                                      nodeId,
+                                      annotationColumn,
+                                      rowPosition,
+                                      resolved,
+                                      classOptions,
+                                    ),
                                   )
                                   .then(() => {
                                     comparisonKeys.forEach((queryKey, comparisonIndex) => {
@@ -843,7 +844,13 @@ export function AnnotationResultsPanel({
                                     setSavingCorrectionRows((current) =>
                                       new Set(current).add(correctionKey),
                                     );
-                                    void setCell(nodeId, correctionColumn, rowPosition, resolved)
+                                    void setCell(
+                                      nodeId,
+                                      correctionColumn,
+                                      rowPosition,
+                                      resolved,
+                                      classOptions,
+                                    )
                                       .catch((error: unknown) => {
                                         setCorrectionSelections((current) => {
                                           const nextSelections = { ...current };

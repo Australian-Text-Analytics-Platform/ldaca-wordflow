@@ -11,8 +11,8 @@ import {
 } from '@/api';
 import { queryAnnotationPreviewWithProviderCredential } from '@/features/provider-credentials/providerCredentialRequests';
 import { queryKeys } from '@/lib/queryKeys';
-import { isArrowDictionaryField, isArrowStringField } from '@/lib/arrow/arrowTable';
 import { isSupportedColumnField } from '@/lib/arrow/semanticTypes';
+import { isLabelColumnField } from '../labelColumns';
 
 const AI_PREVIEW_PAGE_SIZE = 10;
 export type AnnotationPreviewRow = Record<string, unknown>;
@@ -140,16 +140,14 @@ export function useAnnotationAiPreview({
         .map((column) => column.name) ?? [],
     /** The source columns' types, for the type symbol in column pickers. */
     sourceColumnFields: columnFieldsOf(sourcePageQuery.data?.schema ?? []),
-    sourceStringColumns:
+    /**
+     * Text and category columns, for the correction column and Compare to;
+     * null while the source schema is still loading.
+     */
+    sourceLabelColumns:
       sourcePageQuery.data?.schema
-        .filter((column) => isArrowStringField(column.field))
+        .filter((column) => isLabelColumnField(column.field))
         .map((column) => column.name) ?? null,
-    sourceComparableColumns:
-      sourcePageQuery.data?.schema
-        .filter(
-          (column) => isArrowStringField(column.field) || isArrowDictionaryField(column.field),
-        )
-        .map((column) => column.name) ?? [],
     page: {
       rows,
       // Keep the selected page represented in the footer while its fresh

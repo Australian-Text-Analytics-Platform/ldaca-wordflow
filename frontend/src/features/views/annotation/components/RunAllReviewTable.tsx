@@ -59,8 +59,8 @@ import { AnnotationComparisonCell } from './AnnotationComparisonCell';
 import { AnnotationTableFrame } from '@/features/views/annotation/components/AnnotationTableFrame';
 import { CurrentAnnotationValueItem } from '@/features/views/annotation/components/CurrentAnnotationValueItem';
 import { useWorkspaceActions } from '@/features/workspace/common/hooks/useWorkspaceActions';
-import { isArrowDictionaryField, isArrowStringField } from '@/lib/arrow/arrowTable';
 import { isSupportedColumnField } from '@/lib/arrow/semanticTypes';
+import { isLabelColumnField } from '../labelColumns';
 import { toastError } from '@/lib/toastError';
 import {
   annotationCellText,
@@ -194,15 +194,10 @@ export function RunAllReviewTable({
         column !== correctionColumn &&
         !unsupportedColumnSet.has(column),
     ) ?? [];
-  const comparableColumnSet = new Set(
+  // Text and category columns: a correction column or a Compare to column.
+  const labelColumnSet = new Set(
     data?.schema
-      .filter((column) => column.name !== sourceRowIndexColumn)
-      .filter((column) => isArrowStringField(column.field) || isArrowDictionaryField(column.field))
-      .map((column) => column.name) ?? [],
-  );
-  const stringColumnSet = new Set(
-    data?.schema
-      .filter((column) => column.name !== sourceRowIndexColumn && isArrowStringField(column.field))
+      .filter((column) => column.name !== sourceRowIndexColumn && isLabelColumnField(column.field))
       .map((column) => column.name) ?? [],
   );
   const availableCorrectionColumns = data
@@ -210,7 +205,7 @@ export function RunAllReviewTable({
         (column) =>
           column !== requiredColumns[0] &&
           column !== comparisonColumn &&
-          stringColumnSet.has(column),
+          labelColumnSet.has(column),
       ) ?? [])
     : null;
   const comparisonExcludedColumns = new Set([
@@ -220,7 +215,7 @@ export function RunAllReviewTable({
   ]);
   const availableComparisonColumns =
     dataColumns?.filter(
-      (column) => !comparisonExcludedColumns.has(column) && comparableColumnSet.has(column),
+      (column) => !comparisonExcludedColumns.has(column) && labelColumnSet.has(column),
     ) ?? [];
   const activeComparisonColumns = comparisonColumns.filter((column) =>
     availableComparisonColumns.includes(column),
@@ -685,7 +680,13 @@ export function RunAllReviewTable({
                                 setSavingCorrectionRows((current) =>
                                   new Set(current).add(correctionKey),
                                 );
-                                void setCell(nodeId, correctionColumn, rowPosition, resolved)
+                                void setCell(
+                                  nodeId,
+                                  correctionColumn,
+                                  rowPosition,
+                                  resolved,
+                                  classOptions,
+                                )
                                   .catch((error: unknown) => {
                                     setCorrectionSelections((current) => {
                                       const nextSelections = { ...current };

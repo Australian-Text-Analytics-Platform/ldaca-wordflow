@@ -24,7 +24,11 @@ from ..infrastructure.providers.annotation_ai import (
 )
 from ..infrastructure.storage.durable_fs import atomic_output_path
 from ..infrastructure.storage.input_snapshots import load_snapshot_node
-from ..domain.annotation import provider_failure_message, text_too_long_message
+from ..domain.annotation import (
+    annotation_category_order,
+    provider_failure_message,
+    text_too_long_message,
+)
 from ..shared.errors import format_exception_diagnostic
 from ..shared.annotation_labels import append_labels
 from .progress import ProgressCallback, Step, StepReporter, keep_alive
@@ -187,9 +191,26 @@ def run_annotation_analysis(
             else:
                 labels[index] = outcome.labels[position]
         annotation_dtype = frame.schema[source_request.annotation_column]
+        if annotation_dtype != pl.String:
+            # A blank label can't be a category: the row stays empty.
+            labels = [
+                label if isinstance(label, str) and label.strip() else None
+                for label in labels
+            ]
+        if isinstance(annotation_dtype, pl.Enum):
+            # A category column gains the codes that are new to it, in the
+            # Codebook's order (issue 574).
+            annotation_dtype = pl.Enum(
+                annotation_category_order(
+                    annotation_dtype.categories.to_list(),
+                    [item.name for item in source_request.classes],
+                    [label for label in labels if label is not None],
+                )
+            )
         annotation_values = pl.Series(
             name=source_request.annotation_column,
             values=labels,
+            dtype=pl.String,
         ).cast(annotation_dtype)
         result = frame.with_columns(annotation_values)
 

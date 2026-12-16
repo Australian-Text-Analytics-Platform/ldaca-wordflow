@@ -121,6 +121,54 @@ def test_apply_writes_saved_labels_and_keeps_other_rows(tmp_path: Path) -> None:
         apply_annotation_progress(workspace, tmp_path, source_id)
 
 
+def test_a_category_column_takes_the_codebook_order_from_its_saved_labels(
+    tmp_path: Path,
+) -> None:
+    workspace, record, source_id = _setup()
+    source = workspace.nodes[source_id]
+    source.data = source.data.with_columns(pl.col("label").cast(pl.Enum(["kept", "old"])))
+    request = record.request
+    assert isinstance(request, AnnotationRunAllAnalysisRequest)
+    record = record.model_copy(
+        update={
+            "request": request.model_copy(
+                update={
+                    "source": request.source.model_copy(
+                        update={
+                            "classes": [
+                                AnnotationClass(name="negative"),
+                                AnnotationClass(name="old"),
+                                AnnotationClass(name="positive"),
+                            ]
+                        }
+                    )
+                }
+            )
+        }
+    )
+
+    save_annotation_progress(
+        workspace, tmp_path, record, {"not really": "positive", "RT hi": " ", "yes": "other"}
+    )
+    block = workspace.nodes[annotation_progress_node_id(record.id)]
+    # The block's column is a category in the Codebook's order; a label that
+    # is not a code goes last, and a blank one is empty.
+    assert block.data.collect_schema()["label"] == pl.Enum(
+        ["negative", "old", "positive", "other"]
+    )
+    assert block.data.collect()["label"].to_list() == ["positive", None, "other"]
+
+    _source, _column, written, _path = apply_annotation_progress(
+        workspace, tmp_path, annotation_progress_node_id(record.id)
+    )
+
+    assert written == 3
+    result = workspace.nodes[source_id].data.collect()
+    # The column keeps its order; new codes take their Codebook places.
+    assert result.schema["label"] == pl.Enum(["kept", "negative", "old", "positive", "other"])
+    assert result["label"].to_list() == ["positive", None, "positive", "other"]
+
+
 def test_a_finished_run_removes_its_label_block(tmp_path: Path) -> None:
     workspace, record, _source_id = _setup()
     save_annotation_progress(workspace, tmp_path, record, {"yes": "positive"})

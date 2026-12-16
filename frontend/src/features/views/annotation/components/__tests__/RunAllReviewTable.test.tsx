@@ -294,7 +294,13 @@ describe('RunAllReviewTable', () => {
     await user.click(screen.getByRole('combobox', { name: 'Correction for row 1' }));
     await user.click(screen.getByRole('option', { name: 'label' }));
     await waitFor(() => {
-      expect(setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'label');
+      expect(setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'label', [
+        'label',
+        'corrected',
+        'covid',
+        'job',
+        'other',
+      ]);
     });
     await user.click(screen.getByRole('combobox', { name: 'Correction column' }));
     await user.click(screen.getByRole('option', { name: 'None' }));
@@ -357,7 +363,13 @@ describe('RunAllReviewTable', () => {
     );
     await user.click(screen.getByRole('option', { name: 'corrected' }));
     await waitFor(() => {
-      expect(setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'corrected');
+      expect(setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'corrected', [
+        'label',
+        'corrected',
+        'covid',
+        'job',
+        'other',
+      ]);
     });
   });
 

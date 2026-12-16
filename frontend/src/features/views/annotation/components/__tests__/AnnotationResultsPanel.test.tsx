@@ -416,7 +416,7 @@ describe('AnnotationResultsPanel', () => {
     await user.click(screen.getByRole('option', { name: 'job' }));
 
     await waitFor(() => {
-      expect(setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'job');
+      expect(setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'job', ['covid', 'job']);
     });
   });
 
@@ -590,7 +590,7 @@ describe('AnnotationResultsPanel', () => {
     await user.click(screen.getByRole('option', { name: 'job' }));
 
     await waitFor(() => {
-      expect(setCell).toHaveBeenCalledWith('node-1', 'annotation', 0, 'job');
+      expect(setCell).toHaveBeenCalledWith('node-1', 'annotation', 0, 'job', ['covid', 'job']);
       expect(
         screen.getByRole('button', {
           name: 'Cohen’s Kappa 0.000 for annotation versus reviewer',
@@ -710,7 +710,7 @@ describe('AnnotationResultsPanel', () => {
       await user.click(screen.getByRole('combobox', { name: 'Class for row 1' }));
       await user.click(screen.getByRole('option', { name: 'job' }));
       await waitFor(() => {
-        expect(setCell).toHaveBeenCalledWith('node-1', 'annotation', 0, 'job');
+        expect(setCell).toHaveBeenCalledWith('node-1', 'annotation', 0, 'job', ['covid', 'job']);
       });
 
       chooseCodebook('wider');

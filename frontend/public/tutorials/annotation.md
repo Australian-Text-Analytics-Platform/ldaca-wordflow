@@ -10,9 +10,11 @@ either directly or with predictions from a configured AI provider.
 
 1. Under **Annotation Data Block**, add one Data Block and choose the text
    column.
-2. Under **Annotation column**, select an existing text column, or choose
-   **Start new annotation** and name a new, empty column. This is an immediate
-   Data Block Edit.
+2. Under **Annotation column**, select an existing text or category column,
+   or choose **Start new annotation** and name a new, empty column. The new
+   column is a category column (see
+   [Annotation column type](#help-annotation-column-type)). This is an
+   immediate Data Block Edit.
 
    ![Create annotation column dialog](tutorials/assets/annotation/create_annotation_column.png)
 
@@ -198,11 +200,34 @@ With an ordered scale:
   batches. Three to five levels are usually easier to apply consistently than
   many fine steps.
 
-The annotation column stays text, so the levels sort alphabetically in tables
-and charts. To sort or plot them in scale order, duplicate the column in the
-Data Editor, change the copy's type to **Category**, and put the levels in
-order. Names that start with a number, such as "1 Low" and "2 Medium", already
-sort in scale order.
+A new annotation column is a category column in the Codebook's order, so the
+levels sort and plot in scale order (see
+[Annotation column type](#help-annotation-column-type)). In a text annotation
+column the levels sort alphabetically; to sort or plot them in scale order,
+click the column's type in the Data Editor, change it to **Category**, and put
+the levels in order. Names that start with a number, such as "1 Low" and
+"2 Medium", already sort in scale order.
+
+<h3 id="help-annotation-column-type">Annotation column type</h3>
+
+The annotation column, a correction column and an Example Data Block's
+annotation column can each be a text column or a category column. **Start new
+annotation** and a new correction column create a category column; a text
+column you already have stays text.
+
+A category column keeps its values in a set order, which sorting and charts
+follow:
+
+- The first code written to a new column, by you or by an AI Run, gives the
+  column every code in the Codebook, in the Codebook's order.
+- After that the column keeps its order. A code added to the Codebook later
+  joins the column the first time it is used, after the code above it in the
+  Codebook. Reordering the Codebook, or removing a code from it, does not
+  change the column.
+- A value that is not a code in the Codebook goes last.
+
+To set a different order, or to turn the column into text, click its type in
+the Data Editor.
 
 <h2 id="help-annotation-manual">Manual workflow</h2>
 
@@ -455,7 +480,7 @@ never changes the default in Settings.
 The rest of the AI settings are advanced: turn on [**Advanced**](./ui.md#help-ui-tool-mode) at the top right of the Annotation parameters to see them, listed under **Advanced settings**. With **Advanced** off, Preview and Run use no Example Data Block, the default prompt, and the default for every setting below; what you had set is kept for when you turn it on again. Choosing **Use as example** beside a correction column turns **Advanced** on.
 
 An **Example Data Block** is optional; if used, choose both its text column and
-an existing annotation column containing reviewed labels. Set **Max examples
+an existing annotation column (text or category) containing reviewed labels. Set **Max examples
 per code**, then choose **Random**, **First N**, or **Last N**. Random sampling
 also accepts a nonnegative seed and defaults to 0. The same Data Block snapshot,
 maximum, method, and seed produce the same per-code subset throughout one

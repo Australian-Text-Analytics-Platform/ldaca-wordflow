@@ -99,19 +99,22 @@ A Data Block Edit never changes the number or order of rows
 Editor's column operations are always edits: convert type (`cast`), rename,
 delete one or several columns, duplicate, find and replace or extract
 (`replace`), clean text, split, count, map values, and combine columns.
-Annotation's new column is an `expression` edit. The Data Builder's Filter,
+Annotation's new column is an `add_category_column` edit. The Data Builder's Filter,
 Group, Join, Segment, Aggregate, Sample (slice, random sample, or shuffle),
 Deduplicate, and Stack, Workspace SQL creation, and analysis Add to Workspace
 always create Derived Data Blocks. The one exception is an annotation's
 codebook, whose `annotation_classes` edit may change its class rows.
 
 Annotation uses the same edit boundary. Start new annotation immediately adds
-the named empty string column through an Expression edit and selects it; the
-manual results control does not defer or repeat column creation. AI preview
-predictions remain ephemeral, but a reviewer may select or create a separate
-empty string correction column and persist an explicit correction there.
-`set_cell` targets an existing string column and absolute row index with a
-string or null value. Each accepted manual label or AI-preview correction is
+the named empty category column through an `add_category_column` edit and
+selects it; the manual results control does not defer or repeat column
+creation. AI preview predictions remain ephemeral, but a reviewer may select or
+create a separate empty category correction column and persist an explicit
+correction there. `set_cell` targets an existing text or category column and
+absolute row index with a string or null value; a category column gains a value
+that is new to it (see
+[Annotation](analyses-and-imports.md#annotation)), and a blank value empties
+the cell there. Each accepted manual label or AI-preview correction is
 one checkpoint; assigning the existing value is a no-op. `annotation_classes`
 replaces the submitted class and description rows in one checkpoint, validates
 at most 200 rows, and preserves every unselected column positionally by

@@ -38,8 +38,7 @@ const preview = ({
   ({
     columns: { text: 'text', annotation: 'annotation' },
     sourceColumns: ['text', 'annotation', 'correction', 'review', 'tweet_id'],
-    sourceStringColumns: ['text', 'annotation', 'correction', 'review'],
-    sourceComparableColumns: ['text', 'annotation', 'correction', 'review'],
+    sourceLabelColumns: ['text', 'annotation', 'correction', 'review'],
     page: {
       rows: isLoading
         ? []
@@ -412,7 +411,11 @@ describe('AnnotationAiPreviewPanel', () => {
     await user.click(screen.getByRole('option', { name: 'new value' }));
 
     await waitFor(() => {
-      expect(mocks.setCell).toHaveBeenCalledWith('node-1', 'review', 0, 'new value');
+      expect(mocks.setCell).toHaveBeenCalledWith('node-1', 'review', 0, 'new value', [
+        'replacement',
+        'new value',
+        'previous correction',
+      ]);
     });
     const firstRow = screen.getByRole('row', { name: /First text/ });
     expect(within(firstRow).getByText('replacement')).toBeInTheDocument();
@@ -450,7 +453,11 @@ describe('AnnotationAiPreviewPanel', () => {
     );
     await user.click(screen.getByRole('option', { name: 'new value' }));
     await waitFor(() => {
-      expect(mocks.setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'new value');
+      expect(mocks.setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'new value', [
+        'replacement',
+        'new value',
+        'previous correction',
+      ]);
     });
   });
 });

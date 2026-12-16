@@ -1,6 +1,29 @@
 {
   "components": {
     "schemas": {
+      "AddCategoryColumnNodeEditRequest": {
+        "additionalProperties": false,
+        "description": "Add one empty category column: a new annotation or correction column.\n\nThe column starts with no values in its order; ``set_cell`` and Annotation\nRun All add them as labels are written.",
+        "properties": {
+          "column": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "kind": {
+            "const": "add_category_column",
+            "default": "add_category_column",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column"
+        ],
+        "title": "AddCategoryColumnNodeEditRequest",
+        "type": "object"
+      },
       "AiDefaultModelUpdate": {
         "additionalProperties": false,
         "description": "Set one provider's default model, or remove it with null.",
@@ -10495,8 +10518,23 @@
       },
       "SetCellNodeEditRequest": {
         "additionalProperties": false,
-        "description": "Replace one string cell at an absolute Data Block row index.",
+        "description": "Replace one text or category cell at an absolute Data Block row index.\n\n``category_order`` matters only when the value is new to a category\ncolumn: it is the Annotation Codebook's codes in their order, and the\ncolumn's values take their places from it (``annotation_category_order``).",
         "properties": {
+          "category_order": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Order"
+          },
           "column": {
             "maxLength": 200,
             "minLength": 1,
@@ -24211,6 +24249,7 @@
               "schema": {
                 "discriminator": {
                   "mapping": {
+                    "add_category_column": "#/components/schemas/AddCategoryColumnNodeEditRequest",
                     "annotation_classes": "#/components/schemas/AnnotationClassesNodeEditRequest",
                     "cast": "#/components/schemas/CastNodeEditRequest",
                     "clean_text": "#/components/schemas/CleanTextNodeEditRequest",
@@ -24267,6 +24306,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/SetCellNodeEditRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AddCategoryColumnNodeEditRequest"
                   },
                   {
                     "$ref": "#/components/schemas/AnnotationClassesNodeEditRequest"
@@ -24426,6 +24468,7 @@
               "schema": {
                 "discriminator": {
                   "mapping": {
+                    "add_category_column": "#/components/schemas/AddCategoryColumnNodeEditRequest",
                     "annotation_classes": "#/components/schemas/AnnotationClassesNodeEditRequest",
                     "cast": "#/components/schemas/CastNodeEditRequest",
                     "clean_text": "#/components/schemas/CleanTextNodeEditRequest",
@@ -24482,6 +24525,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/SetCellNodeEditRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AddCategoryColumnNodeEditRequest"
                   },
                   {
                     "$ref": "#/components/schemas/AnnotationClassesNodeEditRequest"

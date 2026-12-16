@@ -5,6 +5,10 @@ Data Block with the source's text column and the annotation column, one row
 per distinct text, so a manual Join on the text column puts them back. A
 successful run removes it; a run that stops, fails or is interrupted leaves
 it, and the Annotation tab can write its labels into the column.
+
+When the annotation column is a category, so is the block's: its order is the
+Codebook's, which the column then takes for the codes that are new to it
+(issue 574).
 """
 
 from __future__ import annotations
@@ -14,6 +18,7 @@ from pathlib import Path
 
 import polars as pl
 
+from ..domain.annotation import annotation_category_order
 from ..domain.workspace import AnalysisRecord, Node, Workspace
 from ..domain.workspace.analysis import AnnotationRunAllAnalysisRequest
 from ..domain.workspace.provenance import (
@@ -25,6 +30,7 @@ from ..domain.workspace.provenance import (
 from ..infrastructure.storage.durable_fs import fsync_directory, mkdir_durable
 from ..shared.annotation_labels import annotation_progress_node_id
 from ..shared.errors import InvalidInputError
+from .category_order import is_category_dtype
 
 PROGRESS_NAME_SUFFIX = " · annotation in progress"
 
@@ -49,12 +55,25 @@ def save_annotation_progress(
     if source_node is None:
         return None
     node_id = annotation_progress_node_id(record.id)
+    values = list(labels.values())
+    label_dtype: pl.DataType = pl.String()
+    column_dtype = source_node.data.collect_schema().get(source.annotation_column)
+    if column_dtype is not None and is_category_dtype(column_dtype):
+        # A blank label can't be a category.
+        values = [value if value and value.strip() else None for value in values]
+        label_dtype = pl.Enum(
+            annotation_category_order(
+                [],
+                [item.name for item in source.classes],
+                [value for value in values if value is not None],
+            )
+        )
     frame = pl.DataFrame(
         {
             source.text_column: list(labels),
-            source.annotation_column: list(labels.values()),
+            source.annotation_column: pl.Series(values, dtype=pl.String).cast(label_dtype),
         },
-        schema={source.text_column: pl.String, source.annotation_column: pl.String},
+        schema={source.text_column: pl.String, source.annotation_column: label_dtype},
     )
     data_dir = workspace_path / "data"
     mkdir_durable(data_dir)
@@ -138,10 +157,26 @@ def apply_annotation_progress(
         raise InvalidInputError(
             f'"{source.name}" no longer has the columns "{text_column}" and "{column}".'
         )
+    target = schema[column]
+    saved_label = pl.col(column).cast(pl.String)
+    if target != pl.String:
+        # A blank label can't be a category: that row keeps its value.
+        saved_label = (
+            pl.when(saved_label.str.strip_chars() == "").then(None).otherwise(saved_label)
+        )
     saved = labels.select(
         pl.col(text_column).cast(pl.String),
-        pl.col(column).alias("__saved_label__"),
+        saved_label.alias("__saved_label__"),
     ).unique(subset=text_column, keep="last")
+    if isinstance(target, pl.Enum):
+        saved_dtype = labels.schema[column]
+        target = pl.Enum(
+            annotation_category_order(
+                target.categories.to_list(),
+                saved_dtype.categories.to_list() if isinstance(saved_dtype, pl.Enum) else [],
+                saved["__saved_label__"].drop_nulls().to_list(),
+            )
+        )
     frame = source.data.collect()
     joined = frame.with_columns(pl.col(text_column).cast(pl.String).alias("__text__")).join(
         saved.rename({text_column: "__text__"}),
@@ -154,8 +189,8 @@ def apply_annotation_progress(
     written = int(joined["__saved_label__"].is_not_null().sum())
     result = joined.with_columns(
         pl.when(pl.col("__saved_label__").is_not_null())
-        .then(pl.col("__saved_label__").cast(schema[column]))
-        .otherwise(pl.col(column))
+        .then(pl.col("__saved_label__").cast(target))
+        .otherwise(pl.col(column).cast(target))
         .alias(column)
     ).select(frame.columns)
     data_dir = workspace_path / "data"

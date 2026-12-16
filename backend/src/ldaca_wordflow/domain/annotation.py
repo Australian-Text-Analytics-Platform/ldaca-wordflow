@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable, Sequence
 from typing import Annotated, Literal
 from urllib.parse import urlsplit, urlunsplit
 
@@ -114,6 +115,49 @@ TASK_CONTEXT_MAX_CHARS = 2_000
 SCALE_CODE = "__scale__"
 RESERVED_CODEBOOK_CODES = frozenset({TASK_CONTEXT_CODE, SCALE_CODE})
 
+
+def annotation_category_order(
+    current: Sequence[str],
+    codebook: Sequence[str],
+    written: Iterable[str],
+) -> list[str]:
+    """A category annotation column's order after labels are written to it.
+
+    The column keeps its order: nothing changes while every written label is
+    already listed. When one is not, every Codebook code the column lacks
+    joins it after the nearest code above it in the Codebook (the first codes
+    go before the Codebook code that follows them, or before values that are
+    not codes), and a written label that is not a code goes last. A column
+    with no values yet takes the Codebook's order this way.
+
+    Used by: the ``set_cell`` Data Block Edit and the Run All worker.
+    """
+
+    order = list(current)
+    listed = set(order)
+    new = [label for label in dict.fromkeys(written) if label not in listed]
+    if not new:
+        return order
+    codes = [
+        code
+        for code in dict.fromkeys(codebook)
+        if code.strip() and code not in RESERVED_CODEBOOK_CODES
+    ]
+    position: int | None = None
+    for index, code in enumerate(codes):
+        if code in listed:
+            position = order.index(code) + 1
+            continue
+        if position is None:
+            following = next((later for later in codes[index + 1 :] if later in listed), None)
+            position = order.index(following) if following is not None else 0
+        order.insert(position, code)
+        listed.add(code)
+        position += 1
+    order.extend(label for label in new if label not in listed)
+    return order
+
+
 AnnotationClassName = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1),
@@ -172,6 +216,7 @@ class AnnotationProviderSnapshot(BaseModel):
 
 __all__ = [
     "RESERVED_CODEBOOK_CODES",
+    "annotation_category_order",
     "SCALE_CODE",
     "TASK_CONTEXT_CODE",
     "TASK_CONTEXT_MAX_CHARS",

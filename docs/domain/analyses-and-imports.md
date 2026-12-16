@@ -99,7 +99,25 @@ the per-user content-addressed cache.
 ## Annotation
 
 Manual Annotation is not an Analysis. Creating an annotation column, choosing a
-code, and saving a Codebook are ordinary Data Block Edits. Its
+code, and saving a Codebook are ordinary Data Block Edits.
+
+The annotation column, the correction column, and an Example Data Block's
+annotation column are text or category columns; the Codebook's code column is
+text. A new annotation or correction column is an empty category column, an
+`Enum` with no values. A category column keeps its order: a write changes its
+values only when a label is new to it. Then every Codebook code the column
+lacks joins it after the nearest code above it in the Codebook (the first codes
+go before the Codebook code that follows them, or before values that are not
+codes), and a written label that is not a code goes last. A column with no
+values yet therefore takes the Codebook's order, and reordering the Codebook never
+reorders a column. Manual labels, corrections, Run All, and writing a stopped
+run's saved labels all follow this one rule (`annotation_category_order`). A
+blank label cannot be a category and leaves the cell empty. An unordered
+category column accepts any label and has no order to keep. The temporary label
+Data Block of a run on a category column carries the Codebook's order as its
+own category.
+
+Manual Annotation's
 **Compare To** selection is shared with Preview and Review for the same Data
 Block. Compare To and Show metadata are disjoint roles, and the active
 correction column is eligible for neither. A selected comparison is masked

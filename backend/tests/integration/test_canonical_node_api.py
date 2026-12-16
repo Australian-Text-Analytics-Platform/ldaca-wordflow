@@ -727,6 +727,98 @@ def test_data_block_edits_preserve_identity_history_and_frozen_descendants(
         assert sample_edit.status_code == 422
 
 
+def test_category_annotation_column_is_created_written_and_kept(tmp_path: Path) -> None:
+    """A new annotation column is a category in the Codebook's order (issue 574)."""
+
+    settings = Settings(
+        data_root=tmp_path,
+        multi_user=False,
+        session_cookie_secure=False,
+        cors_allowed_origins=("http://testserver",),
+        trusted_hosts=("testserver",),
+    )
+    with TestClient(
+        create_app(settings, serve_frontend=False),
+        base_url="http://testserver",
+    ) as client:
+        csrf = client.get("/api/session").json()["csrf_token"]
+        unsafe = {"Origin": "http://testserver", "X-CSRF-Token": csrf}
+        assert (
+            client.post(
+                "/api/user-files/uploads",
+                params={"path": "texts.csv"},
+                content=b"text\nfirst\nsecond\nthird\n",
+                headers={**unsafe, "Content-Type": "application/octet-stream"},
+            ).status_code
+            == 201
+        )
+        workspace_id = client.post(
+            "/api/workspaces", json={"name": "Category annotation"}, headers=unsafe
+        ).json()["id"]
+        assert (
+            client.put(f"/api/workspaces/{workspace_id}/open", headers=unsafe).status_code
+            == 200
+        )
+        node_id = client.post(
+            f"/api/workspaces/{workspace_id}/nodes",
+            json={"kind": "file", "file_path": "texts.csv"},
+            headers=unsafe,
+        ).json()["id"]
+        edits = f"/api/workspaces/{workspace_id}/nodes/{node_id}/edits"
+
+        def rows() -> pl.DataFrame:
+            response = client.post(
+                f"/api/workspaces/{workspace_id}/sql",
+                json={
+                    "mode": "query",
+                    "node_ids": [node_id],
+                    "sql": f'SELECT * FROM "{node_id}"',
+                },
+                headers=unsafe,
+            )
+            return pl.read_ipc_stream(BytesIO(response.content))
+
+        created = client.post(
+            edits, json={"kind": "add_category_column", "column": "stance"}, headers=unsafe
+        )
+        assert created.status_code == 200, created.text
+        assert rows().schema["stance"] == pl.Enum([])
+        again = client.post(
+            edits, json={"kind": "add_category_column", "column": "stance"}, headers=unsafe
+        )
+        assert again.status_code == 400, again.text
+
+        for row_index, value in ((2, "against"), (0, "unsure")):
+            written = client.post(
+                edits,
+                json={
+                    "kind": "set_cell",
+                    "column": "stance",
+                    "row_index": row_index,
+                    "value": value,
+                    "category_order": ["for", "neutral", "against"],
+                },
+                headers=unsafe,
+            )
+            assert written.status_code == 200, written.text
+
+        expected = pl.Enum(["for", "neutral", "against", "unsure"])
+        assert rows().schema["stance"] == expected
+        assert rows()["stance"].to_list() == ["unsure", None, "against"]
+
+        # The edited plan, with its category, is read back when the Project reopens.
+        assert (
+            client.delete(f"/api/workspaces/{workspace_id}/open", headers=unsafe).status_code
+            == 204
+        )
+        assert (
+            client.put(f"/api/workspaces/{workspace_id}/open", headers=unsafe).status_code
+            == 200
+        )
+        assert rows().schema["stance"] == expected
+        assert rows()["stance"].to_list() == ["unsure", None, "against"]
+
+
 def test_manual_annotation_edits_share_node_history_and_persistence(
     tmp_path: Path,
 ) -> None:

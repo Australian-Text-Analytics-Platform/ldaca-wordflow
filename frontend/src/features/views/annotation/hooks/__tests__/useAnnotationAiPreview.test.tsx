@@ -87,7 +87,7 @@ describe('useAnnotationAiPreview', () => {
 
     await waitFor(() => expect(result.current.page.rows[0]?.review).toBe('greeting'));
     expect(result.current.sourceColumns).toEqual(['text', 'label', 'review', 'tweet_id']);
-    expect(result.current.sourceComparableColumns).toEqual(['text', 'label', 'review']);
+    expect(result.current.sourceLabelColumns).toEqual(['text', 'label', 'review']);
     expect(queryWorkspaceSqlTable).toHaveBeenCalledWith(
       expect.objectContaining({
         path: { workspace_id: 'workspace-1' },
