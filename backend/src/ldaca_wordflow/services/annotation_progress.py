@@ -147,6 +147,23 @@ def _free_name(name: str, taken: set[str]) -> str:
     return name
 
 
+def _filled_missing_only(workspace: Workspace, progress_node_id: uuid.UUID) -> bool:
+    """Whether the run that saved these labels sent only rows without a label.
+
+    The run's request says so. With the run cleared from the Project it is no
+    longer known, and the labels are written as those of a run of every row.
+    """
+
+    for record in workspace.analyses.values():
+        request = record.request
+        if (
+            isinstance(request, AnnotationRunAllAnalysisRequest)
+            and annotation_progress_node_id(record.id) == progress_node_id
+        ):
+            return request.processing_mode == "fill_missing"
+    return False
+
+
 def apply_annotation_progress(
     workspace: Workspace,
     workspace_path: Path,
@@ -154,7 +171,10 @@ def apply_annotation_progress(
 ) -> tuple[Node, str, int, Path]:
     """Write a label Data Block's labels into its source's annotation column.
 
-    Rows whose text has a saved label get it; other rows keep their value. The
+    Rows whose text has a saved label get it; other rows keep their value. A
+    run of rows without a label only (Fill missing only) never sent a row that
+    had one, so such a row keeps its label even when another row with the same
+    text got one (issue 583). The
     source becomes a new materialised table (one Undo step), so it never
     depends on the label Data Block, which can then be removed.
     Returns the source, the column, the rows written and the new file.
@@ -231,10 +251,14 @@ def apply_annotation_progress(
     )
     if joined.height != frame.height:
         raise InvalidInputError("The saved labels could not be matched to single rows.")
-    written = int(joined[label_key].is_not_null().sum())
+    takes_label = pl.col(label_key).is_not_null()
+    if _filled_missing_only(workspace, progress_node_id):
+        current = pl.col(column).cast(pl.String)
+        takes_label = takes_label & (current.is_null() | (current.str.strip_chars() == ""))
+    written = int(joined.select(takes_label.sum()).item())
     columns = list(frame.columns)
     edited = [
-        pl.when(pl.col(label_key).is_not_null())
+        pl.when(takes_label)
         .then(pl.col(label_key).cast(target))
         .otherwise(pl.col(column).cast(target))
         .alias(column)
@@ -243,7 +267,7 @@ def apply_annotation_progress(
     has_note_column = schema.get(note_column) == pl.String and note_column != text_column
     if has_note_column or (saved_notes and note_column not in schema):
         edited.append(
-            pl.when(pl.col(label_key).is_not_null())
+            pl.when(takes_label)
             .then(pl.col(note_key))
             .otherwise(
                 pl.col(note_column) if has_note_column else pl.lit(None, dtype=pl.String)

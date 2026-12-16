@@ -211,7 +211,10 @@ Run without notes empties the notes of the rows it labels and reports
 `note_column` and `cleared_note_count` in its Result; a Run with notes reports
 `note_column` and `note_count`. Failed rows keep label and note. The labels
 kept during a Run and the *annotation in progress* Data Block carry the notes,
-and writing an interrupted Run's labels follows the same rule. A manual label
+and writing an interrupted Run's labels follows the same rule. Those labels
+are matched to rows by text; for a Run of rows without a label only, a row
+takes one only when its own cell is empty (issue 583), as long as the Run is
+still in the Project to say so. A manual label
 edit sends `clear_column` so that row's note goes in the same Data Block Edit;
 assigning the existing value changes nothing. An edit in a correction column
 that has a notes column of its own (it was once a Run's annotation column)

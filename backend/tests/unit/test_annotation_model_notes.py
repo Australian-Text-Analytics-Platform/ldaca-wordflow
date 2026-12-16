@@ -826,3 +826,58 @@ def test_saved_labels_leave_columns_named_like_the_working_columns_alone(tmp_pat
     assert frame["stance_model_note"].to_list() == [NOTE, None]
     for name in names:
         assert frame[name].to_list() == [f"{name} 1", f"{name} 2"]
+
+
+@pytest.mark.parametrize(
+    ("processing_mode", "labels", "notes"),
+    [
+        # The row that had a label was never sent: it keeps label and note.
+        ("fill_missing", ["Against", "For", None], ["kept note", NOTE, None]),
+        ("reprocess_all", ["For", "For", None], [NOTE, NOTE, None]),
+    ],
+)
+def test_saved_labels_of_a_fill_missing_run_leave_labelled_rows_alone(
+    tmp_path: Path, processing_mode: str, labels: list[object], notes: list[object]
+) -> None:
+    # Two rows hold the same text; one already has a label (issue 583).
+    source_id = uuid.uuid4()
+    workspace = Workspace(name="Annotation")
+    workspace.add_node(
+        Node(
+            id=source_id,
+            name="letters",
+            data=pl.DataFrame(
+                {
+                    "text": ["same", "same", "other"],
+                    "stance": ["Against", None, None],
+                    "stance_model_note": ["kept note", None, None],
+                },
+                schema={
+                    "text": pl.String,
+                    "stance": pl.String,
+                    "stance_model_note": pl.String,
+                },
+            ).lazy(),
+            document="text",
+        )
+    )
+    record = AnalysisRecord.create(
+        AnnotationRunAllAnalysisRequest(
+            source=_source(source_id, notes=True),
+            processing_mode=cast(Any, processing_mode),
+        ),
+        tab_id=uuid.uuid4(),
+        execution_scope=AnalysisExecutionScope.RUN_ALL,
+        timestamp=datetime.now(UTC),
+    )
+    workspace.analyses[record.id] = record
+    save_annotation_progress(workspace, tmp_path, record, {"same": "For"}, {"same": NOTE})
+
+    _source_node, _column, written, _path = apply_annotation_progress(
+        workspace, tmp_path, annotation_progress_node_id(record.id)
+    )
+
+    frame = workspace.nodes[source_id].data.collect()
+    assert frame["stance"].to_list() == labels
+    assert frame["stance_model_note"].to_list() == notes
+    assert written == (1 if processing_mode == "fill_missing" else 2)
