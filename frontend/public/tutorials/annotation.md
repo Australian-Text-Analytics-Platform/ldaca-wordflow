@@ -297,8 +297,8 @@ arrow stay beside the annotation column. The tab remembers the order.
 disabled in the other menu, and **Select all** skips disabled columns. The
 active correction column already has its own place in the table, beside the
 annotation column, so it is greyed out in **Compare to** and is not listed in
-**Show metadata**. To compare with that column, set **Correction** to **None**
-first. Add a correction column when
+**Show metadata**. To compare with that column, stop using it as the correction
+column first. Add a correction column when
 you want reviewed decisions kept separately, and use metadata columns to retain
 useful source context in the table.
 
@@ -323,7 +323,9 @@ the toolbar opens this section.
   [Reliability statistics](#help-annotation-reliability).
 - **Correction** chooses a column for your corrections, kept apart from the
   annotation column; **Create new…** makes one. Your corrections are written
-  there as Data Block Edits.
+  there as Data Block Edits. The list opens on the chosen column. To stop using
+  it, click the **x** beside its name, choose it again in the list, or choose
+  **None**; the column and its values are kept.
 - **Use as example** makes this Data Block, with the correction column as its
   codes, the Example Data Block for AI annotation, and turns on **Advanced**.
   The Example Data Block then scrolls into view in the parameters and pulses

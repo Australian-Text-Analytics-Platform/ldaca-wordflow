@@ -293,7 +293,8 @@ _Avoid_: class descriptions, class-description node
 A text or category column selected from the Annotation Manual, Preview, or Review table
 toolbar. The Tab keeps the live selection per source Data Block, while each
 submitted Analysis captures an immutable snapshot of that selection for
-provenance. Selecting **None** or using **Clear Results** removes the live Tab
+provenance. Selecting **None**, choosing the selected column again, the x beside
+its name, or using **Clear Results** removes the live Tab
 selection without deleting the column or its values. Explicit reviewer choices
 are written there as Data Block Edits; AI Preview predictions are never written
 automatically.

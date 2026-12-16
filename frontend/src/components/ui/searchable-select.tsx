@@ -36,6 +36,13 @@ function OptionIcon({ option }: { option: SearchableSelectOption }) {
   );
 }
 
+/** Scrolls a listbox so its chosen option sits in the middle. */
+const centreSelectedOption = (list: HTMLElement) => {
+  const selected = list.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (!selected) return;
+  list.scrollTop = selected.offsetTop - (list.clientHeight - selected.offsetHeight) / 2;
+};
+
 export interface SearchableSelectProps {
   options: SearchableSelectOption[];
   value?: string;
@@ -51,6 +58,11 @@ export interface SearchableSelectProps {
   placeholder?: React.ReactNode;
   /** Static content rendered inside the trigger, ahead of the selected value. */
   triggerPrefix?: React.ReactNode;
+  /**
+   * Static content rendered inside the trigger between the selected value and
+   * the chevron, such as room kept for a button a caller lays over the trigger.
+   */
+  triggerSuffix?: React.ReactNode;
   searchPlaceholder?: string;
   emptyMessage?: React.ReactNode;
   disabled?: boolean;
@@ -75,6 +87,7 @@ export function SearchableSelect({
   pinnedOptions,
   placeholder = 'Select…',
   triggerPrefix,
+  triggerSuffix,
   searchPlaceholder = 'Type to filter… (* and ? wildcards)',
   emptyMessage = 'No matches',
   disabled,
@@ -104,11 +117,27 @@ export function SearchableSelect({
   // the highlight pointing past the end.
   const activeRowIndex = rows.length === 0 ? -1 : Math.min(activeIndex, rows.length - 1);
 
+  // Keeps the highlighted row in view as the arrow keys move it.
   React.useEffect(() => {
     if (!open) return;
     const node = listRef.current?.querySelector<HTMLElement>('[data-active="true"]');
     node?.scrollIntoView({ block: 'nearest' });
   }, [open, activeRowIndex]);
+
+  /**
+   * Opens the list on the chosen option, in the middle so its neighbours show
+   * too (Chao, 16 Dec 2026). Done as the list mounts: the popover's portal
+   * mounts a render after `open` turns true, so an effect on `open` finds no
+   * list yet, and the list used to open at its top.
+   */
+  const attachList = React.useCallback((node: HTMLDivElement | null) => {
+    listRef.current = node;
+    if (node) centreSelectedOption(node);
+  }, []);
+  // Reopened while still fading out, the list never unmounted: centre it here.
+  React.useEffect(() => {
+    if (open && listRef.current) centreSelectedOption(listRef.current);
+  }, [open]);
 
   const selectedOption = [...pinnedRows, ...options].find((option) => option.value === value);
   const triggerContent = selectedOption?.label ?? selectedOption?.value ?? (
@@ -189,6 +218,7 @@ export function SearchableSelect({
             {selectedOption ? <OptionIcon option={selectedOption} /> : null}
             <span className="truncate text-left">{triggerContent}</span>
           </span>
+          {triggerSuffix}
           <ChevronDown className="h-4 w-4 shrink-0 opacity-50" aria-hidden="true" />
         </button>
       </PopoverTrigger>
@@ -243,11 +273,12 @@ export function SearchableSelect({
           )}
         </div>
         <div
-          ref={listRef}
+          ref={attachList}
           role="listbox"
           id={listboxId}
           aria-label={ariaLabel}
-          className="max-h-64 overflow-y-auto p-1"
+          // `relative` makes the rows' offsets count from the list, for attachList.
+          className="relative max-h-64 overflow-y-auto p-1"
         >
           {rows.length === 0 ? (
             <div className="px-3 py-3 text-center text-label-secondary text-description">

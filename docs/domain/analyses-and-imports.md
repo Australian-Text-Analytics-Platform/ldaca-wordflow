@@ -145,7 +145,8 @@ fresh inference over the retained snapshot. Predictions are never written
 automatically. Reviewer corrections are explicit `set_cell` Data Block Edits
 to the correction column currently selected by the Tab. The immutable request
 retains the selection captured at submission for provenance, but never
-overwrites newer Tab state. Selecting **None** or using **Clear Results** clears
+overwrites newer Tab state. Selecting **None**, choosing the selected column
+again, the x beside its name, or **Clear Results** clears
 the live selection without deleting the column or its values. Preview renders
 the prediction and selected editable correction as separate columns with an
 intervening arrow. Preview comparisons reuse the same header-level presentation
