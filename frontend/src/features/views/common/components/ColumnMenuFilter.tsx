@@ -71,6 +71,12 @@ export function ColumnMenuFilter({ value, onChange }: ColumnMenuFilterProps) {
           onChange(event.target.value);
         }}
         onKeyDown={(event) => {
+          // Keys pressed while an input method composes a word belong to it:
+          // its arrows pick a candidate and its Escape drops the word.
+          if (event.nativeEvent.isComposing) {
+            event.stopPropagation();
+            return;
+          }
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             const { before, after } = rowsAround(event.currentTarget);
             const next = event.key === 'ArrowDown' ? after : before;

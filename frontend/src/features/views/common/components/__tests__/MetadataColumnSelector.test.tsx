@@ -146,6 +146,9 @@ describe('MetadataColumnSelector', () => {
     selectAllMatching.focus();
     fireEvent.keyDown(selectAllMatching, { key: 'ArrowUp' });
     expect(filter).toHaveFocus();
+    // While an input method composes a word, its arrow keys stay in the box.
+    fireEvent.keyDown(filter, { key: 'ArrowDown', isComposing: true });
+    expect(filter).toHaveFocus();
     fireEvent.keyDown(filter, { key: 'ArrowDown' });
     expect(selectAllMatching).toHaveFocus();
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Select all matching' }));
