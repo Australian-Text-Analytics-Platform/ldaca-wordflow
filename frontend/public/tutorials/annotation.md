@@ -319,7 +319,9 @@ over or focus a control to see what it does; the question mark at the end of
 the toolbar opens this section.
 
 - **Compare to** adds other coders' or models' columns, each masked until you
-  reveal it, and chooses the reliability statistic. See
+  reveal it, and chooses the reliability statistic. The list opens on the
+  first ticked column; the statistic and **Select all** stay in place while
+  the columns scroll. See
   [Reliability statistics](#help-annotation-reliability).
 - **Correction** chooses a column for your corrections, kept apart from the
   annotation column; **Create new…** makes one. Your corrections are written

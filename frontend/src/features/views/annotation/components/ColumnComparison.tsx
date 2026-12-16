@@ -1,6 +1,6 @@
 import type { ColumnFields } from '@/features/workspace/common/columnTypeOptions';
 import { ColumnTypeLabel } from '@/features/workspace/common/ColumnTypeLabel';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Eye, EyeOff } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -311,6 +311,16 @@ interface ColumnComparisonSelectorProps {
  * correction column remain visible but disabled, and Select all operates only on columns that
  * have no other role.
  */
+/**
+ * Scrolls the column list so the first ticked column shows, with two rows
+ * above it for the columns nearby.
+ */
+const showFirstTickedColumn = (list: HTMLElement) => {
+  const ticked = list.querySelector<HTMLElement>('[role="menuitemcheckbox"][aria-checked="true"]');
+  if (!ticked) return;
+  list.scrollTop = Math.max(0, ticked.offsetTop - 2 * ticked.offsetHeight);
+};
+
 export function ColumnComparisonSelector({
   availableColumns,
   selectedColumns,
@@ -345,8 +355,35 @@ export function ColumnComparisonSelector({
     );
   };
 
+  // The menu opens on the first ticked column, as the Correction list opens on
+  // its chosen one (issue 577). The menu's portal mounts after it opens, and
+  // the menu gets its height a moment later still, so the list is scrolled
+  // when it first has more rows than room. Ticking a column never scrolls.
+  const [open, setOpen] = useState(false);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const sizeWatchRef = useRef<ResizeObserver | null>(null);
+  const attachList = useCallback((node: HTMLDivElement | null) => {
+    listRef.current = node;
+    sizeWatchRef.current?.disconnect();
+    sizeWatchRef.current = null;
+    if (!node) return;
+    showFirstTickedColumn(node);
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => {
+      if (node.scrollHeight <= node.clientHeight) return;
+      showFirstTickedColumn(node);
+      watch.disconnect();
+    });
+    watch.observe(node);
+    sizeWatchRef.current = watch;
+  }, []);
+  // Reopened while still fading out, the list never unmounted.
+  useEffect(() => {
+    if (open && listRef.current) showFirstTickedColumn(listRef.current);
+  }, [open]);
+
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={setOpen}>
       <DisabledReasonTooltip
         reason={
           !disabled && normalizedAvailableColumns.length === 0
@@ -369,7 +406,11 @@ export function ColumnComparisonSelector({
           </DropdownMenuTrigger>
         </HintTooltip>
       </DisabledReasonTooltip>
-      <DropdownMenuContent align="end" className={COLUMN_MENU_CLASS}>
+      {/* The statistic and Select all stay in place; only the columns scroll. */}
+      <DropdownMenuContent
+        align="end"
+        className={`${COLUMN_MENU_CLASS} flex flex-col overflow-hidden`}
+      >
         <DropdownMenuLabel>Intercoder reliability</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={metric}
@@ -404,24 +445,32 @@ export function ColumnComparisonSelector({
           Select all
         </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
-        {normalizedAvailableColumns.map((column) => (
-          <DropdownMenuCheckboxItem
-            key={column}
-            // Type-ahead goes by the column's name, not by a symbol such as "Aa".
-            textValue={column}
-            className={COLUMN_MENU_ITEM_CLASS}
-            checked={normalizedSelectedColumns.includes(column)}
-            disabled={disabledColumnSet.has(column)}
-            onCheckedChange={(checked) => {
-              toggleColumn(column, checked);
-            }}
-            onSelect={(event) => {
-              event.preventDefault();
-            }}
-          >
-            <ColumnTypeLabel field={columnFields?.get(column)}>{column}</ColumnTypeLabel>
-          </DropdownMenuCheckboxItem>
-        ))}
+        <div
+          ref={attachList}
+          role="group"
+          aria-label="Columns"
+          // `relative` makes the rows' offsets count from the list, for attachList.
+          className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+        >
+          {normalizedAvailableColumns.map((column) => (
+            <DropdownMenuCheckboxItem
+              key={column}
+              // Type-ahead goes by the column's name, not by a symbol such as "Aa".
+              textValue={column}
+              className={COLUMN_MENU_ITEM_CLASS}
+              checked={normalizedSelectedColumns.includes(column)}
+              disabled={disabledColumnSet.has(column)}
+              onCheckedChange={(checked) => {
+                toggleColumn(column, checked);
+              }}
+              onSelect={(event) => {
+                event.preventDefault();
+              }}
+            >
+              <ColumnTypeLabel field={columnFields?.get(column)}>{column}</ColumnTypeLabel>
+            </DropdownMenuCheckboxItem>
+          ))}
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );

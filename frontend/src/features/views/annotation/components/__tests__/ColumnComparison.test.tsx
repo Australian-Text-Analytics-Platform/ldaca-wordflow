@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Field, Utf8 } from 'apache-arrow';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   applyReferenceComparisonEdit,
   type ConfusionCount,
@@ -535,5 +535,82 @@ describe('ColumnComparison', () => {
     const review = screen.getByRole('menuitemcheckbox', { name: 'review' });
     expect(within(review).getByTitle('text')).toHaveTextContent('Aa');
     expect(screen.getByRole('menuitemcheckbox', { name: 'label' })).toHaveTextContent(/^label$/);
+  });
+
+  describe('opens on the first ticked column', () => {
+    const columns = Array.from({ length: 40 }, (_, index) => `column_${String(index)}`);
+    const renderMenu = (selectedColumns: string[], onSelectedColumnsChange = vi.fn()) =>
+      render(
+        <ColumnComparisonSelector
+          availableColumns={columns}
+          selectedColumns={selectedColumns}
+          onSelectedColumnsChange={onSelectedColumnsChange}
+          metric="cohens_kappa"
+          onMetricChange={vi.fn()}
+        />,
+      );
+    /** jsdom has no layout: every row is 20px tall, in the order of the columns. */
+    const layOutRows = () => {
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(20);
+      vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function offsetTop(
+        this: HTMLElement,
+      ) {
+        return columns.indexOf(this.textContent) * 20;
+      });
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('scrolls the columns to the first of several ticked ones, two rows above it', async () => {
+      layOutRows();
+      const user = userEvent.setup();
+      renderMenu(['column_35', 'column_22', 'column_30']);
+
+      await user.click(screen.getByRole('button', { name: 'Compare to' }));
+
+      // Row 22 starts at 440px; two rows of 20px show above it.
+      expect(screen.getByRole('group', { name: 'Columns' }).scrollTop).toBe(400);
+    });
+
+    it('keeps the statistic and Select all outside the scrolling list', async () => {
+      const user = userEvent.setup();
+      renderMenu(['column_22']);
+
+      await user.click(screen.getByRole('button', { name: 'Compare to' }));
+
+      const list = screen.getByRole('group', { name: 'Columns' });
+      expect(within(list).getAllByRole('menuitemcheckbox')).toHaveLength(40);
+      expect(within(list).queryByRole('menuitemradio')).not.toBeInTheDocument();
+      expect(list).not.toContainElement(
+        screen.getByRole('menuitemcheckbox', { name: 'Select all' }),
+      );
+    });
+
+    it('stays at the top when nothing is ticked, and does not move when a column is ticked', async () => {
+      layOutRows();
+      const user = userEvent.setup();
+      const onSelectedColumnsChange = vi.fn();
+      const { rerender } = renderMenu([], onSelectedColumnsChange);
+
+      await user.click(screen.getByRole('button', { name: 'Compare to' }));
+      const list = screen.getByRole('group', { name: 'Columns' });
+      expect(list.scrollTop).toBe(0);
+
+      list.scrollTop = 600;
+      await user.click(screen.getByRole('menuitemcheckbox', { name: 'column_33' }));
+      expect(onSelectedColumnsChange).toHaveBeenCalledWith(['column_33']);
+      rerender(
+        <ColumnComparisonSelector
+          availableColumns={columns}
+          selectedColumns={['column_33']}
+          onSelectedColumnsChange={onSelectedColumnsChange}
+          metric="cohens_kappa"
+          onMetricChange={vi.fn()}
+        />,
+      );
+      expect(screen.getByRole('group', { name: 'Columns' }).scrollTop).toBe(600);
+    });
   });
 });
