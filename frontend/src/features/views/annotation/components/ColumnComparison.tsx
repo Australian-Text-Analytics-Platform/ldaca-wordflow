@@ -45,6 +45,8 @@ import {
   COLUMN_MENU_CLASS,
   COLUMN_MENU_ITEM_CLASS,
 } from '@/features/views/common/components/columnMenuStyles';
+import { ColumnMenuFilter } from '@/features/views/common/components/ColumnMenuFilter';
+import { columnMatchesFilter } from '@/features/views/common/components/columnNameFilter';
 import { useOpenOnFirstTickedColumn } from '@/features/views/common/components/useOpenOnFirstTickedColumn';
 
 export type { ConfusionCount } from '@/features/views/annotation/columnComparisonModel';
@@ -334,9 +336,18 @@ export function ColumnComparisonSelector({
   const selectableColumns = normalizedAvailableColumns.filter(
     (column) => !disabledColumnSet.has(column),
   );
+  // The menu opens on the first ticked column (issue 578), and has a name
+  // filter whenever its list is long enough to scroll (issue 582). Select all
+  // then covers what matches.
+  const { onOpenChange, attachList, listScrolls: showFilter } = useOpenOnFirstTickedColumn();
+  const [filter, setFilter] = useState('');
+  const query = showFilter ? filter.trim() : '';
+  const matchingSelectable = selectableColumns.filter((column) =>
+    columnMatchesFilter(column, query),
+  );
   const allSelected =
-    selectableColumns.length > 0 &&
-    selectableColumns.every((column) => normalizedSelectedColumns.includes(column));
+    matchingSelectable.length > 0 &&
+    matchingSelectable.every((column) => normalizedSelectedColumns.includes(column));
 
   const toggleColumn = (column: string, checked: boolean) => {
     onSelectedColumnsChange(
@@ -346,11 +357,13 @@ export function ColumnComparisonSelector({
     );
   };
 
-  // The menu opens on the first ticked column (issue 578).
-  const { onOpenChange, attachList } = useOpenOnFirstTickedColumn();
-
   return (
-    <DropdownMenu onOpenChange={onOpenChange}>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        onOpenChange(open);
+        if (!open) setFilter('');
+      }}
+    >
       <DisabledReasonTooltip
         reason={
           !disabled && normalizedAvailableColumns.length === 0
@@ -398,18 +411,30 @@ export function ColumnComparisonSelector({
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
+        {showFilter ? <ColumnMenuFilter value={filter} onChange={setFilter} /> : null}
         <DropdownMenuCheckboxItem
           className={COLUMN_MENU_ITEM_CLASS}
           checked={allSelected}
-          disabled={selectableColumns.length === 0}
+          disabled={matchingSelectable.length === 0}
           onCheckedChange={(checked) => {
-            onSelectedColumnsChange(checked ? selectableColumns : []);
+            if (!query) {
+              onSelectedColumnsChange(checked ? selectableColumns : []);
+              return;
+            }
+            // With a filter, the ticked columns it hides are kept.
+            onSelectedColumnsChange(
+              checked
+                ? Array.from(new Set([...normalizedSelectedColumns, ...matchingSelectable]))
+                : normalizedSelectedColumns.filter(
+                    (column) => !matchingSelectable.includes(column),
+                  ),
+            );
           }}
           onSelect={(event) => {
             event.preventDefault();
           }}
         >
-          Select all
+          {query ? 'Select all matching' : 'Select all'}
         </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
         <div
@@ -419,24 +444,26 @@ export function ColumnComparisonSelector({
           // `relative` makes the rows' offsets count from the list, for attachList.
           className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
         >
-          {normalizedAvailableColumns.map((column) => (
-            <DropdownMenuCheckboxItem
-              key={column}
-              // Type-ahead goes by the column's name, not by a symbol such as "Aa".
-              textValue={column}
-              className={COLUMN_MENU_ITEM_CLASS}
-              checked={normalizedSelectedColumns.includes(column)}
-              disabled={disabledColumnSet.has(column)}
-              onCheckedChange={(checked) => {
-                toggleColumn(column, checked);
-              }}
-              onSelect={(event) => {
-                event.preventDefault();
-              }}
-            >
-              <ColumnTypeLabel field={columnFields?.get(column)}>{column}</ColumnTypeLabel>
-            </DropdownMenuCheckboxItem>
-          ))}
+          {normalizedAvailableColumns
+            .filter((column) => columnMatchesFilter(column, query))
+            .map((column) => (
+              <DropdownMenuCheckboxItem
+                key={column}
+                // Type-ahead goes by the column's name, not by a symbol such as "Aa".
+                textValue={column}
+                className={COLUMN_MENU_ITEM_CLASS}
+                checked={normalizedSelectedColumns.includes(column)}
+                disabled={disabledColumnSet.has(column)}
+                onCheckedChange={(checked) => {
+                  toggleColumn(column, checked);
+                }}
+                onSelect={(event) => {
+                  event.preventDefault();
+                }}
+              >
+                <ColumnTypeLabel field={columnFields?.get(column)}>{column}</ColumnTypeLabel>
+              </DropdownMenuCheckboxItem>
+            ))}
         </div>
       </DropdownMenuContent>
     </DropdownMenu>

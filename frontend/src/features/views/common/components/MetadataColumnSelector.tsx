@@ -1,7 +1,7 @@
 import type { ColumnFields } from '@/features/workspace/common/columnTypeOptions';
 import { ColumnTypeLabel } from '@/features/workspace/common/ColumnTypeLabel';
 import React, { useState } from 'react';
-import { ChevronDown, Search } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -13,6 +13,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { DisabledReasonTooltip } from '@/components/ui/disabled-reason-tooltip';
 import { HintTooltip } from '@/components/ui/hint-tooltip';
+import { ColumnMenuFilter } from './ColumnMenuFilter';
+import { columnMatchesFilter } from './columnNameFilter';
 import { normalizeMetadataColumns } from './metadataColumnSelection';
 import {
   COLUMN_MENU_CLASS as MENU_CLASS,
@@ -70,9 +72,6 @@ interface MetadataColumnSelectorProps {
  * Concordance/Quotation result tables.
  */
 
-/** A menu row's height when none can be measured yet (a compact row is about 28px). */
-const MENU_ROW_FALLBACK_PX = 28;
-
 export function MetadataColumnSelector({
   availableColumns,
   selectedColumns,
@@ -93,23 +92,12 @@ export function MetadataColumnSelector({
   // sections marked `disabled` are excluded — they're shown but inert.
   // A name filter for wide tables (issue 373); Select all covers what matches.
   const [filter, setFilter] = useState('');
-  // The filter shows only for lists of at least twice what the menu can show
-  // at once, where scrolling gets hard (Chao, 2026-10-11).
-  const [visibleRows, setVisibleRows] = useState<number | null>(null);
-  const measureMenu = (node: HTMLDivElement | null) => {
-    if (!node) return;
-    const available = Number.parseFloat(
-      getComputedStyle(node).getPropertyValue('--radix-dropdown-menu-content-available-height'),
-    );
-    const row = node.querySelector<HTMLElement>('[role="menuitemcheckbox"]')?.offsetHeight ?? 0;
-    const height = Number.isFinite(available) && available > 0 ? available : window.innerHeight;
-    const rows = Math.max(1, Math.floor(height / (row > 0 ? row : MENU_ROW_FALLBACK_PX)));
-    setVisibleRows((previous) => (previous === rows ? previous : rows));
-  };
-  const query = filter.trim().toLocaleLowerCase();
-  const showFilter = visibleRows !== null && normalizedAvailableColumns.length >= 2 * visibleRows;
-  const matches = (column: string) =>
-    !showFilter || !query || column.toLocaleLowerCase().includes(query);
+  // The menu opens on the first ticked column, as Compare to does (issue 580).
+  // The filter shows whenever the list is long enough to scroll (Chao,
+  // 2026-12-16, issue 582; before, only for lists twice that long).
+  const { onOpenChange, attachList, listScrolls: showFilter } = useOpenOnFirstTickedColumn();
+  const query = showFilter ? filter.trim() : '';
+  const matches = (column: string) => columnMatchesFilter(column, query);
   const selectableColumns = useSections
     ? Array.from(
         new Set(
@@ -139,8 +127,6 @@ export function MetadataColumnSelector({
   };
 
   const triggerDisabled = Boolean(disabledReason);
-  // The menu opens on the first ticked column, as Compare to does (issue 580).
-  const { onOpenChange, attachList } = useOpenOnFirstTickedColumn();
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -168,32 +154,10 @@ export function MetadataColumnSelector({
         </DisabledReasonTooltip>
         {/* The filter box and Select all stay in place; only the columns scroll. */}
         <DropdownMenuContent
-          ref={measureMenu}
           align="start"
           className={`${MENU_CLASS} flex flex-col overflow-hidden`}
         >
-          {showFilter ? (
-            <div className="relative px-1 pb-1">
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute top-2 left-3 size-3.5 text-description"
-              />
-              <input
-                type="search"
-                aria-label="Filter columns by name"
-                placeholder="Filter columns…"
-                value={filter}
-                onChange={(event) => {
-                  setFilter(event.target.value);
-                }}
-                // Keep typing in the box: the menu would jump to items by letter.
-                onKeyDown={(event) => {
-                  if (event.key !== 'Escape' && event.key !== 'ArrowDown') event.stopPropagation();
-                }}
-                className="h-7 w-full rounded-sm border border-input-border bg-editor pr-2 pl-7 text-body placeholder:text-description focus:border-focus focus:outline-hidden"
-              />
-            </div>
-          ) : null}
+          {showFilter ? <ColumnMenuFilter value={filter} onChange={setFilter} /> : null}
           <DropdownMenuCheckboxItem
             className={ITEM_CLASS}
             checked={allSelectableSelected}
@@ -215,7 +179,7 @@ export function MetadataColumnSelector({
             }}
             disabled={matchingSelectable.length === 0}
           >
-            {showFilter && query ? 'Select all matching' : 'Select all'}
+            {query ? 'Select all matching' : 'Select all'}
           </DropdownMenuCheckboxItem>
           <DropdownMenuSeparator />
           <div

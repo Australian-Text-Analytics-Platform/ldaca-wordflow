@@ -91,7 +91,7 @@ describe('MetadataColumnSelector', () => {
     );
   });
 
-  it('offers a name filter only for lists twice as long as the menu shows (issue 373)', async () => {
+  it('offers a name filter whenever the list is long enough to scroll (issues 373, 582)', async () => {
     const Many = ({ count }: { count: number }) => {
       const [selected, setSelected] = useState<string[]>([]);
       return (
@@ -106,7 +106,15 @@ describe('MetadataColumnSelector', () => {
       const trigger = screen.getByRole('button', { name: /show metadata/i });
       fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     };
-    // jsdom: a 768px window with 28px rows shows 27 items, so 54 or more get the filter.
+    // jsdom has no layout: the list has room for 560px and each row is 28px,
+    // so 20 rows fit and 21 or more scroll.
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(560);
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function scrollHeight(
+      this: HTMLElement,
+    ) {
+      // eslint-disable-next-line testing-library/no-node-access -- a stand-in for layout: the list is as tall as its rows
+      return this.querySelectorAll('[role="menuitemcheckbox"]').length * 28;
+    });
     const { unmount } = render(<Many count={20} />);
     open();
     expect(await screen.findByRole('menuitemcheckbox', { name: 'col_0' })).toBeInTheDocument();
@@ -131,10 +139,20 @@ describe('MetadataColumnSelector', () => {
       'col_58',
       'col_59',
     ]);
+    // The 11 rows left would fit, and the filter box stays while the menu is open.
+    expect(screen.getByRole('searchbox', { name: 'Filter columns by name' })).toBeInTheDocument();
+    // Arrow keys reach the box from Select all and go back to it.
+    const selectAllMatching = screen.getByRole('menuitemcheckbox', { name: 'Select all matching' });
+    selectAllMatching.focus();
+    fireEvent.keyDown(selectAllMatching, { key: 'ArrowUp' });
+    expect(filter).toHaveFocus();
+    fireEvent.keyDown(filter, { key: 'ArrowDown' });
+    expect(selectAllMatching).toHaveFocus();
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Select all matching' }));
     expect(screen.getByRole('button', { name: /show metadata/i, hidden: true })).toHaveTextContent(
       '(11)',
     );
+    vi.restoreAllMocks();
   });
 
   it('shows each column behind its type symbol when the types are known', () => {

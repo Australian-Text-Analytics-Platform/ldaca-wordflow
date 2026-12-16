@@ -321,7 +321,10 @@ the toolbar opens this section.
 - **Compare to** adds other coders' or models' columns, each masked until you
   reveal it, and chooses the reliability statistic. The list opens on the
   first ticked column; the statistic and **Select all** stay in place while
-  the columns scroll. See
+  the columns scroll. When the list is too long to show at once, a
+  **Filter columns** box appears above **Select all**: type part of a name to
+  narrow the list, and **Select all matching** then ticks or unticks only
+  what is listed. See
   [Reliability statistics](#help-annotation-reliability).
 - **Correction** chooses a column for your corrections, kept apart from the
   annotation column; **Create new…** makes one. Your corrections are written
@@ -334,7 +337,8 @@ the toolbar opens this section.
   until you click it. See [AI workflow](#help-annotation-ai).
 - **Show metadata** shows more of the Data Block's columns beside the codes,
   for context. A column can be compared or shown as metadata, not both. Like
-  Compare to, the list opens on the first ticked column. The text column
+  Compare to, the list opens on the first ticked column and has a
+  **Filter columns** box when it is too long to show at once. The text column
   keeps a readable width however many columns you show; when they no longer
   fit, the table scrolls sideways.
 - The **download** button saves the annotated Data Block as CSV or Excel. See
