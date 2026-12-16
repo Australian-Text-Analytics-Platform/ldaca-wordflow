@@ -98,19 +98,20 @@ def test_the_notes_column_is_named_after_the_annotation_column() -> None:
 
 def test_the_prompt_asks_for_a_note_before_the_label_only_when_ticked() -> None:
     plain = build_annotation_system_prompt("Classify", CLASSES)
-    assert '{"labels": [...]}' in plain
+    assert '{"results": [{"id": 1, "label": "..."}, {"id": 2, "label": "..."}, ...]}' in plain
     assert "note" not in plain
 
     noted = build_annotation_system_prompt("Classify", CLASSES, notes=True)
     assert "another careful coder could reasonably choose a different class" in noted
     assert "If you are unsure whether a note is needed, write it." in noted
     # Both forms of an entry are shown, so the model does not copy the null one.
-    assert '{"note": null, "label": "..."}, {"note": "...", "label": "..."}' in noted
+    assert (
+        '{"id": 1, "note": null, "label": "..."}, {"id": 2, "note": "...", "label": "..."}'
+        in noted
+    )
     assert "at most 20 words" in noted
     assert "The label must be the class the note settles on." in noted
-    assert '{"results": [{"note": null, "label": "..."}, ' in noted
-    assert '"note" first and then "label"' in noted
-    assert '{"labels": [...]}' not in noted
+    assert 'each with the text\'s "id" first, then "note", then "label"' in noted
     # The rules come after the classes, like the other answer rules.
     assert noted.index("- For: Supports") < noted.index("another careful coder")
 
@@ -127,12 +128,13 @@ def test_the_schema_puts_the_note_before_the_label() -> None:
     results = cast(Any, schema)["properties"]["results"]
     assert (results["minItems"], results["maxItems"]) == (3, 3)
     entry = results["items"]
-    assert list(entry["properties"]) == ["note", "label"]
+    assert list(entry["properties"]) == ["id", "note", "label"]
     assert entry["properties"]["note"] == {"type": ["string", "null"]}
     assert entry["properties"]["label"] == {"enum": ["For", "Against"]}
-    assert entry["required"] == ["note", "label"]
-    # Without notes the schema is the labels array it always was.
-    assert "labels" in cast(Any, build_labels_schema(["For"], 1))["properties"]
+    assert entry["required"] == ["id", "note", "label"]
+    # Without notes an entry is the text's number and its label.
+    plain = cast(Any, build_labels_schema(["For"], 1))["properties"]["results"]["items"]
+    assert list(plain["properties"]) == ["id", "label"]
 
 
 def test_an_answer_gives_each_label_its_note() -> None:
@@ -223,7 +225,8 @@ async def test_a_batch_keeps_notes_only_when_the_request_asked(asked: bool) -> N
     assert labels == ["Against", "For"]
     assert notes == ([NOTE, None] if asked else [None, None])
     assert ("write a note" in adapter.systems[0]) is asked
-    assert ("results" in adapter.schemas[0]["properties"]) is asked
+    entry = adapter.schemas[0]["properties"]["results"]["items"]["properties"]
+    assert ("note" in entry) is asked
 
 
 # A Run -------------------------------------------------------------------------------

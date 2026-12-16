@@ -174,7 +174,7 @@ async def test_preview_and_run_rate_on_the_scale_with_level_examples_only(
         assert "Outside the scale" in system
         assert "a level example" in system
         assert "an off-scale example" not in system
-        assert schema["properties"]["labels"]["items"]["enum"] == [
+        assert schema["properties"]["results"]["items"]["properties"]["label"]["enum"] == [
             "Low",
             "Medium",
             "High",

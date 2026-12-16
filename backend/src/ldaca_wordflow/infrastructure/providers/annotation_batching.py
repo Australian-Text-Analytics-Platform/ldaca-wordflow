@@ -72,9 +72,9 @@ def json_as_written(value: object) -> str:
 
 
 def estimate_text_tokens(text: str) -> int:
-    """One text's tokens inside the JSON array a batch is sent as."""
+    """One text's tokens inside the JSON array a batch is sent as, with its number."""
 
-    return estimate_tokens(json_as_written(text)) + 1
+    return estimate_tokens(json_as_written({"id": 100, "text": text})) + 1
 
 
 @dataclass(slots=True)

@@ -227,15 +227,17 @@ def build_annotation_system_prompt(
             "is a reasonable choice, the note is null.",
             f"- The label must be the {choice} the note settles on.",
             # Both forms are shown: with only the null form, models copy it.
-            '- Respond with ONLY a JSON object of the form {"results": [{"note": null, '
-            '"label": "..."}, {"note": "...", "label": "..."}, ...]}',
-            '  containing one entry per input text, in the same order, each with "note" '
-            'first and then "label". No prose, no markdown.',
+            '- Respond with ONLY a JSON object of the form {"results": [{"id": 1, "note": '
+            'null, "label": "..."}, {"id": 2, "note": "...", "label": "..."}, ...]}',
+            "  containing one entry per input text, in the same order, each with the "
+            'text\'s "id" first, then "note", then "label". No prose, no markdown.',
         ]
     else:
         parts += [
-            '- Respond with ONLY a JSON object of the form {"labels": [...]} containing one',
-            "  entry per input text, in the same order. No prose, no markdown.",
+            '- Respond with ONLY a JSON object of the form {"results": [{"id": 1, "label": '
+            '"..."}, {"id": 2, "label": "..."}, ...]}',
+            "  containing one entry per input text, in the same order, each with the "
+            'text\'s "id" first and then "label". No prose, no markdown.',
         ]
     if examples:
         parts.extend(
@@ -257,13 +259,23 @@ def build_annotation_system_prompt(
 
 
 def build_annotation_user_prompt(texts: list[str]) -> str:
-    """Render texts as one order-preserving JSON batch."""
+    """Render texts as one JSON batch, each text numbered from 1.
+
+    The answer repeats each text's number before its label (issue 579). With a
+    plain list answered by a plain list, a model now and then lost its place
+    and gave a text the label of the one beside it: on Qwen4 35B, 30 of 1,200
+    made-up one-reason answers placed beside many-reason ones without notes
+    and 27 with; numbered, none of 1,200 either way (16 Dec 2026).
+    """
 
     return "\n".join(
         [
-            f"Classify these {len(texts)} texts (JSON array, preserve order):",
+            f'Classify these {len(texts)} texts (JSON array, each with its "id"; '
+            "preserve order):",
             # As written: "气候" is two characters to the model, not twelve.
-            json_as_written(texts),
+            json_as_written(
+                [{"id": number, "text": text} for number, text in enumerate(texts, 1)]
+            ),
         ]
     )
 
@@ -273,48 +285,35 @@ def build_labels_schema(
 ) -> dict[str, object]:
     """The answer for one batch as a strict JSON schema (issue 406).
 
-    ``labels`` is an array of exactly ``count`` items, each one of the known
-    labels (the classes, plus labels the examples add). Null is not offered:
-    every text gets a class, since an empty label means "not coded" (Chao,
-    16 Nov 2026). A model that answers null anyway leaves its row empty.
+    ``results`` is an array of exactly ``count`` objects, each the text's
+    ``id`` and then its label (issue 579), one of the known labels (the
+    classes, plus labels the examples add). Null is not offered: every text
+    gets a class, since an empty label means "not coded" (Chao, 16 Nov 2026).
+    A model that answers null anyway leaves its row empty.
 
-    With ``notes`` it is ``results``, an array of ``count`` objects, each a
-    note (text or null) and then a label (issue 430).
+    With ``notes`` a note (text or null) comes between the two (issue 430).
     """
 
     known = list(dict.fromkeys(labels))
+    entry: dict[str, object] = {"id": {"type": "integer"}}
     if notes:
-        return {
-            "type": "object",
-            "additionalProperties": False,
-            "required": ["results"],
-            "properties": {
-                "results": {
-                    "type": "array",
-                    "minItems": count,
-                    "maxItems": count,
-                    "items": {
-                        "type": "object",
-                        "additionalProperties": False,
-                        "required": ["note", "label"],
-                        "properties": {
-                            "note": {"type": ["string", "null"]},
-                            "label": {"enum": known},
-                        },
-                    },
-                }
-            },
-        }
+        entry["note"] = {"type": ["string", "null"]}
+    entry["label"] = {"enum": known}
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": ["labels"],
+        "required": ["results"],
         "properties": {
-            "labels": {
+            "results": {
                 "type": "array",
                 "minItems": count,
                 "maxItems": count,
-                "items": {"enum": known},
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": list(entry),
+                    "properties": entry,
+                },
             }
         },
     }
@@ -357,15 +356,51 @@ def align_labels(content: str, count: int, class_names: list[str]) -> list[str |
     return align_answers(content, count, class_names)[0]
 
 
+def _entry_number(entry: object) -> int | None:
+    """The text number an answer entry repeats, or None when it gives none."""
+
+    if not isinstance(entry, dict):
+        return None
+    number = cast("dict[str, object]", entry).get("id")
+    if isinstance(number, bool):
+        return None
+    if isinstance(number, str) and number.strip().isdecimal():
+        return int(number.strip())
+    return number if isinstance(number, int) else None
+
+
+def _entries_by_text(entries: list[object]) -> list[object]:
+    """The answer's entries in the order of the texts, by the number each repeats.
+
+    The numbers must be those of the texts, each once (issue 579): an answer
+    that repeats a number or leaves one out has lost its place, so it is
+    refused and asked for again. An answer with no numbers at all (a plain
+    list, as before numbering) is taken in the order it came.
+    """
+
+    numbers = [_entry_number(entry) for entry in entries]
+    if all(number is None for number in numbers):
+        return entries
+    if sorted(number or 0 for number in numbers) != list(range(1, len(entries) + 1)):
+        raise AnnotationResponseError(
+            "Annotation response did not number its entries as the texts were numbered"
+        )
+    ordered: list[object] = [None] * len(entries)
+    for number, entry in zip(numbers, entries, strict=True):
+        ordered[cast("int", number) - 1] = entry
+    return ordered
+
+
 def align_answers(
     content: str, count: int, class_names: list[str]
 ) -> tuple[list[str | None], list[str | None]]:
     """One complete answer's labels, validated, and the note beside each.
 
-    The entries are in ``labels`` or ``results``; each is a label, or an
-    object with a label and a note (issue 430). Labels are held to the known
-    names as before. A note is only ever kept or dropped: one that is missing
-    or not text is no note, so it never fails its label.
+    The entries are in ``results`` or ``labels``; each is a label, or an
+    object with a label, the number of its text (issue 579) and perhaps a
+    note (issue 430). Labels are held to the known names as before. A note is
+    only ever kept or dropped: one that is missing or not text is no note, so
+    it never fails its label.
     """
 
     try:
@@ -382,13 +417,14 @@ def align_answers(
         )
     if entries is None:
         raise AnnotationResponseError(
-            'Annotation response must be a JSON object with a "labels" array'
+            'Annotation response must be a JSON object with a "results" array'
         )
     raw_entries = cast("list[object]", entries)
     if len(raw_entries) != count:
         raise AnnotationResponseError(
             "Annotation response must contain exactly one label per input text"
         )
+    raw_entries = _entries_by_text(raw_entries)
     canonical = {name.strip().casefold(): name for name in class_names}
     labels: list[str | None] = []
     notes: list[str | None] = []

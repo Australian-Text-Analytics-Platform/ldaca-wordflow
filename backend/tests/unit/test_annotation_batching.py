@@ -101,7 +101,7 @@ class _StandInProvider:
         return ["some-model"]
 
     async def complete(self, model, api_key, system, user, config) -> str:
-        texts = json.loads(user.split("\n", 1)[1])
+        texts = [entry["text"] for entry in json.loads(user.split("\n", 1)[1])]
         prompt_tokens = _tokens(system) + _tokens(user)
         if prompt_tokens + ANSWER_RESERVE > self.window:
             self.refused.append(texts)
@@ -148,7 +148,8 @@ def test_the_estimate_is_on_the_high_side_for_english_and_other_scripts() -> Non
     # A Chinese character is one to two tokens: counted as two, not as the
     # several a \uXXXX code would cost.
     chinese = "气候变化是一个全球性的问题" * 20
-    assert len(chinese) < estimate_text_tokens(chinese) <= 2 * len(chinese) + 2
+    # The few tokens over are the text's number and its keys.
+    assert len(chinese) < estimate_text_tokens(chinese) <= 2 * len(chinese) + 10
     for other in ("Изменение климата", "تغير المناخ", "기후 변화", "気候変動"):
         assert estimate_text_tokens(other) >= len(other.replace(" ", ""))
     assert estimate_tokens("") == 0
@@ -161,8 +162,10 @@ def test_texts_reach_the_model_as_written_not_as_unicode_codes() -> None:
 
     assert "气候变化" in user and "Ça va « bien »" in user
     assert "\\u" not in user
-    # Still one JSON array on one line, read back unchanged.
-    assert json.loads(user.split("\n", 1)[1]) == texts
+    # Still one JSON array on one line, read back unchanged, each text numbered from 1.
+    assert json.loads(user.split("\n", 1)[1]) == [
+        {"id": number, "text": text} for number, text in enumerate(texts, 1)
+    ]
     # Text that is not valid Unicode cannot be sent as written: it keeps codes.
     broken = build_annotation_user_prompt(["half a pair \ud83d"])
     assert "\\ud83d" in broken

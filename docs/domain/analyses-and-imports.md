@@ -168,9 +168,15 @@ Annotation Run All is an independent Run-All-scoped Analysis. It processes the
 complete snapshot and writes the selected annotation column in place. The
 correction column never changes Run All predictions. **Reprocess all rows**
 replaces the annotation column and is the default; **Fill missing only** sends
-only blank annotation rows and preserves every existing label. A provider batch
-accepts only a complete row-aligned JSON label array. Invalid responses are
-retried, then recursively split so a degenerate large reply does not discard
+only blank annotation rows and preserves every existing label. Each text of a
+provider batch is sent with a number from 1 (`{"id": 1, "text": "..."}`), and
+each entry of the answer repeats the number of its text before the label
+(`{"results": [{"id": 1, "label": "..."}]}`, issue 579): matched by position
+alone, a model now and then gave a text the label of the one beside it. A
+provider batch accepts only a complete answer whose numbers are those of its
+texts, each once; entries in another order are put back in order, and an
+answer with no numbers at all is read in the order it came. Invalid responses
+are retried, then recursively split so a degenerate large reply does not discard
 otherwise valid rows. A terminal provider batch contributes null labels while
 successful batches are still committed, keeping every output row aligned.
 The durable Result records attempted rows, failed terminal batches, and failed
@@ -186,8 +192,8 @@ each label another careful coder could reasonably have chosen differently
 (two or more codes fit, none fits well, the text is too short or vague,
 irony or a condition, a kind of text the definitions don't mention; when
 unsure it writes the note). The rules and the answer shape
-(`{"results": [{"note": null, "label": "..."}]}`, note first so the label
-follows it) go in the system prompt, not in the Codebook; an adapter that
+(`{"results": [{"id": 1, "note": null, "label": "..."}]}`, note before the
+label so the label follows it) go in the system prompt, not in the Codebook; an adapter that
 sends a JSON schema sends the matching one. A note is null for a clear label.
 A malformed note is dropped without failing the batch, and one over 40 words
 is cut. Preview returns notes on the page's label entries and keeps them with
