@@ -1,6 +1,6 @@
 import type { ColumnFields } from '@/features/workspace/common/columnTypeOptions';
 import { ColumnTypeLabel } from '@/features/workspace/common/ColumnTypeLabel';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ChevronDown, Eye, EyeOff } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -45,6 +45,7 @@ import {
   COLUMN_MENU_CLASS,
   COLUMN_MENU_ITEM_CLASS,
 } from '@/features/views/common/components/columnMenuStyles';
+import { useOpenOnFirstTickedColumn } from '@/features/views/common/components/useOpenOnFirstTickedColumn';
 
 export type { ConfusionCount } from '@/features/views/annotation/columnComparisonModel';
 
@@ -311,16 +312,6 @@ interface ColumnComparisonSelectorProps {
  * correction column remain visible but disabled, and Select all operates only on columns that
  * have no other role.
  */
-/**
- * Scrolls the column list so the first ticked column shows, with two rows
- * above it for the columns nearby.
- */
-const showFirstTickedColumn = (list: HTMLElement) => {
-  const ticked = list.querySelector<HTMLElement>('[role="menuitemcheckbox"][aria-checked="true"]');
-  if (!ticked) return;
-  list.scrollTop = Math.max(0, ticked.offsetTop - 2 * ticked.offsetHeight);
-};
-
 export function ColumnComparisonSelector({
   availableColumns,
   selectedColumns,
@@ -355,35 +346,11 @@ export function ColumnComparisonSelector({
     );
   };
 
-  // The menu opens on the first ticked column, as the Correction list opens on
-  // its chosen one (issue 577). The menu's portal mounts after it opens, and
-  // the menu gets its height a moment later still, so the list is scrolled
-  // when it first has more rows than room. Ticking a column never scrolls.
-  const [open, setOpen] = useState(false);
-  const listRef = useRef<HTMLDivElement | null>(null);
-  const sizeWatchRef = useRef<ResizeObserver | null>(null);
-  const attachList = useCallback((node: HTMLDivElement | null) => {
-    listRef.current = node;
-    sizeWatchRef.current?.disconnect();
-    sizeWatchRef.current = null;
-    if (!node) return;
-    showFirstTickedColumn(node);
-    if (typeof ResizeObserver === 'undefined') return;
-    const watch = new ResizeObserver(() => {
-      if (node.scrollHeight <= node.clientHeight) return;
-      showFirstTickedColumn(node);
-      watch.disconnect();
-    });
-    watch.observe(node);
-    sizeWatchRef.current = watch;
-  }, []);
-  // Reopened while still fading out, the list never unmounted.
-  useEffect(() => {
-    if (open && listRef.current) showFirstTickedColumn(listRef.current);
-  }, [open]);
+  // The menu opens on the first ticked column (issue 578).
+  const { onOpenChange, attachList } = useOpenOnFirstTickedColumn();
 
   return (
-    <DropdownMenu onOpenChange={setOpen}>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DisabledReasonTooltip
         reason={
           !disabled && normalizedAvailableColumns.length === 0

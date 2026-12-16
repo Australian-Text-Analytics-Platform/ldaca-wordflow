@@ -18,6 +18,7 @@ import {
   COLUMN_MENU_CLASS as MENU_CLASS,
   COLUMN_MENU_ITEM_CLASS as ITEM_CLASS,
 } from './columnMenuStyles';
+import { useOpenOnFirstTickedColumn } from './useOpenOnFirstTickedColumn';
 
 interface MetadataColumnSection {
   columns: string[];
@@ -138,11 +139,14 @@ export function MetadataColumnSelector({
   };
 
   const triggerDisabled = Boolean(disabledReason);
+  // The menu opens on the first ticked column, as Compare to does (issue 580).
+  const { onOpenChange, attachList } = useOpenOnFirstTickedColumn();
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       <DropdownMenu
         onOpenChange={(open) => {
+          onOpenChange(open);
           if (!open) setFilter('');
         }}
       >
@@ -162,7 +166,12 @@ export function MetadataColumnSelector({
             </DropdownMenuTrigger>
           </HintTooltip>
         </DisabledReasonTooltip>
-        <DropdownMenuContent ref={measureMenu} align="start" className={MENU_CLASS}>
+        {/* The filter box and Select all stay in place; only the columns scroll. */}
+        <DropdownMenuContent
+          ref={measureMenu}
+          align="start"
+          className={`${MENU_CLASS} flex flex-col overflow-hidden`}
+        >
           {showFilter ? (
             <div className="relative px-1 pb-1">
               <Search
@@ -209,56 +218,66 @@ export function MetadataColumnSelector({
             {showFilter && query ? 'Select all matching' : 'Select all'}
           </DropdownMenuCheckboxItem>
           <DropdownMenuSeparator />
-          {useSections
-            ? sections.flatMap((section, sectionIdx) => {
-                const items = normalizeMetadataColumns(section.columns).filter(
-                  (column) => normalizedAvailableColumns.includes(column) && matches(column),
-                );
-                if (items.length === 0) return [];
-                const out: React.ReactNode[] = [];
-                if (sectionIdx > 0) {
-                  out.push(<DropdownMenuSeparator key={`sep-${String(sectionIdx)}`} />);
-                }
-                items.forEach((column) => {
-                  out.push(
-                    <DropdownMenuCheckboxItem
-                      key={`${String(sectionIdx)}-${column}`}
-                      // Type-ahead goes by the column's name, not by a symbol such as "Aa".
-                      textValue={column}
-                      checked={normalizedSelectedColumns.includes(column)}
-                      onCheckedChange={(checked) => {
-                        toggleColumn(column, checked);
-                      }}
-                      onSelect={(event) => {
-                        event.preventDefault();
-                      }}
-                      disabled={(section.disabled ?? false) || disabledColumnSet.has(column)}
-                      style={section.color ? { color: section.color } : undefined}
-                      className={ITEM_CLASS}
-                    >
-                      <ColumnTypeLabel field={columnFields?.get(column)}>{column}</ColumnTypeLabel>
-                    </DropdownMenuCheckboxItem>,
+          <div
+            ref={attachList}
+            role="group"
+            aria-label="Columns"
+            // `relative` makes the rows' offsets count from the list, for attachList.
+            className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+          >
+            {useSections
+              ? sections.flatMap((section, sectionIdx) => {
+                  const items = normalizeMetadataColumns(section.columns).filter(
+                    (column) => normalizedAvailableColumns.includes(column) && matches(column),
                   );
-                });
-                return out;
-              })
-            : normalizedAvailableColumns.filter(matches).map((column) => (
-                <DropdownMenuCheckboxItem
-                  key={column}
-                  textValue={column}
-                  className={ITEM_CLASS}
-                  checked={normalizedSelectedColumns.includes(column)}
-                  disabled={disabledColumnSet.has(column)}
-                  onCheckedChange={(checked) => {
-                    toggleColumn(column, checked);
-                  }}
-                  onSelect={(event) => {
-                    event.preventDefault();
-                  }}
-                >
-                  <ColumnTypeLabel field={columnFields?.get(column)}>{column}</ColumnTypeLabel>
-                </DropdownMenuCheckboxItem>
-              ))}
+                  if (items.length === 0) return [];
+                  const out: React.ReactNode[] = [];
+                  if (sectionIdx > 0) {
+                    out.push(<DropdownMenuSeparator key={`sep-${String(sectionIdx)}`} />);
+                  }
+                  items.forEach((column) => {
+                    out.push(
+                      <DropdownMenuCheckboxItem
+                        key={`${String(sectionIdx)}-${column}`}
+                        // Type-ahead goes by the column's name, not by a symbol such as "Aa".
+                        textValue={column}
+                        checked={normalizedSelectedColumns.includes(column)}
+                        onCheckedChange={(checked) => {
+                          toggleColumn(column, checked);
+                        }}
+                        onSelect={(event) => {
+                          event.preventDefault();
+                        }}
+                        disabled={(section.disabled ?? false) || disabledColumnSet.has(column)}
+                        style={section.color ? { color: section.color } : undefined}
+                        className={ITEM_CLASS}
+                      >
+                        <ColumnTypeLabel field={columnFields?.get(column)}>
+                          {column}
+                        </ColumnTypeLabel>
+                      </DropdownMenuCheckboxItem>,
+                    );
+                  });
+                  return out;
+                })
+              : normalizedAvailableColumns.filter(matches).map((column) => (
+                  <DropdownMenuCheckboxItem
+                    key={column}
+                    textValue={column}
+                    className={ITEM_CLASS}
+                    checked={normalizedSelectedColumns.includes(column)}
+                    disabled={disabledColumnSet.has(column)}
+                    onCheckedChange={(checked) => {
+                      toggleColumn(column, checked);
+                    }}
+                    onSelect={(event) => {
+                      event.preventDefault();
+                    }}
+                  >
+                    <ColumnTypeLabel field={columnFields?.get(column)}>{column}</ColumnTypeLabel>
+                  </DropdownMenuCheckboxItem>
+                ))}
+          </div>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

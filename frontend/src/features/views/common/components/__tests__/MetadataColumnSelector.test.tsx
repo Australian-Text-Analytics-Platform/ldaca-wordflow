@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { Field, Int64, Utf8 } from 'apache-arrow';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MetadataColumnSelector } from '../MetadataColumnSelector';
 
@@ -164,5 +164,87 @@ describe('MetadataColumnSelector', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: 'untyped' })).toHaveTextContent(
       /^untyped$/,
     );
+  });
+
+  describe('opens on the first ticked column (issue 580)', () => {
+    const columns = Array.from({ length: 40 }, (_, index) => `column_${String(index)}`);
+    /** jsdom has no layout: every row is 20px tall, in the order of the columns. */
+    const layOutRows = () => {
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(20);
+      vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function offsetTop(
+        this: HTMLElement,
+      ) {
+        return columns.indexOf(this.textContent) * 20;
+      });
+    };
+    const open = () => {
+      fireEvent.pointerDown(screen.getByRole('button', { name: /show metadata/i }), { button: 0 });
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('scrolls the columns to the first of several ticked ones, two rows above it', () => {
+      layOutRows();
+      render(
+        <MetadataColumnSelector
+          availableColumns={columns}
+          selectedColumns={['column_35', 'column_22', 'column_30']}
+          onSelectedColumnsChange={vi.fn()}
+        />,
+      );
+
+      open();
+
+      // Row 22 starts at 440px; two rows of 20px show above it.
+      expect(screen.getByRole('group', { name: 'Columns' }).scrollTop).toBe(400);
+    });
+
+    it('keeps Select all outside the scrolling list, and stays at the top with nothing ticked', () => {
+      layOutRows();
+      render(
+        <MetadataColumnSelector
+          availableColumns={columns}
+          selectedColumns={[]}
+          onSelectedColumnsChange={vi.fn()}
+        />,
+      );
+
+      open();
+
+      const list = screen.getByRole('group', { name: 'Columns' });
+      expect(list.scrollTop).toBe(0);
+      expect(within(list).getAllByRole('menuitemcheckbox')).toHaveLength(40);
+      expect(list).not.toContainElement(
+        screen.getByRole('menuitemcheckbox', { name: 'Select all' }),
+      );
+    });
+
+    it('does not move the list when a column is ticked', () => {
+      layOutRows();
+      const Harness = () => {
+        const [selected, setSelected] = useState<string[]>([]);
+        return (
+          <MetadataColumnSelector
+            availableColumns={columns}
+            selectedColumns={selected}
+            onSelectedColumnsChange={setSelected}
+          />
+        );
+      };
+      render(<Harness />);
+
+      open();
+      const list = screen.getByRole('group', { name: 'Columns' });
+      list.scrollTop = 600;
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'column_33' }));
+
+      expect(screen.getByRole('menuitemcheckbox', { name: 'column_33' })).toHaveAttribute(
+        'data-state',
+        'checked',
+      );
+      expect(screen.getByRole('group', { name: 'Columns' }).scrollTop).toBe(600);
+    });
   });
 });
