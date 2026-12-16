@@ -143,25 +143,22 @@ def test_the_schema_puts_the_note_before_the_label() -> None:
 def test_an_answer_gives_each_label_its_note() -> None:
     content = (
         '{"results": ['
-        '{"note": null, "label": "for"},'
-        f'{{"note": "  {NOTE}  ", "label": "Against"}},'
-        '{"note": "", "label": "For"},'
-        '{"note": 7, "label": "For"},'
-        '{"label": "Against"},'
-        '"For"'
+        '{"id": 1, "note": null, "label": "for"},'
+        f'{{"id": 2, "note": "  {NOTE}  ", "label": "Against"}},'
+        '{"id": 3, "note": "", "label": "For"},'
+        '{"id": 4, "note": 7, "label": "For"},'
+        '{"id": 5, "label": "Against"}'
         "]}"
     )
-    labels, notes = align_answers(content, 6, ["For", "Against"])
-    assert labels == ["For", "Against", "For", "For", "Against", "For"]
+    labels, notes = align_answers(content, 5, ["For", "Against"])
+    assert labels == ["For", "Against", "For", "For", "Against"]
     # A missing, blank or non-text note is no note; it never fails the label.
-    assert notes == [None, NOTE, None, None, None, None]
+    assert notes == [None, NOTE, None, None, None]
 
 
-def test_a_plain_labels_answer_is_still_read_and_has_no_notes() -> None:
-    assert align_answers('{"labels": ["For", null]}', 2, ["For", "Against"]) == (
-        ["For", None],
-        [None, None],
-    )
+def test_a_plain_labels_answer_to_one_text_is_still_read_and_has_no_notes() -> None:
+    assert align_answers('{"labels": ["For"]}', 1, ["For", "Against"]) == (["For"], [None])
+    assert align_answers('{"results": ["For"]}', 1, ["For", "Against"]) == (["For"], [None])
 
 
 def test_a_wrong_label_still_fails_whatever_its_note() -> None:
@@ -233,8 +230,8 @@ class _Adapter:
         self.schemas.append(config.labels_schema)
         self.rooms.append(max_completion_tokens(config))
         return (
-            f'{{"results": [{{"note": "{NOTE}", "label": "Against"}}, '
-            '{"note": null, "label": "For"}]}'
+            f'{{"results": [{{"id": 1, "note": "{NOTE}", "label": "Against"}}, '
+            '{"id": 2, "note": null, "label": "For"}]}'
         )
 
     async def list_models(self, api_key) -> list[str]:

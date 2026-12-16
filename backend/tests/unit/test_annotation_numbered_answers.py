@@ -131,11 +131,23 @@ def test_an_entry_with_no_label_is_refused_but_a_null_label_is_not_coded() -> No
     assert notes == [None, None]
 
 
-def test_an_answer_with_no_numbers_is_taken_in_order() -> None:
-    # The plain list of before, or entries with no number: order is all there is.
-    assert align_answers('{"labels": ["Pay", "Image"]}', 2, CLASSES)[0] == ["Pay", "Image"]
-    plain = _answer({"label": "Image"}, {"label": "Pay"})
-    assert align_answers(plain, 2, CLASSES)[0] == ["Image", "Pay"]
+def test_an_answer_with_no_numbers_is_refused_for_several_texts() -> None:
+    # Read by position it could give a text the label of the one beside it,
+    # and nothing would show (issue 579).
+    for content in (
+        '{"labels": ["Pay", "Image"]}',
+        _answer({"label": "Image"}, {"label": "Pay"}),
+        '{"results": ["Image", "Pay"]}',
+    ):
+        with pytest.raises(AnnotationResponseError, match="did not number its entries"):
+            align_answers(content, 2, CLASSES)
+
+
+def test_the_answer_to_a_single_text_needs_no_number() -> None:
+    # One text and one answer: there is nothing to mix it up with.
+    assert align_answers('{"labels": ["Pay"]}', 1, CLASSES)[0] == ["Pay"]
+    assert align_answers(_answer({"label": "Image"}), 1, CLASSES)[0] == ["Image"]
+    assert align_answers(_answer({"id": 1, "label": "Image"}), 1, CLASSES)[0] == ["Image"]
 
 
 @pytest.mark.anyio

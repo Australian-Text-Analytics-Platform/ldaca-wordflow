@@ -383,13 +383,19 @@ def _entries_by_text(entries: list[object]) -> list[object]:
 
     The numbers must be those of the texts, each once (issue 579): an answer
     that repeats a number, leaves one out or gives something that is not a
-    number has lost its place, so it is refused and asked for again. Only an
-    answer in which no entry has an ``id`` at all (a plain list, as before
-    numbering) is taken in the order it came; an ``id`` that is there but
-    unusable is never read as "no number".
+    number has lost its place, so it is refused and asked for again. So is an
+    answer to several texts in which no entry has an ``id`` at all (a plain
+    list, as before numbering): read by position it could give a text the
+    label of the one beside it and nothing would show. Only the answer to a
+    single text needs no number.
     """
 
     if not any(isinstance(entry, dict) and "id" in entry for entry in entries):
+        if len(entries) > 1:
+            raise AnnotationResponseError(
+                "Annotation response did not number its entries, "
+                "so they cannot be matched to the texts"
+            )
         return entries
     numbers = [_entry_number(entry) for entry in entries]
     if sorted(number or 0 for number in numbers) != list(range(1, len(entries) + 1)):

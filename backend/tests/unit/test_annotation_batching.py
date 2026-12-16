@@ -114,7 +114,14 @@ class _StandInProvider:
             )
         self.sent.append(texts)
         report_prompt_tokens(config, prompt_tokens)
-        return json.dumps({"labels": ["positive"] * len(texts)})
+        return json.dumps(
+            {
+                "results": [
+                    {"id": number, "label": "positive"}
+                    for number in range(1, len(texts) + 1)
+                ]
+            }
+        )
 
 
 @pytest.fixture

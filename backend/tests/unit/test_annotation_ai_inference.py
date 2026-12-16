@@ -134,7 +134,7 @@ def test_reasoning_budget_tokens_orders_low_below_high():
 
 def test_align_labels_matches_unicode_casefolds_and_preserves_null() -> None:
     assert align_labels(
-        '{"labels": ["STRASSE", null]}',
+        '{"results": [{"id": 1, "label": "STRASSE"}, {"id": 2, "label": null}]}',
         2,
         ["Straße"],
     ) == ["Straße", None]

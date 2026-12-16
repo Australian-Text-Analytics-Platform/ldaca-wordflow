@@ -174,10 +174,12 @@ each entry of the answer repeats the number of its text before the label
 (`{"results": [{"id": 1, "label": "..."}]}`, issue 579): matched by position
 alone, a model now and then gave a text the label of the one beside it. A
 provider batch accepts only a complete answer whose numbers are those of its
-texts, each once; entries in another order are put back in order, and an
-answer with no numbers at all is read in the order it came. A number that is
-there but unusable (a word, a fraction, null) is never read as "no number",
-and an entry with no label at all is refused, not read as "not coded". Invalid responses
+texts, each once; entries in another order are put back in order. An answer
+to several texts with no numbers at all is refused like any other unreadable
+answer (read by position it could misplace a label unseen); only the answer to
+a single text needs no number. A number that is there but unusable (a word, a
+fraction, null) is refused too, and an entry with no label at all is refused,
+not read as "not coded". Invalid responses
 are retried, then recursively split so a degenerate large reply does not discard
 otherwise valid rows. A terminal provider batch contributes null labels while
 successful batches are still committed, keeping every output row aligned.
