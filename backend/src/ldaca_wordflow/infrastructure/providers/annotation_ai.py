@@ -211,17 +211,24 @@ def build_annotation_system_prompt(
     if notes:
         choice, choices = ("level", "levels") if scale else ("class", "classes")
         parts += [
-            f"- Before you choose a {choice} for a text, decide whether the choice is "
-            f"clear. Write a note only when it is not: the text fits two or more "
-            f"{choices} about equally, fits none of them well, or the definitions do "
-            "not say how to treat it. Most texts need no note.",
+            # The test is another coder, not the model's own certainty: asked
+            # only whether the choice was clear, Qwen4 35B wrote notes for 12 of
+            # 28 unclear made-up texts; asked this way, for 26 to 27, and for
+            # none of 20 clear ones (16 Dec 2026).
+            f"- Before you choose a {choice} for a text, ask whether another careful "
+            f"coder could reasonably choose a different {choice}. If so, write a note. "
+            f"This covers a text that fits two or more {choices}, fits none of them "
+            "well, is too short or vague to judge, depends on irony, an implied "
+            "meaning or a condition, or is of a kind the definitions do not mention. "
+            "If you are unsure whether a note is needed, write it.",
             f"- A note is one sentence of at most {MODEL_NOTE_MAX_WORDS} words, in plain "
             f"words and in the language of the {choice} definitions: name the "
-            f"{choices} in doubt and what decided between them. When the choice is "
-            "clear, the note is null.",
+            f"{choices} in doubt and what decided between them. When no other {choice} "
+            "is a reasonable choice, the note is null.",
             f"- The label must be the {choice} the note settles on.",
+            # Both forms are shown: with only the null form, models copy it.
             '- Respond with ONLY a JSON object of the form {"results": [{"note": null, '
-            '"label": "..."}, ...]}',
+            '"label": "..."}, {"note": "...", "label": "..."}, ...]}',
             '  containing one entry per input text, in the same order, each with "note" '
             'first and then "label". No prose, no markdown.',
         ]

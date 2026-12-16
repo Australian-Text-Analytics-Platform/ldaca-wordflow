@@ -558,10 +558,11 @@ turn it on if you want them to think.
 <h3 id="help-annotation-model-note">Model's note</h3>
 
 **Model's note** is off by default. Turn it on (under **Advanced settings**) to
-ask the model for a short note, of about 20 words, with each label it found
-hard to choose: the text fits two or more codes about equally, fits none of
-them well, or the code descriptions don't say how to treat it. A row with a
-clear label gets no note, so most rows stay empty.
+ask the model for a short note, of about 20 words, with each label that
+another careful coder could reasonably have chosen differently: the text fits
+two or more codes, fits none of them well, is too short or vague to judge,
+depends on irony, an implied meaning or a condition, or is of a kind the code
+descriptions don't mention. A row with a clear label gets no note.
 
 Read the notes to improve the Codebook. Several notes naming the same two
 codes mean their descriptions overlap, or that the codes could be merged or
@@ -590,6 +591,12 @@ The model writes the note before it chooses the label, so the label follows
 the note. This is a small extra step of reasoning: with **Model's note** on, a
 few labels can differ from a Run without it, with **Thinking** on or off. The
 notes also add output tokens, so a Run costs a little more.
+
+How many notes you get depends on the texts, the Codebook and the model. On
+made-up test texts, a mid-sized local model wrote a note for almost every
+unclear text and for none of the clear ones; a small one wrote either no notes
+at all or a note on every row. If a model you trust for labels writes no
+notes on texts you find unclear, try a larger model.
 
 Treat a note like a colleague's margin note, not as the reason. It is the
 model's own account and can be wrong, a wrong label can come with no note at

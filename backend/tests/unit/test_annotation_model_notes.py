@@ -102,19 +102,23 @@ def test_the_prompt_asks_for_a_note_before_the_label_only_when_ticked() -> None:
     assert "note" not in plain
 
     noted = build_annotation_system_prompt("Classify", CLASSES, notes=True)
-    assert "Write a note only when it is not" in noted
+    assert "another careful coder could reasonably choose a different class" in noted
+    assert "If you are unsure whether a note is needed, write it." in noted
+    # Both forms of an entry are shown, so the model does not copy the null one.
+    assert '{"note": null, "label": "..."}, {"note": "...", "label": "..."}' in noted
     assert "at most 20 words" in noted
     assert "The label must be the class the note settles on." in noted
-    assert '{"results": [{"note": null, "label": "..."}, ...]}' in noted
+    assert '{"results": [{"note": null, "label": "..."}, ' in noted
     assert '"note" first and then "label"' in noted
     assert '{"labels": [...]}' not in noted
     # The rules come after the classes, like the other answer rules.
-    assert noted.index("- For: Supports") < noted.index("Write a note only")
+    assert noted.index("- For: Supports") < noted.index("another careful coder")
 
 
 def test_a_scale_prompt_speaks_of_levels() -> None:
     noted = build_annotation_system_prompt("Rate", CLASSES, scale=True, notes=True)
-    assert "fits two or more levels about equally" in noted
+    assert "fits two or more levels" in noted
+    assert "choose a different level" in noted
     assert "The label must be the level the note settles on." in noted
 
 
@@ -218,7 +222,7 @@ async def test_a_batch_keeps_notes_only_when_the_request_asked(asked: bool) -> N
     )
     assert labels == ["Against", "For"]
     assert notes == ([NOTE, None] if asked else [None, None])
-    assert ("Write a note only" in adapter.systems[0]) is asked
+    assert ("write a note" in adapter.systems[0]) is asked
     assert ("results" in adapter.schemas[0]["properties"]) is asked
 
 

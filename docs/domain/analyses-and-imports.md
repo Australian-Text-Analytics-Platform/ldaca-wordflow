@@ -182,7 +182,10 @@ a later Run All likewise replaces the earlier Run All.
 
 **Model's note** (request field `notes`, off by default and left out of the
 stored request when off) asks the model for a note of at most 20 words with
-each label it found hard to choose. The rules and the answer shape
+each label another careful coder could reasonably have chosen differently
+(two or more codes fit, none fits well, the text is too short or vague,
+irony or a condition, a kind of text the definitions don't mention; when
+unsure it writes the note). The rules and the answer shape
 (`{"results": [{"note": null, "label": "..."}]}`, note first so the label
 follows it) go in the system prompt, not in the Codebook; an adapter that
 sends a JSON schema sends the matching one. A note is null for a clear label.

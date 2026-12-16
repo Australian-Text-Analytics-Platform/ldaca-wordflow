@@ -291,7 +291,8 @@ _Avoid_: class descriptions, class-description node
 
 **Model's Note**:
 A note of at most 20 words that an AI Annotation model writes beside a label
-it found hard to choose; clear labels get none. Off by default (Advanced
+another careful coder could reasonably have chosen differently; clear labels
+get none. Off by default (Advanced
 settings). Preview shows notes without saving them; Run All keeps them in the
 text column `<annotation column>_model_note`. A note belongs to the label
 beside it: a Run rewrites the note cell of every row it labels, a Run without
