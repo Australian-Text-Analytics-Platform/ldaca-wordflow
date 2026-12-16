@@ -81,6 +81,12 @@ interface EChartsViewProps {
   className?: string;
   testId?: string;
   toolbarStart?: ReactNode;
+  /**
+   * Horizontal bars: the points run down the side, so zoom and the slider
+   * follow the vertical axis, bars fit the height, and Up and Down move
+   * between points.
+   */
+  orientation?: 'vertical' | 'horizontal';
 }
 
 const FULL_ZOOM: EChartsZoomRange = { start: 0, end: 100 };
@@ -122,6 +128,8 @@ const zoomFromEvent = (event: EChartsDataZoomEvent): EChartsZoomRange | null => 
 };
 
 const PLOT_WIDTH_ALLOWANCE = 90;
+/** Height the axis title and margins take from a horizontal chart's plot. */
+const PLOT_HEIGHT_ALLOWANCE = 60;
 
 type SeriesOption = Record<string, unknown>;
 
@@ -153,7 +161,9 @@ function EChartsInstance({
   className,
   testId,
   toolbarStart,
+  orientation = 'vertical',
 }: EChartsViewProps) {
+  const horizontal = orientation === 'horizontal';
   const plotRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<EChartsType | null>(null);
   const selectRef = useRef(onSelect);
@@ -250,13 +260,15 @@ function EChartsInstance({
     };
   }, []);
 
-  // Bars fit the chart's width (issues 225, 226). The axis labels and margins
-  // take about PLOT_WIDTH_ALLOWANCE pixels of the element's width.
+  // Bars fit the chart's width (issues 225, 226), or its height when they run
+  // across. The axis labels and margins take about PLOT_WIDTH_ALLOWANCE
+  // pixels of the element's width.
   const bars = fitBarsLabel ? barSeries(option) : [];
+  const barRoom = horizontal ? height - PLOT_HEIGHT_ALLOWANCE : plotWidth - PLOT_WIDTH_ALLOWANCE;
   const barFit =
     bars.length > 0 && plotWidth > 0
       ? fitBars({
-          plotWidth: plotWidth - PLOT_WIDTH_ALLOWANCE,
+          plotWidth: barRoom,
           pointCount,
           seriesCount: bars.length,
           stacked: bars.some((series) => series.stack !== undefined),
@@ -289,7 +301,7 @@ function EChartsInstance({
           {
             id: 'wordflow-inside-zoom',
             type: 'inside',
-            xAxisIndex: 0,
+            ...(horizontal ? { yAxisIndex: 0 } : { xAxisIndex: 0 }),
             start: currentZoom.start,
             end: currentZoom.end,
             maxSpan,
@@ -303,13 +315,22 @@ function EChartsInstance({
           {
             id: 'wordflow-slider-zoom',
             type: 'slider',
-            xAxisIndex: 0,
             start: currentZoom.start,
             end: currentZoom.end,
             maxSpan,
             filterMode: 'none',
-            bottom: 4,
-            height: 20,
+            // Beside a horizontal chart, with no overview of the values.
+            ...(horizontal
+              ? {
+                  yAxisIndex: 0,
+                  orient: 'vertical',
+                  right: 4,
+                  top: 20,
+                  bottom: 40,
+                  width: 20,
+                  showDataShadow: false,
+                }
+              : { xAxisIndex: 0, bottom: 4, height: 20 }),
             showDetail: false,
             brushSelect: false,
             // Theme tokens so the slider stands out in light and dark (issue 213).
@@ -338,7 +359,7 @@ function EChartsInstance({
       },
       { notMerge: true, lazyUpdate: false },
     );
-  }, [ariaLabel, option, maxSpan]);
+  }, [ariaLabel, option, maxSpan, horizontal]);
 
   const moveActivePoint = (nextIndex: number) => {
     if (pointCount <= 0) return;
@@ -355,10 +376,13 @@ function EChartsInstance({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'ArrowLeft') {
+    // Horizontal bars list the points from the top down.
+    const previousKey = horizontal ? 'ArrowUp' : 'ArrowLeft';
+    const nextKey = horizontal ? 'ArrowDown' : 'ArrowRight';
+    if (event.key === previousKey) {
       event.preventDefault();
       moveActivePoint(activeIndex - 1);
-    } else if (event.key === 'ArrowRight') {
+    } else if (event.key === nextKey) {
       event.preventDefault();
       moveActivePoint(activeIndex + 1);
     } else if (event.key === 'Home') {
@@ -451,7 +475,7 @@ function EChartsInstance({
         role="group"
         aria-roledescription="interactive chart"
         aria-label={ariaLabel}
-        aria-description="Use Left and Right Arrow to inspect points, Enter or Space to select one, and Shift+Enter to select the points between it and the last one selected."
+        aria-description={`Use ${horizontal ? 'Up and Down' : 'Left and Right'} Arrow to inspect points, Enter or Space to select one, and Shift+Enter to select the points between it and the last one selected.`}
         tabIndex={0}
         onKeyDown={handleKeyDown}
         style={{ height: `${String(height)}px` }}
@@ -460,8 +484,10 @@ function EChartsInstance({
       {barFit?.maxVisiblePoints ? (
         <p className="mt-1 text-label-secondary text-description">
           Too many {fitBarsLabel} to show as bars at once, so the chart shows up to{' '}
-          {barFit.maxVisiblePoints.toLocaleString()} of {pointCount.toLocaleString()}. Drag the
-          slider under the chart to see the others, or choose Line or Area to see them all.
+          {barFit.maxVisiblePoints.toLocaleString()} of {pointCount.toLocaleString()}.{' '}
+          {horizontal
+            ? 'Drag the slider beside the chart to see the others.'
+            : 'Drag the slider under the chart to see the others, or choose Line or Area to see them all.'}
         </p>
       ) : null}
       {/* Clicking and Shift-clicking replace the Select range button (issue 224). */}

@@ -2,8 +2,10 @@ import { COMPACT_NODE_ZOOM_THRESHOLD, type GraphLayout } from './graphLayout';
 
 /**
  * Fit view never zooms out past this, so compact card names stay readable
- * (about 9px on screen). A graph too large to fit shows its start instead,
- * and scrolling pans to the rest (issue 345).
+ * (about 9px on screen). A graph too large to fit shows its start instead:
+ * its first column of Data Blocks, which a left-to-right layout puts at the
+ * left edge and often halfway down (issue 345, issue 575). Scrolling pans to
+ * the rest.
  */
 export const FIT_MIN_ZOOM = 0.35;
 const FIT_MAX_ZOOM = 1;
@@ -60,6 +62,47 @@ const placeAxis = (start: number, length: number, zoom: number, paneLength: numb
     ? inset + (paneLength - inset) / 2 - (start + length / 2) * zoom
     : inset + FIT_EDGE_MARGIN_PX - start * zoom;
 
+/**
+ * The vertical extent of the graph's first column: the Data Blocks no other
+ * block feeds, which the layout centres on one shared x at the left edge.
+ */
+const firstColumnExtent = (layout: GraphLayout): { y: number; height: number } | null => {
+  const blocks: { centreX: number; top: number; bottom: number }[] = [];
+  for (const [id, position] of layout.positions) {
+    const size = layout.sizes.get(id);
+    if (!size) continue;
+    blocks.push({
+      centreX: position.x + size.width / 2,
+      top: position.y,
+      bottom: position.y + size.height,
+    });
+  }
+  if (blocks.length === 0) return null;
+  const firstX = Math.min(...blocks.map((block) => block.centreX));
+  const column = blocks.filter((block) => block.centreX <= firstX + 1);
+  const top = Math.min(...column.map((block) => block.top));
+  return { y: top, height: Math.max(...column.map((block) => block.bottom)) - top };
+};
+
+/**
+ * Places the graph top to bottom. A graph that fits is centred. A taller one
+ * is placed on its first column, because the corner of a graph that fans out
+ * to the right is empty and showed a blank pane (issue 575): the column is
+ * centred, or starts at its first Data Block when it is too tall itself, and
+ * the view never runs past the top or bottom of the graph.
+ */
+const placeRows = (layout: GraphLayout, bounds: Bounds, zoom: number, paneHeight: number) => {
+  const room = paneHeight - 2 * FIT_EDGE_MARGIN_PX;
+  const column = firstColumnExtent(layout);
+  if (!column || bounds.height * zoom <= room) {
+    return placeAxis(bounds.y, bounds.height, zoom, paneHeight);
+  }
+  const onColumn = placeAxis(column.y, column.height, zoom, paneHeight);
+  const graphTopAtEdge = FIT_EDGE_MARGIN_PX - bounds.y * zoom;
+  const graphBottomAtEdge = paneHeight - FIT_EDGE_MARGIN_PX - (bounds.y + bounds.height) * zoom;
+  return Math.min(graphTopAtEdge, Math.max(graphBottomAtEdge, onColumn));
+};
+
 /** The pane to the right of the control rail. */
 const fitArea = (pane: PaneSize): PaneSize => ({
   width: Math.max(1, pane.width - CONTROL_RAIL_INSET_PX),
@@ -87,7 +130,7 @@ export const fitGraphViewport = (
       compact: false,
       viewport: {
         x: placeAxis(full.x, full.width, fullZoom, pane.width, CONTROL_RAIL_INSET_PX),
-        y: placeAxis(full.y, full.height, fullZoom, pane.height),
+        y: placeRows(layouts.full, full, fullZoom, pane.height),
         zoom: fullZoom,
       },
     };
@@ -101,7 +144,7 @@ export const fitGraphViewport = (
     compact: true,
     viewport: {
       x: placeAxis(compact.x, compact.width, zoom, pane.width, CONTROL_RAIL_INSET_PX),
-      y: placeAxis(compact.y, compact.height, zoom, pane.height),
+      y: placeRows(layouts.compact, compact, zoom, pane.height),
       zoom,
     },
   };

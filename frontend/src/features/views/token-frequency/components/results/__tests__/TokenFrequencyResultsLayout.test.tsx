@@ -990,4 +990,200 @@ describe('Token frequency result layouts', () => {
     expect(referenceBadge).toHaveStyle({ backgroundColor: '#2563eb' });
     expect(studyBadge).toHaveStyle({ backgroundColor: '#dc2626' });
   });
+  describe('Juxtorpus minimum uses (issue 565)', () => {
+    const nodeA = buildNodeResult({ nodeId: 'node-a', displayName: 'Letters' });
+    const nodeB = buildNodeResult({ nodeId: 'node-b', displayName: 'Speeches' });
+    /**
+     * No word reaches the old limit of 11 uses. 30 words are used 4 times,
+     * mostly in Reference; 30 mostly in Study; 100 once in Reference.
+     */
+    const pairStatistics = (referenceTotal: number, studyTotal: number) => [
+      ...Array.from({ length: 30 }, (_, i) =>
+        buildStatistic({
+          token: `ref${String(i)}`,
+          freq_reference: 4,
+          freq_study: 1,
+          log_ratio: -(i + 1) / 10,
+          reference_total: referenceTotal,
+          study_total: studyTotal,
+        }),
+      ),
+      ...Array.from({ length: 30 }, (_, i) =>
+        buildStatistic({
+          token: `study${String(i)}`,
+          freq_reference: 1,
+          freq_study: 4,
+          log_ratio: (i + 1) / 10,
+          reference_total: referenceTotal,
+          study_total: studyTotal,
+        }),
+      ),
+      ...Array.from({ length: 100 }, (_, i) =>
+        buildStatistic({
+          token: `once${String(i)}`,
+          freq_reference: 1,
+          freq_study: 0,
+          log_ratio: -1,
+          reference_total: referenceTotal,
+          study_total: studyTotal,
+        }),
+      ),
+    ];
+    const comparativeProps = {
+      ...baseUnifiedSectionProps,
+      normalizedNodeResults: [nodeA, nodeB],
+      nodeDisplayResults: [nodeA, nodeB],
+      lastCompareNodeIds: ['node-a', 'node-b'],
+      getColorForNode: (_nodeId: string, index?: number) => (index === 0 ? '#7c3aed' : '#92400e'),
+      statistics: pairStatistics(10_000, 10_000),
+      // A 20-word cloud: ten words at each end.
+      effectiveTokenLimit: 10,
+    };
+
+    it('places a small pair’s words automatically and says what each end needs', async () => {
+      const user = userEvent.setup();
+      render(<TokenFrequencyUnifiedTokenSection {...comparativeProps} />);
+
+      expect(screen.getByRole('group', { name: 'Show words used at least' })).toBeInTheDocument();
+      // Each box is labelled with its Data Block's name, in its colour.
+      expect(screen.getByTitle('Letters')).toHaveStyle({ color: '#7c3aed' });
+      expect(screen.getByTitle('Speeches')).toHaveStyle({ color: '#92400e' });
+      const reference = screen.getByLabelText('times in Letters');
+      expect(reference).toHaveValue(null);
+      expect(reference).toHaveAttribute('placeholder', '4');
+      expect(screen.getByLabelText('times in Speeches')).toHaveAttribute('placeholder', '4');
+      expect(reference).toHaveAccessibleDescription(
+        'Words used relatively more in Letters show only if used at least 4 times in it (400 per million words). 30 of the 130 such words reach this. Chosen automatically for the sizes of the two Data Blocks.',
+      );
+      expect(screen.getByLabelText('times in Speeches')).toHaveAccessibleDescription(
+        /^Words used relatively more in Speeches show only if used at least 4 times/,
+      );
+      await user.hover(reference);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        'Words used relatively more in Letters show only if used at least 4 times in it',
+      );
+      const cloud = screen.getByTestId('mock-wordcloud');
+      expect(within(cloud).getAllByText(/^ref/)).toHaveLength(10);
+      expect(within(cloud).getAllByText(/^study/)).toHaveLength(10);
+      expect(within(cloud).queryByText(/^once/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Automatic' })).not.toBeInTheDocument();
+    });
+
+    it('orders the boxes like the Data Block cards above', async () => {
+      const user = userEvent.setup();
+      const onDownloadWordCloud = vi.fn();
+      render(
+        <TokenFrequencyUnifiedTokenSection
+          {...comparativeProps}
+          nodeDisplayResults={[nodeB, nodeA]}
+          onDownloadWordCloud={onDownloadWordCloud}
+        />,
+      );
+
+      const group = screen.getByRole('group', { name: 'Show words used at least' });
+      expect(
+        within(group)
+          .getAllByRole('spinbutton')
+          .map((box) => box.id),
+      ).toEqual(['juxtorpus-min-uses-study', 'juxtorpus-min-uses-reference']);
+      expect(
+        within(group)
+          .getAllByTitle(/^(Letters|Speeches)$/)
+          .map((name) => name.textContent),
+      ).toEqual(['Speeches', 'Letters']);
+      await user.click(screen.getByRole('button', { name: 'Download word cloud' }));
+      expect(onDownloadWordCloud.mock.calls.at(-1)?.[2]?.header).toContainEqual({
+        label: 'Show words used at least',
+        value: '4 times in Speeches (automatic), 4 times in Letters (automatic)',
+      });
+    });
+
+    it('suggests checking low minimums and outlines their boxes', () => {
+      render(<TokenFrequencyUnifiedTokenSection {...comparativeProps} />);
+
+      const card = screen.getByRole('status');
+      expect(card).toHaveTextContent('Few uses can be chance.');
+      expect(card).toHaveTextContent('Words at both ends need only 4 uses.');
+      expect(screen.getByLabelText('times in Letters')).toHaveAttribute(
+        'data-nudge-target',
+        'juxtorpus-min-uses-reference',
+      );
+    });
+
+    it('names both sizes when one Data Block is much larger', () => {
+      render(
+        <TokenFrequencyUnifiedTokenSection
+          {...comparativeProps}
+          statistics={pairStatistics(5_000, 1_000_000)}
+        />,
+      );
+
+      const card = screen.getByRole('status');
+      expect(card).toHaveTextContent('The Data Blocks differ greatly in size.');
+      expect(card).toHaveTextContent(
+        'Speeches has 1,000,000 words, 200 times the 5,000 in Letters.',
+      );
+    });
+
+    it('applies a typed minimum to its end on Enter, and Automatic goes back', async () => {
+      const user = userEvent.setup();
+      render(<TokenFrequencyUnifiedTokenSection {...comparativeProps} />);
+
+      const reference = screen.getByLabelText('times in Letters');
+      await user.type(reference, '1{Enter}');
+      expect(reference).toHaveAccessibleDescription(
+        'Words used relatively more in Letters show only if used at least once in it (100 per million words). 130 of the 130 such words reach this. Set by hand; automatic would be 4.',
+      );
+      expect(screen.getByLabelText('times in Speeches')).toHaveAccessibleDescription(
+        /at least 4 times in it.*Chosen automatically/,
+      );
+
+      await user.clear(reference);
+      await user.type(reference, '5');
+      await user.tab();
+      expect(
+        within(screen.getByTestId('mock-wordcloud')).queryByText(/^ref/),
+      ).not.toBeInTheDocument();
+      await user.type(screen.getByLabelText('times in Speeches'), '5{Enter}');
+      expect(screen.getByText(/No word is used often enough at either end/)).toBeInTheDocument();
+      expect(screen.queryByTestId('mock-wordcloud')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Automatic' }));
+      expect(reference).toHaveValue(null);
+      expect(screen.getByLabelText('times in Speeches')).toHaveValue(null);
+      expect(screen.getByTestId('mock-wordcloud')).toBeInTheDocument();
+    });
+
+    it('refuses a minimum that is not a whole number of 1 or more', async () => {
+      const user = userEvent.setup();
+      render(<TokenFrequencyUnifiedTokenSection {...comparativeProps} />);
+
+      await user.type(screen.getByLabelText('times in Speeches'), '0{Enter}');
+      expect(
+        screen.getByText(
+          'Enter a whole number of 1 or more, or leave the box empty for automatic.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText('times in Speeches')).toHaveAccessibleDescription(
+        /at least 4 times in it.*Chosen automatically/,
+      );
+    });
+
+    it('names both minimums in the downloaded cloud', async () => {
+      const user = userEvent.setup();
+      const onDownloadWordCloud = vi.fn();
+      render(
+        <TokenFrequencyUnifiedTokenSection
+          {...comparativeProps}
+          onDownloadWordCloud={onDownloadWordCloud}
+        />,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Download word cloud' }));
+      expect(onDownloadWordCloud.mock.calls.at(-1)?.[2]?.header).toContainEqual({
+        label: 'Show words used at least',
+        value: '4 times in Letters (automatic), 4 times in Speeches (automatic)',
+      });
+    });
+  });
 });

@@ -342,3 +342,62 @@ def test_workspace_archive_round_trip_preserves_tabs(tmp_path: Path) -> None:
         restored = client.get(f"/api/workspaces/{imported_id}/tabs")
         assert restored.status_code == 200
         assert restored.json() == [original]
+
+
+def test_legend_colours_are_saved_with_the_tab_and_kept_on_reopen(tmp_path: Path) -> None:
+    """Chosen legend colours survive closing the Project (issue 557)."""
+
+    with _client(tmp_path) as client:
+        unsafe = _unsafe_headers(client)
+        workspace_id, _ = _create_open_workspace(client, unsafe)
+        tabs = {
+            kind: client.post(
+                f"/api/workspaces/{workspace_id}/tabs",
+                json={"kind": kind, "name": kind},
+                headers=unsafe,
+            ).json()
+            for kind in ("topic_modeling", "sequential", "concordance")
+        }
+        colours = {"party": {"value:Labor": "#d62728", "missing:": "#7f7f7f"}}
+        for kind, tab in tabs.items():
+            saved = client.patch(
+                f"/api/workspaces/{workspace_id}/tabs/{tab['id']}",
+                json={"kind": kind, "legend_colors": colours},
+                headers=unsafe,
+            )
+            assert saved.status_code == 200, saved.text
+            assert saved.json()["settings"]["legend_colors"] == colours
+
+        bad = client.patch(
+            f"/api/workspaces/{workspace_id}/tabs/{tabs['concordance']['id']}",
+            json={"kind": "concordance", "legend_colors": {"terms": {"tax": "red"}}},
+            headers=unsafe,
+        )
+        assert bad.status_code == 422
+        refused = client.patch(
+            f"/api/workspaces/{workspace_id}/tabs/{tabs['concordance']['id']}",
+            json={"kind": "quotation", "legend_colors": colours},
+            headers=unsafe,
+        )
+        assert refused.status_code in {400, 422}
+
+        assert client.delete(
+            f"/api/workspaces/{workspace_id}/open", headers=unsafe
+        ).status_code == 204
+        assert client.put(
+            f"/api/workspaces/{workspace_id}/open", headers=unsafe
+        ).status_code == 200
+        reopened = {
+            tab["kind"]: tab
+            for tab in client.get(f"/api/workspaces/{workspace_id}/tabs").json()
+        }
+        for kind in tabs:
+            assert reopened[kind]["settings"]["legend_colors"] == colours
+
+        cleared = client.patch(
+            f"/api/workspaces/{workspace_id}/tabs/{tabs['sequential']['id']}",
+            json={"kind": "sequential", "legend_colors": {}},
+            headers=unsafe,
+        )
+        assert cleared.status_code == 200
+        assert "legend_colors" not in cleared.json()["settings"]

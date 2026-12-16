@@ -14,6 +14,8 @@ vi.mock('@/components/help/HelpIcon', () => ({ default: () => null }));
 const queryWorkspaceSqlTable = vi.hoisted(() => vi.fn());
 const setCell = vi.hoisted(() => vi.fn());
 const setPagination = vi.hoisted(() => vi.fn());
+// Text columns a test adds to the Data Block, such as the AI explanations.
+const extraTextColumns = vi.hoisted(() => ({ value: [] as string[] }));
 const nodePageRows = vi.hoisted(() => ({
   value: [
     {
@@ -49,6 +51,7 @@ vi.mock('../../hooks/useAnnotationNodePage', () => ({
           'reviewer',
           'username',
           'record_id',
+          ...extraTextColumns.value,
         ],
         schema: [
           {
@@ -61,6 +64,7 @@ vi.mock('../../hooks/useAnnotationNodePage', () => ({
           { name: 'reviewer', field: new Field('reviewer', new Utf8()) },
           { name: 'username', field: new Field('username', new Utf8()) },
           { name: 'record_id', field: new Field('record_id', new Int64()) },
+          ...extraTextColumns.value.map((name) => ({ name, field: new Field(name, new Utf8()) })),
         ],
       },
       isLoading: false,
@@ -108,15 +112,18 @@ function ManualResults(
     | 'onReliabilityMetricChange'
     | 'tableHeight'
     | 'onTableHeightChange'
+    | 'explanations'
   >,
 ) {
   const [comparisonColumns, setComparisonColumns] = useState(['reviewer']);
   const [metadataColumns, setMetadataColumns] = useState<string[]>([]);
   const [reliabilityMetric, setReliabilityMetric] =
     useState<IntercoderReliabilityMetric>('cohens_kappa');
+  const [explanationsShown, setExplanationsShown] = useState(false);
   return (
     <AnnotationResultsPanel
       {...props}
+      explanations={{ shown: explanationsShown, onShownChange: setExplanationsShown }}
       comparisonColumns={comparisonColumns}
       onComparisonColumnsChange={setComparisonColumns}
       metadataColumns={metadataColumns}
@@ -238,6 +245,7 @@ describe('AnnotationResultsPanel', () => {
     window.HTMLElement.prototype.scrollIntoView = vi.fn();
     queryWorkspaceSqlTable.mockReset();
     setCell.mockReset();
+    extraTextColumns.value = [];
     setCell.mockResolvedValue(undefined);
     setPagination.mockReset();
     codebooks.codes = { classes: ['covid', 'job'] };
@@ -407,7 +415,11 @@ describe('AnnotationResultsPanel', () => {
     );
     expect(screen.queryByRole('button', { name: 'Use as example' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Compare to' }));
-    expect(screen.queryByRole('menuitemcheckbox', { name: 'correction' })).not.toBeInTheDocument();
+    // Listed and greyed out, not left out (Chao, 16 Dec 2026).
+    expect(screen.getByRole('menuitemcheckbox', { name: 'correction' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Show metadata' }));
     expect(screen.queryByRole('menuitemcheckbox', { name: 'correction' })).not.toBeInTheDocument();
@@ -416,7 +428,7 @@ describe('AnnotationResultsPanel', () => {
     await user.click(screen.getByRole('option', { name: 'job' }));
 
     await waitFor(() => {
-      expect(setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'job');
+      expect(setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'job', ['covid', 'job']);
     });
   });
 
@@ -590,7 +602,7 @@ describe('AnnotationResultsPanel', () => {
     await user.click(screen.getByRole('option', { name: 'job' }));
 
     await waitFor(() => {
-      expect(setCell).toHaveBeenCalledWith('node-1', 'annotation', 0, 'job');
+      expect(setCell).toHaveBeenCalledWith('node-1', 'annotation', 0, 'job', ['covid', 'job']);
       expect(
         screen.getByRole('button', {
           name: 'Cohen’s Kappa 0.000 for annotation versus reviewer',
@@ -710,7 +722,7 @@ describe('AnnotationResultsPanel', () => {
       await user.click(screen.getByRole('combobox', { name: 'Class for row 1' }));
       await user.click(screen.getByRole('option', { name: 'job' }));
       await waitFor(() => {
-        expect(setCell).toHaveBeenCalledWith('node-1', 'annotation', 0, 'job');
+        expect(setCell).toHaveBeenCalledWith('node-1', 'annotation', 0, 'job', ['covid', 'job']);
       });
 
       chooseCodebook('wider');
@@ -748,5 +760,179 @@ describe('AnnotationResultsPanel', () => {
     expect(screen.getByText('Other')).toHaveAttribute('title', explanation);
     await user.click(classSelect);
     expect(screen.getByRole('option', { name: 'P' })).toHaveAttribute('title', explanation);
+  });
+
+  describe('AI explanation (issues 430, 585)', () => {
+    beforeEach(() => {
+      extraTextColumns.value = ['annotation___explanation'];
+      queryWorkspaceSqlTable.mockResolvedValue({ columns: [], rows: [], hasNext: false });
+      setCell.mockResolvedValue(undefined);
+    });
+
+    it("empties the row's note when a label is changed by hand", async () => {
+      const user = userEvent.setup();
+      renderPanel();
+
+      await user.click(screen.getByRole('combobox', { name: 'Class for row 1' }));
+      await user.click(screen.getByRole('option', { name: 'job' }));
+
+      await waitFor(() => {
+        expect(setCell).toHaveBeenCalledWith(
+          'node-1',
+          'annotation',
+          0,
+          'job',
+          ['covid', 'job'],
+          'annotation___explanation',
+        );
+      });
+    });
+
+    it('leaves the note alone when a correction is chosen', async () => {
+      const user = userEvent.setup();
+      renderPanel('correction');
+
+      await user.click(screen.getByRole('combobox', { name: 'Correction for row 1' }));
+      await user.click(screen.getByRole('option', { name: 'job' }));
+
+      await waitFor(() => {
+        expect(setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'job', ['covid', 'job']);
+      });
+    });
+
+    it('empties the note of a correction column that a Run once annotated', async () => {
+      const user = userEvent.setup();
+      extraTextColumns.value = ['annotation___explanation', 'correction___explanation'];
+      renderPanel('correction');
+
+      await user.click(screen.getByRole('combobox', { name: 'Correction for row 1' }));
+      await user.click(screen.getByRole('option', { name: 'job' }));
+
+      await waitFor(() => {
+        expect(setCell).toHaveBeenCalledWith(
+          'node-1',
+          'correction',
+          0,
+          'job',
+          ['covid', 'job'],
+          'correction___explanation',
+        );
+      });
+    });
+
+    it('offers the explanations column neither as a code column nor as metadata', async () => {
+      const user = userEvent.setup();
+      renderPanel();
+
+      await user.click(screen.getByRole('button', { name: 'Compare to' }));
+      expect(screen.getByRole('menuitemcheckbox', { name: 'username' })).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemcheckbox', { name: 'annotation___explanation' }),
+      ).not.toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      // Each text already carries its own explanation.
+      await user.click(screen.getByRole('button', { name: 'Show metadata' }));
+      expect(screen.getByRole('menuitemcheckbox', { name: 'username' })).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemcheckbox', { name: 'annotation___explanation' }),
+      ).not.toBeInTheDocument();
+    });
+
+    const EXPLANATION = 'Fits covid and job; the vaccine decided.';
+    const withExplanations = () => {
+      nodePageRows.value = [
+        { ...nodePageRows.value[0], annotation___explanation: EXPLANATION },
+        {
+          ...nodePageRows.value[0],
+          __wordflow_annotation_source_row_index: 1,
+          text: 'A plain one',
+          annotation___explanation: null,
+        },
+      ];
+    };
+
+    it('marks a text that has an explanation with an info icon, not a column', () => {
+      withExplanations();
+      renderPanel();
+
+      expect(
+        screen.getAllByRole('button', { name: `AI explanation: ${EXPLANATION}` }),
+      ).toHaveLength(1);
+      expect(
+        screen.queryByRole('columnheader', { name: /___explanation/ }),
+      ).not.toBeInTheDocument();
+      // Hidden until asked for.
+      expect(screen.queryByTestId('ai-explanation')).not.toBeInTheDocument();
+    });
+
+    it('shows the explanation when the info icon has the keyboard focus', async () => {
+      const user = userEvent.setup();
+      withExplanations();
+      renderPanel();
+
+      await user.tab();
+      while (
+        document.activeElement?.getAttribute('aria-label')?.startsWith('AI explanation') !== true
+      ) {
+        await user.tab();
+      }
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(EXPLANATION);
+    });
+
+    it('shows every explanation under its text from the header button, and hides them again', async () => {
+      const user = userEvent.setup();
+      withExplanations();
+      renderPanel();
+
+      await user.click(screen.getByRole('button', { name: 'Show AI explanations' }));
+
+      const shown = screen.getAllByTestId('ai-explanation');
+      expect(shown).toHaveLength(1);
+      expect(shown[0]).toHaveTextContent(EXPLANATION);
+      // Under its own text, in the same cell.
+      expect(
+        within(screen.getByRole('cell', { name: /Example/ })).getByTestId('ai-explanation'),
+      ).toBe(shown[0]);
+      expect(screen.queryByRole('button', { name: /^AI explanation:/ })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Hide AI explanations' }));
+      expect(screen.queryByTestId('ai-explanation')).not.toBeInTheDocument();
+    });
+
+    it('has no header button when the Data Block has no explanations column', () => {
+      extraTextColumns.value = [];
+      renderPanel();
+
+      expect(
+        screen.queryByRole('button', { name: 'Show AI explanations' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("stops showing a row's explanation once its label is changed by hand", async () => {
+      const user = userEvent.setup();
+      withExplanations();
+      renderPanel();
+      await user.click(screen.getByRole('button', { name: 'Show AI explanations' }));
+      expect(screen.getByTestId('ai-explanation')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('combobox', { name: 'Class for row 1' }));
+      await user.click(screen.getByRole('option', { name: 'job' }));
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('ai-explanation')).not.toBeInTheDocument();
+      });
+    });
+
+    it("lists a row's explanation in the row viewer", async () => {
+      const user = userEvent.setup();
+      withExplanations();
+      renderPanel();
+
+      await user.click(screen.getByRole('button', { name: 'View row 1' }));
+
+      const viewer = await screen.findByRole('dialog');
+      expect(within(viewer).getByText('AI explanation')).toBeInTheDocument();
+      expect(within(viewer).getByText(EXPLANATION)).toBeInTheDocument();
+    });
   });
 });

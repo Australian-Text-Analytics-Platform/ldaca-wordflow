@@ -5,6 +5,25 @@ export type ClientOptions = {
 };
 
 /**
+ * AddCategoryColumnNodeEditRequest
+ *
+ * Add one empty category column: a new annotation or correction column.
+ *
+ * The column starts with no values in its order; ``set_cell`` and Annotation
+ * Run All add them as labels are written.
+ */
+export type AddCategoryColumnNodeEditRequest = {
+    /**
+     * Column
+     */
+    column: string;
+    /**
+     * Kind
+     */
+    kind?: 'add_category_column';
+};
+
+/**
  * AiDefaultModelUpdate
  *
  * Set one provider's default model, or remove it with null.
@@ -299,6 +318,10 @@ export type AnnotationAnalysisRequest = {
      */
     node_id: string;
     /**
+     * Notes
+     */
+    notes?: 'unclear' | 'all' | null;
+    /**
      * Outside Scale
      */
     outside_scale?: Array<string>;
@@ -414,6 +437,10 @@ export type AnnotationAnalysisSubmission = {
      * Node Id
      */
     node_id: string;
+    /**
+     * Notes
+     */
+    notes?: 'unclear' | 'all' | null;
     /**
      * Outside Scale
      */
@@ -613,6 +640,10 @@ export type AnnotationPreviewLabel = {
      */
     label: string | null;
     /**
+     * Note
+     */
+    note?: string | null;
+    /**
      * Row Index
      */
     row_index: number;
@@ -636,6 +667,12 @@ export type AnnotationPreviewLabels = {
      */
     labels: {
         [key: string]: string | null;
+    };
+    /**
+     * Notes
+     */
+    notes?: {
+        [key: string]: string;
     };
 };
 
@@ -827,6 +864,10 @@ export type AnnotationRunAllResult = {
      */
     attempted_count: number;
     /**
+     * Cleared Note Count
+     */
+    cleared_note_count?: number | null;
+    /**
      * Committed Workspace Revision
      */
     committed_workspace_revision: number;
@@ -846,6 +887,14 @@ export type AnnotationRunAllResult = {
      * Kind
      */
     kind?: 'annotation_run_all';
+    /**
+     * Note Column
+     */
+    note_column?: string | null;
+    /**
+     * Note Count
+     */
+    note_count?: number | null;
     /**
      * Record Count
      */
@@ -2396,6 +2445,7 @@ export type ConcordanceTabSettings = {
      * Kind
      */
     kind: 'concordance';
+    legend_colors?: LegendColors | null;
 };
 
 /**
@@ -2406,6 +2456,7 @@ export type ConcordanceTabUpdate = {
      * Kind
      */
     kind: 'concordance';
+    legend_colors?: LegendColors | null;
     /**
      * Name
      */
@@ -3212,7 +3263,10 @@ export type DtypeNormalizationChange = {
 /**
  * DuplicateColumnNodeEditRequest
  *
- * Copy one column; the copy sits right of it as ``<name> copy`` (issue 143).
+ * Copy one column; the copy sits right of it (issue 143).
+ *
+ * It is named ``output_column`` when given, otherwise like a copied file:
+ * ``<name> copy``, then ``<name> copy 2`` (issue 566 follow-up).
  */
 export type DuplicateColumnNodeEditRequest = {
     /**
@@ -3223,6 +3277,10 @@ export type DuplicateColumnNodeEditRequest = {
      * Kind
      */
     kind?: 'duplicate_column';
+    /**
+     * Output Column
+     */
+    output_column?: string | null;
 };
 
 /**
@@ -4001,6 +4059,16 @@ export type JsonRecordPathsResource = {
      */
     paths: Array<JsonRecordPath>;
 };
+
+export type LegendColor = string;
+
+export type LegendColors = {
+    [key in LegendKey]?: {
+        [key in LegendKey]?: LegendColor;
+    };
+};
+
+export type LegendKey = string;
 
 /**
  * LiteralExpression
@@ -5269,6 +5337,7 @@ export type SequentialTabSettings = {
      * Kind
      */
     kind: 'sequential';
+    legend_colors?: LegendColors | null;
 };
 
 /**
@@ -5279,6 +5348,7 @@ export type SequentialTabUpdate = {
      * Kind
      */
     kind: 'sequential';
+    legend_colors?: LegendColors | null;
     /**
      * Name
      */
@@ -5423,9 +5493,26 @@ export type SessionUser = {
 /**
  * SetCellNodeEditRequest
  *
- * Replace one string cell at an absolute Data Block row index.
+ * Replace one text or category cell at an absolute Data Block row index.
+ *
+ * ``category_order`` matters only when the value is new to a category
+ * column: it is the Annotation Codebook's codes in their order, and the
+ * column's values take their places from it (``annotation_category_order``).
+ *
+ * ``clear_column`` names a text column whose cell in the same row is emptied
+ * when the value changes: the AI explanation of a label changed by hand, which
+ * no longer belongs to it (issue 430). Ignored when the Data Block has no
+ * text column of that name.
  */
 export type SetCellNodeEditRequest = {
+    /**
+     * Category Order
+     */
+    category_order?: Array<string> | null;
+    /**
+     * Clear Column
+     */
+    clear_column?: string | null;
     /**
      * Column
      */
@@ -6547,6 +6634,7 @@ export type TopicModelingTabSettings = {
      * Kind
      */
     kind: 'topic_modeling';
+    legend_colors?: LegendColors | null;
     projection_selection: TopicModelingProjectionSelection | null;
     stop_words: StopWordSettings;
     topic_names?: TopicModelingTopicNames | null;
@@ -6564,6 +6652,7 @@ export type TopicModelingTabUpdate = {
      * Kind
      */
     kind: 'topic_modeling';
+    legend_colors?: LegendColors | null;
     /**
      * Name
      */
@@ -7731,6 +7820,10 @@ export type AnnotationAnalysisSubmissionWritable = {
      */
     node_id: string;
     /**
+     * Notes
+     */
+    notes?: 'unclear' | 'all' | null;
+    /**
      * Outside Scale
      */
     outside_scale?: Array<string>;
@@ -8136,6 +8229,12 @@ export type JsonDataInputWritable = string | number | number | boolean | Array<J
 export type JsonDataOutputWritable = string | number | number | boolean | Array<JsonDataOutputWritable> | {
     [key: string]: JsonDataOutputWritable;
 } | null;
+
+export type LegendColorsWritable = {
+    [key in LegendKey]?: {
+        [key in LegendKey]?: LegendColor;
+    };
+};
 
 export type ListAnnotationModelsData = {
     body: AnnotationModelsRequestWritable;
@@ -12788,6 +12887,8 @@ export type EditNodeData = {
     } & ExpressionNodeEditRequest) | ({
         kind: 'set_cell';
     } & SetCellNodeEditRequest) | ({
+        kind: 'add_category_column';
+    } & AddCategoryColumnNodeEditRequest) | ({
         kind: 'annotation_classes';
     } & AnnotationClassesNodeEditRequest);
     path: {
@@ -12877,6 +12978,8 @@ export type PreviewNodeEditData = {
     } & ExpressionNodeEditRequest) | ({
         kind: 'set_cell';
     } & SetCellNodeEditRequest) | ({
+        kind: 'add_category_column';
+    } & AddCategoryColumnNodeEditRequest) | ({
         kind: 'annotation_classes';
     } & AnnotationClassesNodeEditRequest);
     path: {

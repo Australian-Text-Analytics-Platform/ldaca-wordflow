@@ -1,6 +1,29 @@
 {
   "components": {
     "schemas": {
+      "AddCategoryColumnNodeEditRequest": {
+        "additionalProperties": false,
+        "description": "Add one empty category column: a new annotation or correction column.\n\nThe column starts with no values in its order; ``set_cell`` and Annotation\nRun All add them as labels are written.",
+        "properties": {
+          "column": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Column",
+            "type": "string"
+          },
+          "kind": {
+            "const": "add_category_column",
+            "default": "add_category_column",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "column"
+        ],
+        "title": "AddCategoryColumnNodeEditRequest",
+        "type": "object"
+      },
       "AiDefaultModelUpdate": {
         "additionalProperties": false,
         "description": "Set one provider's default model, or remove it with null.",
@@ -599,6 +622,21 @@
             "title": "Node Id",
             "type": "string"
           },
+          "notes": {
+            "anyOf": [
+              {
+                "enum": [
+                  "unclear",
+                  "all"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
           "outside_scale": {
             "items": {
               "minLength": 1,
@@ -846,6 +884,21 @@
             "format": "uuid",
             "title": "Node Id",
             "type": "string"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "enum": [
+                  "unclear",
+                  "all"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
           },
           "outside_scale": {
             "items": {
@@ -1216,6 +1269,17 @@
             ],
             "title": "Label"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "row_index": {
             "minimum": 0.0,
             "title": "Row Index",
@@ -1250,6 +1314,13 @@
               ]
             },
             "title": "Labels",
+            "type": "object"
+          },
+          "notes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Notes",
             "type": "object"
           }
         },
@@ -1616,6 +1687,18 @@
             "title": "Attempted Count",
             "type": "integer"
           },
+          "cleared_note_count": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleared Note Count"
+          },
           "committed_workspace_revision": {
             "minimum": 1.0,
             "title": "Committed Workspace Revision",
@@ -1648,6 +1731,31 @@
             "default": "annotation_run_all",
             "title": "Kind",
             "type": "string"
+          },
+          "note_column": {
+            "anyOf": [
+              {
+                "maxLength": 600,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Column"
+          },
+          "note_count": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Count"
           },
           "record_count": {
             "minimum": 0.0,
@@ -4722,6 +4830,16 @@
             "const": "concordance",
             "title": "Kind",
             "type": "string"
+          },
+          "legend_colors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegendColors"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -4737,6 +4855,16 @@
             "const": "concordance",
             "title": "Kind",
             "type": "string"
+          },
+          "legend_colors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegendColors"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "anyOf": [
@@ -6153,7 +6281,7 @@
       },
       "DuplicateColumnNodeEditRequest": {
         "additionalProperties": false,
-        "description": "Copy one column; the copy sits right of it as ``<name> copy`` (issue 143).",
+        "description": "Copy one column; the copy sits right of it (issue 143).\n\nIt is named ``output_column`` when given, otherwise like a copied file:\n``<name> copy``, then ``<name> copy 2`` (issue 566 follow-up).",
         "properties": {
           "column": {
             "maxLength": 200,
@@ -6166,6 +6294,19 @@
             "default": "duplicate_column",
             "title": "Kind",
             "type": "string"
+          },
+          "output_column": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Column"
           }
         },
         "required": [
@@ -7762,6 +7903,32 @@
         ],
         "title": "JsonRecordPathsResource",
         "type": "object"
+      },
+      "LegendColor": {
+        "pattern": "^#[0-9a-fA-F]{6}$",
+        "type": "string"
+      },
+      "LegendColors": {
+        "additionalProperties": {
+          "additionalProperties": {
+            "$ref": "#/components/schemas/LegendColor"
+          },
+          "maxProperties": 500,
+          "propertyNames": {
+            "$ref": "#/components/schemas/LegendKey"
+          },
+          "type": "object"
+        },
+        "maxProperties": 50,
+        "propertyNames": {
+          "$ref": "#/components/schemas/LegendKey"
+        },
+        "type": "object"
+      },
+      "LegendKey": {
+        "maxLength": 1000,
+        "minLength": 1,
+        "type": "string"
       },
       "LiteralExpression": {
         "additionalProperties": false,
@@ -10139,6 +10306,16 @@
             "const": "sequential",
             "title": "Kind",
             "type": "string"
+          },
+          "legend_colors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegendColors"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -10154,6 +10331,16 @@
             "const": "sequential",
             "title": "Kind",
             "type": "string"
+          },
+          "legend_colors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegendColors"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "anyOf": [
@@ -10416,8 +10603,36 @@
       },
       "SetCellNodeEditRequest": {
         "additionalProperties": false,
-        "description": "Replace one string cell at an absolute Data Block row index.",
+        "description": "Replace one text or category cell at an absolute Data Block row index.\n\n``category_order`` matters only when the value is new to a category\ncolumn: it is the Annotation Codebook's codes in their order, and the\ncolumn's values take their places from it (``annotation_category_order``).\n\n``clear_column`` names a text column whose cell in the same row is emptied\nwhen the value changes: the AI explanation of a label changed by hand, which\nno longer belongs to it (issue 430). Ignored when the Data Block has no\ntext column of that name.",
         "properties": {
+          "category_order": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Order"
+          },
+          "clear_column": {
+            "anyOf": [
+              {
+                "maxLength": 214,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clear Column"
+          },
           "column": {
             "maxLength": 200,
             "minLength": 1,
@@ -12534,6 +12749,16 @@
             "title": "Kind",
             "type": "string"
           },
+          "legend_colors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegendColors"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "projection_selection": {
             "anyOf": [
               {
@@ -12580,6 +12805,16 @@
             "const": "topic_modeling",
             "title": "Kind",
             "type": "string"
+          },
+          "legend_colors": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LegendColors"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "anyOf": [
@@ -14584,7 +14819,7 @@
   "info": {
     "description": "Workspace-oriented text analysis API",
     "title": "Wordflow API",
-    "version": "0.7.23"
+    "version": "0.7.25"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -24112,6 +24347,7 @@
               "schema": {
                 "discriminator": {
                   "mapping": {
+                    "add_category_column": "#/components/schemas/AddCategoryColumnNodeEditRequest",
                     "annotation_classes": "#/components/schemas/AnnotationClassesNodeEditRequest",
                     "cast": "#/components/schemas/CastNodeEditRequest",
                     "clean_text": "#/components/schemas/CleanTextNodeEditRequest",
@@ -24168,6 +24404,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/SetCellNodeEditRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AddCategoryColumnNodeEditRequest"
                   },
                   {
                     "$ref": "#/components/schemas/AnnotationClassesNodeEditRequest"
@@ -24327,6 +24566,7 @@
               "schema": {
                 "discriminator": {
                   "mapping": {
+                    "add_category_column": "#/components/schemas/AddCategoryColumnNodeEditRequest",
                     "annotation_classes": "#/components/schemas/AnnotationClassesNodeEditRequest",
                     "cast": "#/components/schemas/CastNodeEditRequest",
                     "clean_text": "#/components/schemas/CleanTextNodeEditRequest",
@@ -24383,6 +24623,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/SetCellNodeEditRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AddCategoryColumnNodeEditRequest"
                   },
                   {
                     "$ref": "#/components/schemas/AnnotationClassesNodeEditRequest"

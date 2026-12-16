@@ -601,6 +601,16 @@ const tutorial = {
     anchor: 'help-annotation-thinking',
     label: 'Thinking',
   },
+  'analysis.annotation.checked-models': {
+    file: 'tutorials/annotation.md',
+    anchor: 'help-annotation-checked-models',
+    label: 'Models we have checked',
+  },
+  'analysis.annotation.ai-explanation': {
+    file: 'tutorials/annotation.md',
+    anchor: 'help-annotation-ai-explanation',
+    label: 'AI explanation',
+  },
   'analysis.annotation.row-viewer': {
     file: 'tutorials/annotation.md',
     anchor: 'help-annotation-row-viewer',

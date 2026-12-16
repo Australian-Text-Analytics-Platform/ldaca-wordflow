@@ -41,6 +41,7 @@ function ReviewTable({
   | 'tableHeight'
   | 'onTableHeightChange'
   | 'correction'
+  | 'explanations'
 > & { correctionColumn?: string }) {
   const [comparisonColumns, setComparisonColumns] = useState<string[]>([]);
   const [metadataColumns, setMetadataColumns] = useState<string[]>([]);
@@ -49,9 +50,11 @@ function ReviewTable({
   );
   const [reliabilityMetric, setReliabilityMetric] =
     useState<IntercoderReliabilityMetric>('cohens_kappa');
+  const [explanationsShown, setExplanationsShown] = useState(false);
   return (
     <RunAllReviewTable
       {...props}
+      explanations={{ shown: explanationsShown, onShownChange: setExplanationsShown }}
       comparisonColumns={comparisonColumns}
       onComparisonColumnsChange={setComparisonColumns}
       metadataColumns={metadataColumns}
@@ -289,12 +292,22 @@ describe('RunAllReviewTable', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Use as example' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Compare to' }));
-    expect(screen.queryByRole('menuitemcheckbox', { name: 'correction' })).not.toBeInTheDocument();
+    // Listed and greyed out, not left out (Chao, 16 Dec 2026).
+    expect(screen.getByRole('menuitemcheckbox', { name: 'correction' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('combobox', { name: 'Correction for row 1' }));
     await user.click(screen.getByRole('option', { name: 'label' }));
     await waitFor(() => {
-      expect(setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'label');
+      expect(setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'label', [
+        'label',
+        'corrected',
+        'covid',
+        'job',
+        'other',
+      ]);
     });
     await user.click(screen.getByRole('combobox', { name: 'Correction column' }));
     await user.click(screen.getByRole('option', { name: 'None' }));
@@ -357,7 +370,13 @@ describe('RunAllReviewTable', () => {
     );
     await user.click(screen.getByRole('option', { name: 'corrected' }));
     await waitFor(() => {
-      expect(setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'corrected');
+      expect(setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'corrected', [
+        'label',
+        'corrected',
+        'covid',
+        'job',
+        'other',
+      ]);
     });
   });
 
@@ -513,5 +532,95 @@ describe('RunAllReviewTable', () => {
         body: expect.objectContaining({ page: 1, page_size: 500 }),
       }),
     );
+  });
+
+  describe('AI explanation (issues 430, 585)', () => {
+    const renderReview = (requiredColumns: string[] = ['text', 'annotation']) => {
+      queryWorkspaceSqlTable.mockResolvedValue({
+        columns: ['text', 'annotation', 'annotation___explanation', 'reviewer'],
+        schema: [
+          stringColumn('text'),
+          categoricalColumn('annotation'),
+          stringColumn('annotation___explanation'),
+          stringColumn('reviewer'),
+        ],
+        rows: [
+          {
+            text: 'Example',
+            annotation: 'covid',
+            annotation___explanation: 'Fits covid and job; the vaccine decided.',
+            reviewer: 'job',
+          },
+        ],
+        hasNext: false,
+      });
+      render(
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <ReviewTable
+            workspaceId="workspace-1"
+            nodeId="node-1"
+            sourceColumns={['text', 'annotation', 'annotation___explanation', 'reviewer']}
+            sourceColor="#2563eb"
+            sql={'SELECT * FROM "node-1"'}
+            title="Annotation"
+            requiredColumns={requiredColumns}
+            comparisonColumn="annotation"
+            rowCount={1}
+          />
+        </QueryClientProvider>,
+      );
+    };
+
+    it('marks a text that has an explanation with an info icon, not a column', async () => {
+      renderReview();
+
+      expect(
+        await screen.findByRole('button', {
+          name: 'AI explanation: Fits covid and job; the vaccine decided.',
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('columnheader', { name: /___explanation/ }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ai-explanation')).not.toBeInTheDocument();
+    });
+
+    it('shows every explanation under its text from the header button', async () => {
+      const user = userEvent.setup();
+      renderReview();
+
+      await user.click(await screen.findByRole('button', { name: 'Show AI explanations' }));
+
+      const shown = screen.getByTestId('ai-explanation');
+      expect(shown).toHaveTextContent('Fits covid and job; the vaccine decided.');
+      // Under its own text, in the same cell.
+      expect(
+        within(screen.getByRole('cell', { name: /Example/ })).getByTestId('ai-explanation'),
+      ).toBe(shown);
+      expect(screen.getByRole('button', { name: 'Hide AI explanations' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+
+    it('offers the explanations column neither as a code column nor as metadata', async () => {
+      const user = userEvent.setup();
+      renderReview();
+
+      await user.click(await screen.findByRole('button', { name: 'Compare to' }));
+      expect(screen.getByRole('menuitemcheckbox', { name: 'reviewer' })).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemcheckbox', { name: 'annotation___explanation' }),
+      ).not.toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      // Each text already carries its own explanation.
+      await user.click(screen.getByRole('button', { name: 'Show metadata' }));
+      expect(screen.getByRole('menuitemcheckbox', { name: 'reviewer' })).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemcheckbox', { name: 'annotation___explanation' }),
+      ).not.toBeInTheDocument();
+    });
   });
 });

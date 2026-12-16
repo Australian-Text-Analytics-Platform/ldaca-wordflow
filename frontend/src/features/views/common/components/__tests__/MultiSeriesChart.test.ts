@@ -327,4 +327,89 @@ describe('buildMultiSeriesChartOption', () => {
       ]);
     });
   });
+
+  describe('horizontal bars', () => {
+    const horizontal = (chartType: 'bar' | 'stacked-bar' | 'line') =>
+      buildMultiSeriesChartOption({
+        data,
+        xKey: 'period',
+        series,
+        chartType,
+        orientation: 'horizontal',
+        xAxis: { type: 'category', inverse: true },
+        yAxis: { name: 'Rows' },
+      }) as {
+        xAxis: { type: string; nameLocation?: string };
+        yAxis: { type: string; inverse?: boolean; splitArea?: unknown };
+        series: { id: string; type: string; encode?: unknown; itemStyle?: unknown }[];
+      };
+
+    it('swaps the axes: categories down the side, first at the top, values along the bottom', () => {
+      const option = horizontal('bar');
+      expect(option.yAxis).toMatchObject({ type: 'category', inverse: true });
+      expect(option.yAxis.splitArea).toBeDefined();
+      expect(option.xAxis).toMatchObject({ type: 'value', name: 'Rows', nameLocation: 'middle' });
+      const alpha = option.series.find((item) => item.id === 'alpha');
+      expect(alpha?.encode).toEqual({ y: 'period', x: 'alpha', tooltip: ['alpha'] });
+      expect(alpha?.itemStyle).toMatchObject({ borderRadius: [0, 6, 6, 0] });
+      // The slider stands at the side without an overview.
+      expect(option.series.some((item) => item.id === SLIDER_OVERVIEW_ID)).toBe(false);
+    });
+
+    it('works for stacked bars, first group at the left, and leaves lines vertical', () => {
+      const stacked = horizontal('stacked-bar');
+      expect(stacked.yAxis).toMatchObject({ type: 'category' });
+      expect(
+        stacked.series.filter((item) => !item.id.startsWith('__wordflow')).map((item) => item.id),
+      ).toEqual(['alpha', 'beta']);
+      const line = buildMultiSeriesChartOption({
+        data,
+        xKey: 'period',
+        series,
+        chartType: 'line',
+        orientation: 'horizontal',
+      }) as { xAxis: { type: string } };
+      expect(line.xAxis.type).toBe('category');
+    });
+  });
+
+  describe('value labels', () => {
+    const labelled = (
+      chartType: 'bar' | 'stacked-bar',
+      orientation: 'vertical' | 'horizontal' = 'vertical',
+    ) =>
+      buildMultiSeriesChartOption({
+        data,
+        xKey: 'period',
+        series,
+        chartType,
+        orientation,
+        valueLabel: (key, row) => `${String(row[key])}!`,
+      }) as {
+        xAxis: { boundaryGap?: unknown } | { boundaryGap?: unknown }[];
+        yAxis: { boundaryGap?: unknown }[] | { boundaryGap?: unknown };
+        series: {
+          id: string;
+          label?: { show: boolean; position: string; formatter: (p: unknown) => string };
+          labelLayout?: unknown;
+        }[];
+      };
+
+    it("puts each side-by-side bar's value at its tip, leaving out overlaps", () => {
+      const option = labelled('bar');
+      const alpha = option.series.find((item) => item.id === 'alpha');
+      expect(alpha?.label).toMatchObject({ show: true, position: 'top' });
+      expect(alpha?.label?.formatter({ value: data[1] })).toBe('3!');
+      expect(alpha?.labelLayout).toEqual({ hideOverlap: true });
+      // Headroom above the tallest bar.
+      expect((option.yAxis as { boundaryGap?: unknown }[])[0]?.boundaryGap).toEqual([0, '8%']);
+
+      const across = labelled('bar', 'horizontal');
+      expect(across.series.find((item) => item.id === 'alpha')?.label?.position).toBe('right');
+    });
+
+    it('draws no labels on stacked bars', () => {
+      expect(labelled('stacked-bar').series.every((item) => item.label === undefined)).toBe(true);
+    });
+  });
 });

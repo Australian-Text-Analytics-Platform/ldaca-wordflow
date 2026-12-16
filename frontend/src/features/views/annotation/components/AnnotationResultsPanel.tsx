@@ -1,3 +1,4 @@
+import { ANNOTATION_TEXT_CELL_CLASS } from '@/features/views/annotation/annotationTableStyles';
 import { columnFieldsOf } from '@/features/workspace/common/columnTypeOptions';
 import { DataBlockDownloadButton } from '@/features/views/common/components/DataBlockDownloadButton';
 import HelpIcon from '@/components/help/HelpIcon';
@@ -50,7 +51,6 @@ import { MultiCoderAlphaBadge } from '@/features/views/annotation/components/Mul
 import { type ServerColumnDef, useServerTable } from '@/features/views/common/hooks/useServerTable';
 import { useWorkspaceActions } from '@/features/workspace/common/hooks/useWorkspaceActions';
 import { queryKeys } from '@/lib/queryKeys';
-import { isArrowDictionaryField, isArrowStringField } from '@/lib/arrow/arrowTable';
 import { isSupportedColumnField } from '@/lib/arrow/semanticTypes';
 import { toBgColor } from '@/features/views/common/vizPalette';
 import {
@@ -70,6 +70,14 @@ import { AnnotationTableFrame } from './AnnotationTableFrame';
 import { CurrentAnnotationValueItem } from './CurrentAnnotationValueItem';
 import { toastError } from '@/lib/toastError';
 import { annotationCellText } from '../annotationCellText';
+import { isLabelColumnField } from '../labelColumns';
+import {
+  annotationNoteColumn,
+  explanationText,
+  noteColumnToClear,
+  shownExplanationColumn,
+} from '../aiExplanations';
+import { ExplanationsToggle, TextWithExplanation } from './AiExplanation';
 
 const ANNOTATION_RESULT_PAGE_SIZE = 10;
 // Radix `Select` rejects an empty-string item value, so the "clear" option uses
@@ -111,6 +119,8 @@ interface AnnotationResultsPanelProps {
   /** Column order from dragged headers, and how to save a new one (issue 373). */
   columnOrder?: readonly string[];
   onReorderColumns?: (order: string[]) => void;
+  /** Whether every AI explanation is shown under its text, and how to change that. */
+  explanations: { shown: boolean; onShownChange: (shown: boolean) => void };
 }
 
 /**
@@ -158,6 +168,7 @@ export function AnnotationResultsPanel({
   correction,
   columnOrder = [],
   onReorderColumns,
+  explanations,
 }: AnnotationResultsPanelProps) {
   const tableViewportRef = useRef<HTMLDivElement>(null);
   const correctionColumn = correction.column;
@@ -240,33 +251,44 @@ export function AnnotationResultsPanel({
   const dataColumns = resultsQuery.data?.columns.filter(
     (column) => column !== sourceRowIndexColumn,
   );
-  const comparableColumnSet = new Set(
+  // Text and category columns: a correction column or a Compare to column.
+  const labelColumnSet = new Set(
     resultsQuery.data?.schema
-      .filter((column) => column.name !== sourceRowIndexColumn)
-      .filter((column) => isArrowStringField(column.field) || isArrowDictionaryField(column.field))
+      .filter((column) => column.name !== sourceRowIndexColumn && isLabelColumnField(column.field))
       .map((column) => column.name) ?? [],
   );
   // The result columns' types, for the type symbols in the column menus.
   const resultColumnFields = columnFieldsOf(resultsQuery.data?.schema ?? []);
-  const stringColumnSet = new Set(
-    resultsQuery.data?.schema
-      .filter((column) => column.name !== sourceRowIndexColumn && isArrowStringField(column.field))
-      .map((column) => column.name) ?? [],
-  );
+  // The AI explanations are sentences, not codes: never a correction or a
+  // Compare to column (issue 430).
+  const noteColumn = annotationNoteColumn(annotationColumn);
+  // They are shown with the texts (issue 585), so the column is not offered
+  // as metadata either: each text already carries its own.
+  const explanationColumn = shownExplanationColumn(annotationColumn, resultColumnFields, [
+    textColumn,
+    correctionColumn,
+  ]);
   const availableCorrectionColumns = resultsQuery.data
     ? (dataColumns?.filter(
         (column) =>
-          column !== textColumn && column !== annotationColumn && stringColumnSet.has(column),
+          column !== textColumn &&
+          column !== annotationColumn &&
+          column !== noteColumn &&
+          labelColumnSet.has(column),
       ) ?? [])
     : null;
-  const availableComparisonColumns =
+  // The Compare to menu lists the correction column too, greyed out.
+  const comparisonMenuColumns =
     dataColumns?.filter(
       (column) =>
         column !== textColumn &&
         column !== annotationColumn &&
-        column !== correctionColumn &&
-        comparableColumnSet.has(column),
+        column !== noteColumn &&
+        labelColumnSet.has(column),
     ) ?? [];
+  const availableComparisonColumns = comparisonMenuColumns.filter(
+    (column) => column !== correctionColumn,
+  );
   // Topic coverage is not offered as metadata (issue 200).
   const unsupportedColumnSet = new Set(
     resultsQuery.data?.schema
@@ -279,6 +301,7 @@ export function AnnotationResultsPanel({
         column !== textColumn &&
         column !== annotationColumn &&
         column !== correctionColumn &&
+        column !== explanationColumn &&
         !unsupportedColumnSet.has(column),
     ) ?? [];
   const activeComparisonColumns = comparisonColumns.filter((column) =>
@@ -326,6 +349,12 @@ export function AnnotationResultsPanel({
       setPagination(next);
     },
   });
+  // A row's explanation; none once its label was changed by hand here, since
+  // the edit emptied it and the page may not have been read again yet.
+  const explanationOf = (row: AnnotationResultRow): string | null =>
+    explanationColumn && !Object.hasOwn(selections, Number(row[sourceRowIndexColumn]))
+      ? explanationText(row[explanationColumn])
+      : null;
   // Read-only viewer for a whole row, including long metadata (issue 92).
   const { openRowAt, rowViewer } = useAnnotationRowViewer({
     sequenceKey: `${nodeId}\0${annotationColumn}\0${String(pagination.pageSize)}\0${JSON.stringify(activeFilter ?? null)}`,
@@ -359,6 +388,7 @@ export function AnnotationResultsPanel({
         revealedComparisonColumns,
         metadataColumns: activeMetadataColumns,
         classOptions,
+        explanation: explanationOf(row),
       });
     },
   });
@@ -407,7 +437,8 @@ export function AnnotationResultsPanel({
         {resultsQuery.data ? (
           <div className="flex flex-wrap items-center gap-2">
             <ColumnComparisonSelector
-              availableColumns={availableComparisonColumns}
+              availableColumns={comparisonMenuColumns}
+              correctionColumn={correctionColumn}
               columnFields={resultColumnFields}
               selectedColumns={activeComparisonColumns}
               onSelectedColumnsChange={(columns) => {
@@ -519,7 +550,14 @@ export function AnnotationResultsPanel({
                   {renderInOrder({
                     [textColumn]: (
                       <DraggableTableHead id={textColumn} label={textColumn}>
-                        {textColumn}
+                        {explanationColumn ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <span>{textColumn}</span>
+                            <ExplanationsToggle {...explanations} />
+                          </span>
+                        ) : (
+                          textColumn
+                        )}
                       </DraggableTableHead>
                     ),
                     [annotationColumn]: (
@@ -673,8 +711,14 @@ export function AnnotationResultsPanel({
                     </TableCell>
                     {renderInOrder({
                       [textColumn]: (
-                        <TableCell className="break-words whitespace-pre-wrap">
-                          {annotationCellText(row[textColumn])}
+                        <TableCell className={ANNOTATION_TEXT_CELL_CLASS}>
+                          <TextWithExplanation
+                            explanation={explanationOf(row)}
+                            shown={explanations.shown}
+                            color={sourceColor}
+                          >
+                            {annotationCellText(row[textColumn])}
+                          </TextWithExplanation>
                         </TableCell>
                       ),
                       [annotationColumn]: (
@@ -717,7 +761,18 @@ export function AnnotationResultsPanel({
                                   ),
                                 )
                                   .then(() =>
-                                    setCell(nodeId, annotationColumn, rowPosition, resolved),
+                                    setCell(
+                                      nodeId,
+                                      annotationColumn,
+                                      rowPosition,
+                                      resolved,
+                                      classOptions,
+                                      // A label changed by hand loses its AI explanation.
+                                      ...noteColumnToClear(annotationColumn, dataColumns, [
+                                        textColumn,
+                                        correctionColumn,
+                                      ]),
+                                    ),
                                   )
                                   .then(() => {
                                     comparisonKeys.forEach((queryKey, comparisonIndex) => {
@@ -843,7 +898,19 @@ export function AnnotationResultsPanel({
                                     setSavingCorrectionRows((current) =>
                                       new Set(current).add(correctionKey),
                                     );
-                                    void setCell(nodeId, correctionColumn, rowPosition, resolved)
+                                    void setCell(
+                                      nodeId,
+                                      correctionColumn,
+                                      rowPosition,
+                                      resolved,
+                                      classOptions,
+                                      // A correction column that a Run once annotated
+                                      // has notes of its own.
+                                      ...noteColumnToClear(correctionColumn, dataColumns, [
+                                        textColumn,
+                                        annotationColumn,
+                                      ]),
+                                    )
                                       .catch((error: unknown) => {
                                         setCorrectionSelections((current) => {
                                           const nextSelections = { ...current };

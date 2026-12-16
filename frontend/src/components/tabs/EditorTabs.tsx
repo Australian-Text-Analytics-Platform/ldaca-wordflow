@@ -48,6 +48,8 @@ export interface EditorTabItem {
   pinned?: boolean;
   /** With `onTogglePin`: the pin's label, when "Pin tab" or "Unpin tab" does not say enough. */
   pinLabel?: string;
+  /** Fills for a tab with its own colour: when it is on show, and when it is not. */
+  tint?: { active: string; inactive: string };
   tabDomId?: string;
   panelDomId?: string;
   'data-guidance'?: string;
@@ -482,7 +484,13 @@ export function EditorTabs({
                           isActive
                             ? 'bg-editor-tab-active-background'
                             : 'bg-transparent group-hover:bg-editor-tab-hover-background group-focus-within:bg-editor-tab-hover-background',
+                          tab.tint && !isActive && 'group-hover:brightness-95',
                         )}
+                        style={
+                          tab.tint
+                            ? { backgroundColor: isActive ? tab.tint.active : tab.tint.inactive }
+                            : undefined
+                        }
                       />
                       {isActive ? (
                         // The fill alone fades out on low-contrast screens.

@@ -61,6 +61,8 @@ describe('annotationRunUsedAdvanced', () => {
     expect(annotationRunUsedAdvanced({ ...preview, instruction: 'Be careful.' }, null)).toBe(true);
     expect(annotationRunUsedAdvanced({ ...preview, temperature: 0.4 }, null)).toBe(true);
     expect(annotationRunUsedAdvanced({ ...preview, reasoning_enabled: true }, null)).toBe(true);
+    // The AI explanation choice is not an advanced setting (issue 585).
+    expect(annotationRunUsedAdvanced({ ...preview, notes: 'all' }, null)).toBe(false);
     expect(
       annotationRunUsedAdvanced(null, {
         kind: 'annotation_run_all',

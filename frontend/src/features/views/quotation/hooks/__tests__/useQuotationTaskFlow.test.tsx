@@ -14,6 +14,7 @@ const executeAnalysis = async <TAnalysis extends Analysis>(
   options: RunAnalysisOptions<TAnalysis>,
 ) => {
   options.resetBeforeRun?.();
+  await options.prepare?.();
   const response = await options.submit();
   options.onSuccess?.(response);
   return response;
@@ -44,6 +45,41 @@ const queuedQuotationAnalysis = (): Analysis => ({
 });
 
 describe('useQuotationTaskFlow', () => {
+  it('gives the Data Block its colour before submitting a Preview (issue 568)', async () => {
+    const order: string[] = [];
+    submitTabAnalysis.mockImplementationOnce(async () => {
+      order.push('submit');
+      return { data: queuedQuotationAnalysis() };
+    });
+    const prepareBeforeRun = vi.fn(async () => {
+      order.push('colour');
+    });
+    const { result } = renderHook(() =>
+      useQuotationTaskFlow({
+        state: {
+          currentWorkspaceId: 'workspace-1',
+          tabId: 'tab-1',
+          hasLoaded: false,
+          displayedNodes: [{ id: 'node-1', name: 'Node 1' }],
+          activeSelections: [{ nodeId: 'node-1', column: 'text' }],
+          previewRequest: { page: 1, page_size: 50, sort_by: null, descending: false },
+          originalColumnsByNode: { 'node-1': ['text'] },
+          buildEngineRequest: () => ({ type: 'local' }),
+          supersedesAnalysisIds: [],
+        },
+        actions: {
+          runAnalysis: vi.fn(executeAnalysis),
+          setPreviewRequest: vi.fn(),
+          resetPreviewRequest: vi.fn(),
+          prepareBeforeRun,
+        },
+      }),
+    );
+    await act(async () => result.current.fetchQuotations('node-1'));
+    expect(prepareBeforeRun).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['colour', 'submit']);
+  });
+
   it('submits the typed quotation request through the tab-owned analysis action', async () => {
     submitTabAnalysis.mockResolvedValueOnce({ data: queuedQuotationAnalysis() });
     const runAnalysis = vi.fn(executeAnalysis);

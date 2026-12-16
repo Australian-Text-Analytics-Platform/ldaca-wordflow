@@ -70,6 +70,11 @@ interface TokenFrequencyResultsPanelProps {
   appliedStopSet: Set<string>;
   effectiveTokenLimit: number;
   defaultTokenLimit: number;
+  /**
+   * Changes with each new result. The Juxtorpus section remounts on it, so a
+   * minimum typed there lasts until the next run (issue 565).
+   */
+  resultKey?: string | null;
 
   computeDisplayName: (nodeId: string, fallbackKey?: string) => string;
   getColorForNode: (nodeId: string, index?: number) => string;
@@ -115,6 +120,7 @@ export const TokenFrequencyResultsPanel = ({
   appliedStopSet,
   effectiveTokenLimit,
   defaultTokenLimit,
+  resultKey,
   computeDisplayName,
   getColorForNode,
   onDownloadWordCloud,
@@ -369,6 +375,7 @@ export const TokenFrequencyResultsPanel = ({
           />
 
           <TokenFrequencyUnifiedTokenSection
+            key={resultKey ?? 'no-result'}
             normalizedNodeResults={normalizedNodeResults}
             nodeDisplayResults={nodeDisplayResults}
             lastCompareNodeIds={lastCompareNodeIds}

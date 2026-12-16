@@ -157,6 +157,8 @@ dd{margin:0}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px}
 .tools input{font:inherit;padding:4px 8px;min-width:16rem;border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit}
 .tools button{font:inherit;padding:4px 10px;border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;cursor:pointer}
+.tools .zoom{display:inline-flex;gap:4px}
+.tools .zoom button{min-width:2rem;padding:4px 6px}
 footer a{color:inherit}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 12px}
 .chip{display:inline-flex;align-items:center;gap:6px}
@@ -187,11 +189,12 @@ ${legend ? `<div class="legend">${legend}</div>` : ''}
 <label for="filter">Highlight terms</label>
 <input id="filter" type="search" placeholder="Words, * and ? wildcards" autocomplete="off">
 <span id="filter-status" aria-live="polite"></span>
+<span class="zoom" role="group" aria-label="Zoom the chart"><button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in">+</button><button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out">−</button></span>
 <button id="reset" type="button">Reset view</button>
 </div>
 <div id="chart">${visibleSvgMarkup(svg, payload.width, payload.height)}</div>
 <div id="card" hidden></div>
-<footer>Made with <a href="https://australian-text-analytics-platform.github.io/LDaCa_Text_Analytics_Tools/" target="_blank" rel="noopener">Wordflow</a> on ${escapeHtml(options.generatedAt)}. Hover a bubble for its words and sizes, type in Highlight terms to highlight matching topics, ${interactive ? 'click a value in the legend to leave it out of the colouring or bring it back, ' : ''}drag to move, and hold Command (Mac) or Control (Windows) while scrolling to zoom.</footer>
+<footer>Made with <a href="https://australian-text-analytics-platform.github.io/LDaCa_Text_Analytics_Tools/" target="_blank" rel="noopener">Wordflow</a> on ${escapeHtml(options.generatedAt)}. Hover a bubble for its words and sizes, type in Highlight terms to highlight matching topics, ${interactive ? 'click a value in the legend to leave it out of the colouring or bring it back, ' : ''}use + and − or hold Command (Mac) or Control (Windows) while scrolling to zoom, and drag to move a zoomed chart.</footer>
 <script>${scriptSafe(run)}</script>
 </body>
 </html>

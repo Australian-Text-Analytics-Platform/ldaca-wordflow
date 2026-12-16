@@ -14,7 +14,6 @@ import type {
   EditNodeData,
   PreviewNodeCreationData,
 } from '@/api';
-import type { PolarsExpressionRequest } from '@/api';
 import type { FilterRequest as FilterRequestPayload } from '@/features/views/preprocessing/types';
 import type { SliceRequestPayload } from '@/features/views/preprocessing/slice/hooks/sliceFormModel';
 import type { ColumnCastType } from '@/features/workspace/data-view/services/schemaMutations';
@@ -76,7 +75,6 @@ export const useWorkspaceTransformMutations = ({
   type NodePreviewBody = NonNullable<PreviewNodeCreationData['body']>;
   type FilterNodeCreateBody = Extract<NodeCreateBody, { kind: 'filter' }>;
   type SliceNodeCreateBody = Extract<NodeCreateBody, { kind: 'slice' }>;
-  type ExpressionNodeEditBody = Extract<NodeEditBody, { kind: 'expression' }>;
   type CastNodeEditBody = Extract<NodeEditBody, { kind: 'cast' }>;
 
   const filterBody = (nodeId: string, request: FilterRequestPayload): FilterNodeCreateBody => ({
@@ -90,14 +88,6 @@ export const useWorkspaceTransformMutations = ({
     kind: 'slice',
     source_node_id: nodeId,
     ...request,
-  });
-  // Data Block Edits never change rows, so in-place expressions may only add
-  // or change columns (`with_columns`).
-  const expressionEditBody = (request: PolarsExpressionRequest): ExpressionNodeEditBody => ({
-    kind: 'expression',
-    context: request.context,
-    expressions: request.expressions,
-    group_by: request.group_by,
   });
   const headerCount = (response: Response | undefined, name: string): number | null => {
     const value = Number.parseInt(response?.headers.get(name) ?? '', 10);
@@ -252,19 +242,6 @@ export const useWorkspaceTransformMutations = ({
     },
   });
 
-  const expressionMutation = useMutation({
-    mutationKey: ['workspace', 'expression'],
-    mutationFn: ({ nodeId, request }: { nodeId: string; request: PolarsExpressionRequest }) =>
-      editNode({
-        body: expressionEditBody(request),
-        path: { workspace_id: ensureWorkspaceSelected(), node_id: nodeId },
-        throwOnError: true,
-      }).then(({ data }) => requireNode(data)),
-    onSuccess: (_response, variables) => {
-      invalidateEditedNode(variables.nodeId);
-    },
-  });
-
   const undoNodeMutation = useMutation({
     mutationKey: ['workspace', 'undo-node'],
     mutationFn: (nodeId: string) =>
@@ -296,14 +273,38 @@ export const useWorkspaceTransformMutations = ({
       column,
       rowIndex,
       value,
+      categoryOrder,
+      clearColumn,
     }: {
       nodeId: string;
       column: string;
       rowIndex: number;
       value: string | null;
+      categoryOrder?: readonly string[];
+      clearColumn?: string;
     }) =>
       editNode({
-        body: { kind: 'set_cell', column, row_index: rowIndex, value },
+        body: {
+          kind: 'set_cell',
+          column,
+          row_index: rowIndex,
+          value,
+          ...(categoryOrder ? { category_order: [...categoryOrder] } : {}),
+          ...(clearColumn ? { clear_column: clearColumn } : {}),
+        },
+        path: { workspace_id: ensureWorkspaceSelected(), node_id: nodeId },
+        throwOnError: true,
+      }).then(({ data }) => requireNode(data)),
+    onSuccess: (_response, variables) => {
+      invalidateEditedNode(variables.nodeId);
+    },
+  });
+
+  const addCategoryColumnMutation = useMutation({
+    mutationKey: ['workspace', 'add-category-column'],
+    mutationFn: ({ nodeId, column }: { nodeId: string; column: string }) =>
+      editNode({
+        body: { kind: 'add_category_column', column },
         path: { workspace_id: ensureWorkspaceSelected(), node_id: nodeId },
         throwOnError: true,
       }).then(({ data }) => requireNode(data)),
@@ -402,9 +403,6 @@ export const useWorkspaceTransformMutations = ({
           query: { page, page_size: pageSize },
           signal,
         }).then((result) => toPreviewResponse(result, page, pageSize)),
-      /** Adds or changes columns on the Data Block in place. */
-      polarsExpressionApply: (nodeId: string, request: PolarsExpressionRequest) =>
-        expressionMutation.mutateAsync({ nodeId, request }),
       castColumn: (
         nodeId: string,
         column: string,
@@ -423,8 +421,32 @@ export const useWorkspaceTransformMutations = ({
         deleteColumnsMutation.mutateAsync({ nodeId, columns }),
       undoNode: (nodeId: string) => undoNodeMutation.mutateAsync(nodeId),
       redoNode: (nodeId: string) => redoNodeMutation.mutateAsync(nodeId),
-      setCell: (nodeId: string, column: string, rowIndex: number, value: string | null) =>
-        setCellMutation.mutateAsync({ nodeId, column, rowIndex, value }),
+      /**
+       * Writes one label to a text or category column. `categoryOrder` is the
+       * Codebook's codes in order: a category column places a code that is new
+       * to it by that order (issue 574). `clearColumn` names a text column
+       * whose cell in that row is emptied when the value changes: the Model's
+       * note of a label changed by hand (issue 430).
+       */
+      setCell: (
+        nodeId: string,
+        column: string,
+        rowIndex: number,
+        value: string | null,
+        categoryOrder?: readonly string[],
+        clearColumn?: string,
+      ) =>
+        setCellMutation.mutateAsync({
+          nodeId,
+          column,
+          rowIndex,
+          value,
+          categoryOrder,
+          clearColumn,
+        }),
+      /** Adds an empty category column: a new annotation or correction column. */
+      addCategoryColumn: (nodeId: string, column: string) =>
+        addCategoryColumnMutation.mutateAsync({ nodeId, column }),
       saveAnnotationClasses: (
         nodeId: string,
         classColumn: string,

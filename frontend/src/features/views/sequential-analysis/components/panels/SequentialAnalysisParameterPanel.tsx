@@ -82,6 +82,10 @@ export interface SequentialAnalysisParameterPanelProps {
   // Node selection
   nodeInputs: UseTabNodeInputsResult;
   onColumnChange: (nodeId: string, column: string) => void;
+  /** The Data Block's colour and its picker (issue 568). */
+  defaultPalette?: string[];
+  nodeColors?: Record<string, string>;
+  onNodeColorChange?: (nodeId: string, color: string) => void;
 
   // Configuration shared
   derivedColumnType: SequentialColumnType;
@@ -132,6 +136,9 @@ export interface SequentialAnalysisParameterPanelProps {
 export function SequentialAnalysisParameterPanel({
   nodeInputs,
   onColumnChange,
+  defaultPalette,
+  nodeColors,
+  onNodeColorChange,
   derivedColumnType,
   dateOnly = false,
   inputsDisabled,
@@ -173,6 +180,9 @@ export function SequentialAnalysisParameterPanel({
         onRemoveNode={nodeInputs.removeNode}
         onClear={nodeInputs.clear}
         onColumnChange={onColumnChange}
+        defaultPalette={defaultPalette}
+        nodeColors={nodeColors}
+        onNodeColorChange={onNodeColorChange}
         columnLabel="Time, number or category column *"
       />
 

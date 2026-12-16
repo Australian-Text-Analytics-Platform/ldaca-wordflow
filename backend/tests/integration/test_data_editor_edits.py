@@ -122,6 +122,39 @@ def test_duplicate_split_and_clean_apply_as_single_edits(tmp_path: Path) -> None
         client.__exit__(None, None, None)
 
 
+def test_duplicate_takes_a_typed_name(tmp_path: Path) -> None:
+    """Copy column can be named before Apply (issue 566 follow-up)."""
+
+    client, unsafe, workspace_id, node_id = _setup(tmp_path)
+    try:
+        base = f"/api/workspaces/{workspace_id}/nodes/{node_id}"
+        named = client.post(
+            f"{base}/edits",
+            json={"kind": "duplicate_column", "column": "party", "output_column": " side "},
+            headers=unsafe,
+        )
+        assert named.status_code == 200, named.text
+        schema = pl.read_ipc_stream(BytesIO(client.get(f"{base}/schema").content)).schema
+        assert list(schema) == ["id", "text", "party", "side"]
+
+        taken = client.post(
+            f"{base}/edits",
+            json={"kind": "duplicate_column", "column": "party", "output_column": "text"},
+            headers=unsafe,
+        )
+        assert taken.status_code == 400
+        assert taken.json()["message"] == "New column name already exists on the Data Block"
+        blank = client.post(
+            f"{base}/edits",
+            json={"kind": "duplicate_column", "column": "party", "output_column": "  "},
+            headers=unsafe,
+        )
+        assert blank.status_code == 400
+        assert blank.json()["message"] == "New column name cannot be blank"
+    finally:
+        client.__exit__(None, None, None)
+
+
 def test_combine_columns_template_handles_types_and_missing_values(
     tmp_path: Path,
 ) -> None:

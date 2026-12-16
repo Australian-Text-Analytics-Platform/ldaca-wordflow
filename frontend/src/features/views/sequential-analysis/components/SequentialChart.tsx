@@ -8,7 +8,6 @@ import { MultiSeriesChart } from '@/features/views/common/components/MultiSeries
 import { FilterableSeriesControls } from '@/features/views/common/components/FilterableSeriesControls';
 import { Input } from '@/components/ui/input';
 import {
-  SEQUENTIAL_SCALE_AXIS_NAMES,
   minimumGroupCountTooltip,
   referenceNote,
   type SequentialReferenceSummary,
@@ -19,9 +18,13 @@ import { portableFormatter } from '@/lib/chartHtml/portableFormatter';
 interface SequentialChartProps {
   model: SequentialChartModel;
   onToggleGroupIndices: (groupIndices: readonly number[]) => void;
+  /** Saves a colour chosen on the legend for a group, by its name (issue 557). */
+  onGroupColorChange?: (label: string, color: string) => void;
   onUncasedChange: (value: boolean) => void;
   minimumGroupCount: number;
   onMinimumGroupCountChange: (value: number) => void;
+  /** Show values: each side-by-side bar's value at its tip. */
+  showValues?: boolean;
   onPeriodClick: (index: number, shiftHeld: boolean) => void;
   onClearSelection: () => void;
   dataResetKey: string;
@@ -59,9 +62,11 @@ function referenceNoteText(reference: SequentialReferenceSummary, rows: boolean)
 export function SequentialChart({
   model,
   onToggleGroupIndices,
+  onGroupColorChange,
   onUncasedChange,
   minimumGroupCount,
   onMinimumGroupCountChange,
+  showValues = false,
   onPeriodClick,
   onClearSelection,
   dataResetKey,
@@ -112,6 +117,8 @@ export function SequentialChart({
                   xAxis={model.xAxis}
                   height={chartHeight}
                   overviewValue={model.overviewValue}
+                  orientation={model.orientation}
+                  valueLabel={showValues ? model.valueLabel : undefined}
                   tooltip={{
                     labelFormatter: model.tooltip.labelFormatter,
                     valueFormatter: model.tooltip.valueFormatter,
@@ -119,14 +126,16 @@ export function SequentialChart({
                   yAxis={{
                     // Trends counts rows: documents for a corpus, matches for a
                     // Concordance Data Block (issue 346).
-                    name: SEQUENTIAL_SCALE_AXIS_NAMES[model.scale],
+                    name: model.axisName,
                     nameLocation: 'end',
                     nameGap: 8,
                     nameTextStyle: {
                       color: 'var(--vscode-charts-foreground)',
                       align: 'left',
                     },
-                    ...(model.scale === 'composition' || model.scale === 'percent-of-rows'
+                    ...(model.scale === 'composition' ||
+                    model.scale === 'percent-of-group' ||
+                    model.scale === 'percent-of-rows'
                       ? {
                           min: 0,
                           // Stacked areas and bars of every group reach 100%.
@@ -171,7 +180,15 @@ export function SequentialChart({
           hiding a group does not change the others. A period with no rows is left blank.
         </p>
       ) : null}
+      {model.scale === 'percent-of-group' && !allGroupsFiltered ? (
+        <p className="mt-2 text-label-secondary text-description">
+          {model.summary.groupBy.length === 0
+            ? 'Each period shows its share of all the rows in the result, so the periods add up to 100%. Zooming does not change any value.'
+            : "Each group adds up to 100% across all its periods, so groups of different sizes can be compared. A group's total is its count in the list below; zooming or hiding a group does not change any value."}
+        </p>
+      ) : null}
       {model.scale !== 'composition' &&
+      model.scale !== 'percent-of-group' &&
       model.scale !== 'count' &&
       model.summary.reference &&
       !allGroupsFiltered ? (
@@ -242,6 +259,14 @@ export function SequentialChart({
             const group = model.groups.find((candidate) => candidate.id === key);
             if (group) onToggleGroupIndices(group.memberGroupIndices);
           }}
+          onColorChange={
+            onGroupColorChange
+              ? (key, color) => {
+                  const group = model.groups.find((candidate) => candidate.id === key);
+                  if (group) onGroupColorChange(group.label, color);
+                }
+              : undefined
+          }
         />
       </div>
     </div>

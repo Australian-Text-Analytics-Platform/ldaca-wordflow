@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
-from ...domain.annotation import AnnotationProviderFailureCode
+from ...domain.annotation import AnnotationNotesMode, AnnotationProviderFailureCode
 
 INFERENCE_TIMEOUT_SECONDS = 300.0
 # A connection that can't be opened fails fast; a long answer still has the
@@ -16,6 +16,9 @@ INFERENCE_CONNECT_TIMEOUT_SECONDS = 15.0
 MODEL_DISCOVERY_TIMEOUT_SECONDS = 90.0
 MODEL_DISCOVERY_MAX_RETRIES = 1
 ANSWER_TOKEN_HEADROOM = 4096
+# Room in the answer for one text's note (issue 430): some forty words and
+# the JSON around them.
+NOTE_TOKENS_PER_TEXT = 64
 
 _CONTEXT_LIMIT_ERROR_MARKERS = (
     "context_length_exceeded",
@@ -187,6 +190,12 @@ class InferenceConfig:
     # Called with the request's prompt tokens when the provider reports them,
     # so batch sizes follow the model's own count (issue 493).
     on_usage: Callable[[int], None] | None = None
+    # The answer holds a note beside each label (issues 430, 585), so it is
+    # longer.
+    notes: AnnotationNotesMode | None = None
+    # How many texts the request holds, when known: the room for their notes
+    # follows it, so a few texts don't reserve a small window's worth.
+    text_count: int | None = None
 
 
 def reasoning_budget_tokens(effort: str) -> int:
@@ -203,9 +212,18 @@ def report_prompt_tokens(config: InferenceConfig, prompt_tokens: object) -> None
 
 
 def max_completion_tokens(config: InferenceConfig) -> int:
+    answer = ANSWER_TOKEN_HEADROOM
+    if config.notes:
+        # A note beside each label: room for each text's note, up to twice
+        # the usual room (64 texts and more, or a count not known).
+        answer += (
+            ANSWER_TOKEN_HEADROOM
+            if config.text_count is None
+            else min(ANSWER_TOKEN_HEADROOM, NOTE_TOKENS_PER_TEXT * config.text_count)
+        )
     if not config.reasoning_enabled:
-        return ANSWER_TOKEN_HEADROOM
-    return reasoning_budget_tokens(config.reasoning_effort) + ANSWER_TOKEN_HEADROOM
+        return answer
+    return reasoning_budget_tokens(config.reasoning_effort) + answer
 
 
 class AnnotationProviderAdapter(Protocol):
@@ -228,6 +246,7 @@ class AnnotationProviderAdapter(Protocol):
 
 __all__ = [
     "ANSWER_TOKEN_HEADROOM",
+    "NOTE_TOKENS_PER_TEXT",
     "AnnotationAiError",
     "AnnotationContextLimitError",
     "AnnotationProviderAdapter",

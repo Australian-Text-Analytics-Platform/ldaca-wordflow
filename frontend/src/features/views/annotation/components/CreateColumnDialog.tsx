@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { acceptPlaceholderOnTab } from '@/features/views/common/placeholderTabFill';
 
-interface CreateStringColumnDialogProps {
+interface CreateColumnDialogProps {
   open: boolean;
   title: string;
   description: string;
@@ -26,8 +26,8 @@ interface CreateStringColumnDialogProps {
   onSubmit: () => void;
 }
 
-/** Shared dialog for Annotation's empty annotation and correction columns. */
-export function CreateStringColumnDialog({
+/** Names a new, empty annotation or correction column. */
+export function CreateColumnDialog({
   open,
   title,
   description,
@@ -40,7 +40,7 @@ export function CreateStringColumnDialog({
   onValueChange,
   onClose,
   onSubmit,
-}: CreateStringColumnDialogProps) {
+}: CreateColumnDialogProps) {
   return (
     <Dialog
       open={open}

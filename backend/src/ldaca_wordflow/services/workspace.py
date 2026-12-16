@@ -27,6 +27,8 @@ from typing import Literal, cast
 import anyio
 from ..domain.workspace import (
     AnnotationTabSettings,
+    ConcordanceTabSettings,
+    SequentialTabSettings,
     Tab,
     TabResource,
     TokenFrequencyTabSettings,
@@ -65,6 +67,8 @@ from ..models.workspace import (
 )
 from ..models.tabs import (
     AnnotationTabUpdate,
+    ConcordanceTabUpdate,
+    SequentialTabUpdate,
     TabCreate,
     TabUpdate,
     TokenFrequencyTabUpdate,
@@ -464,6 +468,25 @@ class WorkspaceService:
             if request.name is not None and tab.name != request.name:
                 tab.name = request.name
                 changed = True
+            # Legend colours (issue 557): the whole map is replaced; an empty
+            # one clears it, so nothing is written for the Tab.
+            if (
+                isinstance(
+                    request,
+                    ConcordanceTabUpdate | SequentialTabUpdate | TopicModelingTabUpdate,
+                )
+                and "legend_colors" in request.model_fields_set
+            ):
+                legend_settings = tab.settings
+                if not isinstance(
+                    legend_settings,
+                    ConcordanceTabSettings | SequentialTabSettings | TopicModelingTabSettings,
+                ):
+                    raise InvalidInputError("Tab settings are invalid")
+                colors = request.legend_colors or None
+                if legend_settings.legend_colors != colors:
+                    legend_settings.legend_colors = colors
+                    changed = True
             if isinstance(request, AnnotationTabUpdate):
                 settings = tab.settings
                 if not isinstance(settings, AnnotationTabSettings):

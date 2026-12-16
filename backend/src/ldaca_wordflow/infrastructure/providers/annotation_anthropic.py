@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .annotation_adapter import (
-    ANSWER_TOKEN_HEADROOM,
     MODEL_DISCOVERY_MAX_RETRIES,
     MODEL_DISCOVERY_TIMEOUT_SECONDS,
     AnnotationAiError,
@@ -13,6 +12,7 @@ from .annotation_adapter import (
     INFERENCE_CONNECT_TIMEOUT_SECONDS,
     INFERENCE_TIMEOUT_SECONDS,
     completion_error,
+    max_completion_tokens,
     reasoning_budget_tokens,
     report_prompt_tokens,
 )
@@ -55,12 +55,13 @@ class AnthropicAnnotationAdapter:
         from anthropic import AsyncAnthropic, Omit, Timeout, omit
         from anthropic.types import OutputConfigParam, TextBlock, ThinkingConfigParam
 
-        max_tokens = ANSWER_TOKEN_HEADROOM
+        # The same room as the other adapters: more with notes (issue 430), and
+        # the thinking budget on top when thinking is on.
+        max_tokens = max_completion_tokens(config)
         thinking: ThinkingConfigParam | Omit = omit
         output_config: OutputConfigParam | Omit = omit
         if config.reasoning_enabled:
             budget = reasoning_budget_tokens(config.reasoning_effort)
-            max_tokens = budget + ANSWER_TOKEN_HEADROOM
             if _uses_adaptive_thinking(model):
                 thinking = {"type": "adaptive"}
                 output_config = {"effort": config.reasoning_effort}

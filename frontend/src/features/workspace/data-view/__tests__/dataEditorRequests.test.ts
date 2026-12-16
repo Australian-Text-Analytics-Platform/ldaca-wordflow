@@ -19,12 +19,21 @@ describe('Data Editor request builders (issue 143)', () => {
   it('names duplicates like copied files', () => {
     expect(duplicateColumnName('party', columns)).toBe('party copy');
     expect(duplicateColumnName('text', columns)).toBe('text copy 2');
-    expect(buildDuplicate({ column: 'text' }, columns)).toEqual({
+    expect(buildDuplicate({ column: 'text', outputName: '' }, columns)).toEqual({
       request: { kind: 'duplicate_column', column: 'text' },
       highlightColumns: ['text copy 2'],
       scrollAnchor: 'text',
     });
-    expect(buildDuplicate({ column: 'missing' }, columns)).toBeNull();
+    expect(buildDuplicate({ column: 'missing', outputName: '' }, columns)).toBeNull();
+  });
+
+  it('names a copy as typed, and waits while the name is taken (issue 566 follow-up)', () => {
+    expect(buildDuplicate({ column: 'party', outputName: ' party coded ' }, columns)).toEqual({
+      request: { kind: 'duplicate_column', column: 'party', output_column: 'party coded' },
+      highlightColumns: ['party coded'],
+      scrollAnchor: 'party',
+    });
+    expect(buildDuplicate({ column: 'party', outputName: 'text' }, columns)).toBeNull();
   });
 
   it('builds find and replace in place or into a new column', () => {

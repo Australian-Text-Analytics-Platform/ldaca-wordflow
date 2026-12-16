@@ -21,6 +21,7 @@ import {
   buildCombine,
   buildCount,
   buildDuplicate,
+  duplicateColumnName,
   buildExtract,
   buildFindReplace,
   buildMapValues,
@@ -306,7 +307,7 @@ export function DataEditorToolPanel() {
   } else if (tool === 'combine') {
     draft = buildCombine({ template, outputName, emptyValues }, columns);
   } else if (tool === 'duplicate') {
-    draft = buildDuplicate({ column }, columns);
+    draft = buildDuplicate({ column, outputName }, columns);
   } else if (tool === 'clean_text') {
     draft = buildCleanText(
       {
@@ -380,12 +381,17 @@ export function DataEditorToolPanel() {
     }
   };
 
+  // Copy column needs no settings, so its preview shows at once; say plainly
+  // that the copy is not on the Data Block until Apply (issue 566).
+  const copyName = tool === 'duplicate' ? draft?.highlightColumns[0] : undefined;
   const status = !request
     ? 'Complete the settings to preview the result below.'
     : (previewError ??
       (changedRows === null
         ? 'Previewing…'
-        : `${changedRows.toLocaleString()} row${changedRows === 1 ? '' : 's'} changed`));
+        : copyName
+          ? `Preview of "${copyName}". Choose Apply to add it to the Data Block.`
+          : `${changedRows.toLocaleString()} row${changedRows === 1 ? '' : 's'} changed`));
   // Writing text back into a category, number or date column makes it a text
   // column; say so before and after Apply (issue 318).
   const sourceType = columnTypes[column];
@@ -596,10 +602,21 @@ export function DataEditorToolPanel() {
         ) : null}
 
         {tool === 'duplicate' ? (
-          <p className="text-body text-description">
-            The copy is placed right of the original and named like a copied file, for example
-            &ldquo;{column || 'text'} copy&rdquo;.
-          </p>
+          <>
+            {/* Named here, so the copy needs no rename after Apply. */}
+            <TextField
+              id="duplicate-name"
+              label="New column name"
+              value={outputName}
+              placeholder={column ? duplicateColumnName(column, columns) : 'text copy'}
+              acceptPlaceholder
+              onChange={touch(setOutputName)}
+            />
+            <p className="text-body text-description">
+              The copy is placed right of the original. Leave the name as shown to call it like a
+              copied file, or type another.
+            </p>
+          </>
         ) : null}
 
         {tool === 'clean_text' ? (

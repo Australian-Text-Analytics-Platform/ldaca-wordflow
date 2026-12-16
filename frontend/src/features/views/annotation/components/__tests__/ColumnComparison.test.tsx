@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Field, Utf8 } from 'apache-arrow';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   applyReferenceComparisonEdit,
   type ConfusionCount,
@@ -382,6 +383,32 @@ describe('ColumnComparison', () => {
     expect(onSelectedColumnsChange).toHaveBeenCalledWith(['review']);
   });
 
+  it('lists the correction column greyed out, and never selects it', async () => {
+    const user = userEvent.setup();
+    const onSelectedColumnsChange = vi.fn();
+    render(
+      <ColumnComparisonSelector
+        availableColumns={['review', 'checked']}
+        // A stale selection of the correction column is not counted.
+        selectedColumns={['checked']}
+        onSelectedColumnsChange={onSelectedColumnsChange}
+        metric="cohens_kappa"
+        onMetricChange={vi.fn()}
+        correctionColumn="checked"
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Compare to' }));
+    expect(screen.getByRole('button', { name: 'Compare to', hidden: true })).toHaveTextContent(
+      'Compare to (0)',
+    );
+    const row = screen.getByRole('menuitemcheckbox', { name: 'checked' });
+    expect(row).toHaveAttribute('aria-disabled', 'true');
+    expect(row).toHaveAttribute('aria-checked', 'false');
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Select all' }));
+    expect(onSelectedColumnsChange).toHaveBeenCalledWith(['review']);
+  });
+
   it('explains Compare to on hover, and says why it waits without columns', async () => {
     const user = userEvent.setup();
     const { rerender } = render(
@@ -509,5 +536,215 @@ describe('ColumnComparison', () => {
     const review = screen.getByRole('menuitemcheckbox', { name: 'review' });
     expect(within(review).getByTitle('text')).toHaveTextContent('Aa');
     expect(screen.getByRole('menuitemcheckbox', { name: 'label' })).toHaveTextContent(/^label$/);
+  });
+
+  describe('opens on the first ticked column', () => {
+    const columns = Array.from({ length: 40 }, (_, index) => `column_${String(index)}`);
+    const renderMenu = (selectedColumns: string[], onSelectedColumnsChange = vi.fn()) =>
+      render(
+        <ColumnComparisonSelector
+          availableColumns={columns}
+          selectedColumns={selectedColumns}
+          onSelectedColumnsChange={onSelectedColumnsChange}
+          metric="cohens_kappa"
+          onMetricChange={vi.fn()}
+        />,
+      );
+    /** jsdom has no layout: every row is 20px tall, in the order of the columns. */
+    const layOutRows = () => {
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(20);
+      vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function offsetTop(
+        this: HTMLElement,
+      ) {
+        return columns.indexOf(this.textContent) * 20;
+      });
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('scrolls the columns to the first of several ticked ones, two rows above it', async () => {
+      layOutRows();
+      const user = userEvent.setup();
+      renderMenu(['column_35', 'column_22', 'column_30']);
+
+      await user.click(screen.getByRole('button', { name: 'Compare to' }));
+
+      // Row 22 starts at 440px; two rows of 20px show above it.
+      expect(screen.getByRole('group', { name: 'Columns' }).scrollTop).toBe(400);
+    });
+
+    it('keeps the statistic and Select all outside the scrolling list', async () => {
+      const user = userEvent.setup();
+      renderMenu(['column_22']);
+
+      await user.click(screen.getByRole('button', { name: 'Compare to' }));
+
+      const list = screen.getByRole('group', { name: 'Columns' });
+      expect(within(list).getAllByRole('menuitemcheckbox')).toHaveLength(40);
+      expect(within(list).queryByRole('menuitemradio')).not.toBeInTheDocument();
+      expect(list).not.toContainElement(
+        screen.getByRole('menuitemcheckbox', { name: 'Select all' }),
+      );
+    });
+
+    it('stays at the top when nothing is ticked, and does not move when a column is ticked', async () => {
+      layOutRows();
+      const user = userEvent.setup();
+      const onSelectedColumnsChange = vi.fn();
+      const { rerender } = renderMenu([], onSelectedColumnsChange);
+
+      await user.click(screen.getByRole('button', { name: 'Compare to' }));
+      const list = screen.getByRole('group', { name: 'Columns' });
+      expect(list.scrollTop).toBe(0);
+
+      list.scrollTop = 600;
+      await user.click(screen.getByRole('menuitemcheckbox', { name: 'column_33' }));
+      expect(onSelectedColumnsChange).toHaveBeenCalledWith(['column_33']);
+      rerender(
+        <ColumnComparisonSelector
+          availableColumns={columns}
+          selectedColumns={['column_33']}
+          onSelectedColumnsChange={onSelectedColumnsChange}
+          metric="cohens_kappa"
+          onMetricChange={vi.fn()}
+        />,
+      );
+      expect(screen.getByRole('group', { name: 'Columns' }).scrollTop).toBe(600);
+    });
+  });
+
+  describe('name filter (issue 582)', () => {
+    const columns = Array.from({ length: 40 }, (_, index) => `column_${String(index)}`);
+    /** jsdom has no layout: the list has room for 560px and each row is 28px, so 20 rows fit. */
+    const layOutList = () => {
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(560);
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(
+        function scrollHeight(this: HTMLElement) {
+          // eslint-disable-next-line testing-library/no-node-access -- a stand-in for layout: the list is as tall as its rows
+          return this.querySelectorAll('[role="menuitemcheckbox"]').length * 28;
+        },
+      );
+    };
+    const Menu = ({
+      names,
+      initial = [],
+      correctionColumn = null,
+    }: {
+      names: string[];
+      initial?: string[];
+      correctionColumn?: string | null;
+    }) => {
+      const [selected, setSelected] = useState(initial);
+      return (
+        <>
+          <ColumnComparisonSelector
+            availableColumns={names}
+            selectedColumns={selected}
+            onSelectedColumnsChange={setSelected}
+            metric="cohens_kappa"
+            onMetricChange={vi.fn()}
+            correctionColumn={correctionColumn}
+          />
+          <output>{selected.join(',')}</output>
+        </>
+      );
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('has no filter box when every column fits', async () => {
+      layOutList();
+      const user = userEvent.setup();
+      render(<Menu names={columns.slice(0, 20)} />);
+
+      await user.click(screen.getByRole('button', { name: 'Compare to' }));
+
+      expect(screen.getByRole('menuitemcheckbox', { name: 'column_0' })).toBeInTheDocument();
+      expect(screen.queryByRole('searchbox', { name: 'Filter columns by name' })).toBeNull();
+    });
+
+    it('filters a list that scrolls, and Select all then covers what matches', async () => {
+      layOutList();
+      const user = userEvent.setup();
+      render(<Menu names={columns} initial={['column_7']} correctionColumn="column_31" />);
+
+      await user.click(screen.getByRole('button', { name: 'Compare to' }));
+      const filter = screen.getByRole('searchbox', { name: 'Filter columns by name' });
+      await user.type(filter, 'Column_3');
+
+      const list = screen.getByRole('group', { name: 'Columns' });
+      expect(
+        within(list)
+          .getAllByRole('menuitemcheckbox')
+          .map((item) => item.textContent),
+      ).toEqual([
+        'column_3',
+        ...Array.from({ length: 10 }, (_, index) => `column_3${String(index)}`),
+      ]);
+      // The statistic stays, and the box stays though the 11 rows left would fit.
+      expect(screen.getAllByRole('menuitemradio')).toHaveLength(3);
+      expect(filter).toBeInTheDocument();
+
+      // The correction column is not ticked, and the hidden ticked column is kept.
+      await user.click(screen.getByRole('menuitemcheckbox', { name: 'Select all matching' }));
+      const ticked = screen.getByRole('status', { hidden: true }).textContent.split(',');
+      expect(ticked).toHaveLength(11);
+      expect(ticked).toContain('column_7');
+      expect(ticked).not.toContain('column_31');
+
+      await user.click(screen.getByRole('menuitemcheckbox', { name: 'Select all matching' }));
+      expect(screen.getByRole('status', { hidden: true })).toHaveTextContent(/^column_7$/);
+    });
+
+    it('takes its place between the statistic and Select all for the arrow keys', async () => {
+      layOutList();
+      const user = userEvent.setup();
+      render(<Menu names={columns} />);
+
+      await user.click(screen.getByRole('button', { name: 'Compare to' }));
+      const box = screen.getByRole('searchbox', { name: 'Filter columns by name' });
+      const selectAll = screen.getByRole('menuitemcheckbox', { name: 'Select all' });
+      const lastStatistic = screen.getAllByRole('menuitemradio')[2];
+
+      await user.click(box);
+      await user.keyboard('{ArrowDown}');
+      expect(selectAll).toHaveFocus();
+      await user.keyboard('{ArrowUp}');
+      expect(box).toHaveFocus();
+      await user.keyboard('{ArrowUp}');
+      expect(lastStatistic).toHaveFocus();
+      await user.keyboard('{ArrowDown}');
+      expect(box).toHaveFocus();
+      // Letters typed in the box filter the list; they do not jump to a row.
+      await user.keyboard('column_39');
+      expect(box).toHaveFocus();
+      expect(box).toHaveValue('column_39');
+    });
+
+    it('starts with an empty filter each time the menu opens', async () => {
+      layOutList();
+      const user = userEvent.setup();
+      render(<Menu names={columns} />);
+
+      await user.click(screen.getByRole('button', { name: 'Compare to' }));
+      await user.type(
+        screen.getByRole('searchbox', { name: 'Filter columns by name' }),
+        'column_39',
+      );
+      expect(
+        within(screen.getByRole('group', { name: 'Columns' })).getAllByRole('menuitemcheckbox'),
+      ).toHaveLength(1);
+      await user.keyboard('{Escape}');
+      await user.click(screen.getByRole('button', { name: 'Compare to' }));
+
+      expect(screen.getByRole('searchbox', { name: 'Filter columns by name' })).toHaveValue('');
+      expect(
+        within(screen.getByRole('group', { name: 'Columns' })).getAllByRole('menuitemcheckbox'),
+      ).toHaveLength(40);
+    });
   });
 });

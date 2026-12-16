@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
+import { withLegendColor } from '../../../common/legendColors';
+
 import {
   buildSequentialChartModel,
   type BuildSequentialChartModelInput,
   type SequentialResultSummaryFallbacks,
+  normaliseMinimumGroupCount,
+  readMinimumGroupCount,
   referenceNote,
+  wrapCategoryLabel,
 } from '../sequentialChartModel';
 
 const fallbacks: SequentialResultSummaryFallbacks = {
@@ -76,7 +81,10 @@ const build = (
     excludedGroupIndices: overrides.excludedGroupIndices ?? new Set(),
     selectedPeriodIndices: overrides.selectedPeriodIndices ?? new Set(),
     ungroupedLabel: overrides.ungroupedLabel,
+    ungroupedColor: overrides.ungroupedColor,
+    legendColors: overrides.legendColors,
     scale: overrides.scale,
+    orientation: overrides.orientation,
   });
 };
 
@@ -633,7 +641,9 @@ describe('buildSequentialChartModel', () => {
         },
         { scale: 'composition' },
       );
-      expect(ungrouped.availableScales).toEqual(['count']);
+      // Every period would read 100%; % of all rows is offered instead.
+      expect(ungrouped.availableScales).toEqual(['count', 'percent-of-group']);
+      expect(ungrouped.scale).toBe('count');
     });
   });
 
@@ -1319,5 +1329,371 @@ describe('buildSequentialChartModel', () => {
     const firstX = toScale.axisData[0]?.[toScale.xKey] as number;
     expect(typeof tick === 'function' ? tick(firstX as never, 0) : '').toBe('18 Oct 2020');
     expect(toScale.tooltip.labelFormatter(firstX)).toBe('18 Oct 2020');
+  });
+  describe('% of group', () => {
+    // A survey answer on the axis, two groups of very different sizes:
+    // men 949 rows, women 323; "Occupation named only" has 96 and 74.
+    const answer = (index: number, label: string, gender: string, count: number) => ({
+      time_period: label,
+      time_period_formatted: label,
+      period_index: index,
+      group_index: gender === 'Man' ? 0 : 1,
+      gender,
+      sequential_count: count,
+    });
+    const results = {
+      data: [
+        answer(0, 'Occupation named only', 'Man', 96),
+        answer(0, 'Occupation named only', 'Woman', 74),
+        answer(1, 'Other', 'Man', 853),
+        answer(1, 'Other', 'Woman', 249),
+      ],
+      analysis_params: { column_type: 'category' as const, group_by_columns: ['gender'] },
+    };
+    const idOf = (model: ReturnType<typeof build>, label: string) =>
+      model.groups.find((group) => group.label === label)?.id ?? '';
+
+    it("divides each group's rows in a period by that group's rows in every period", () => {
+      const model = build(results, { chartType: 'bar', scale: 'percent-of-group' });
+      const man = idOf(model, 'Man');
+      const woman = idOf(model, 'Woman');
+
+      expect(model.scale).toBe('percent-of-group');
+      expect(Number(model.chartData[0]?.[man])).toBeCloseTo((96 / 949) * 100, 6);
+      expect(Number(model.chartData[0]?.[woman])).toBeCloseTo((74 / 323) * 100, 6);
+      expect(model.tooltip.valueFormatter(man, model.chartData[0] ?? {})).toBe(
+        '96 of 949 rows (10.1%)',
+      );
+      expect(model.tooltip.valueFormatter(woman, model.chartData[0] ?? {})).toBe(
+        '74 of 323 rows (22.9%)',
+      );
+      // Each group adds up to 100% across the periods.
+      for (const id of [man, woman]) {
+        const sum = model.chartData.reduce((total, row) => total + Number(row[id]), 0);
+        expect(sum).toBeCloseTo(100, 6);
+      }
+      // The slider overview still shows counts.
+      expect(model.overviewValue(model.chartData[0] ?? {}, man)).toBe(96);
+    });
+
+    it('is offered with side-by-side Bars only, and listed but disabled otherwise', () => {
+      const datetime = (gender: string, period: string, count: number) => ({
+        time_period: period,
+        period_start: `${period}-01`,
+        period_end: `${period}-28`,
+        gender,
+        sequential_count: count,
+      });
+      const timeResults = {
+        data: [datetime('A', '2024-01', 2), datetime('B', '2024-01', 1)],
+        analysis_params: { column_type: 'datetime' as const, group_by_columns: ['gender'] },
+      };
+      const bars = build(timeResults, { chartType: 'bar', scale: 'percent-of-group' });
+      expect(bars.availableScales).toContain('percent-of-group');
+      expect(bars.disabledScales).toEqual({});
+
+      for (const chartType of ['stacked-bar', 'line', 'area'] as const) {
+        const other = build(timeResults, { chartType, scale: 'percent-of-group' });
+        expect(other.availableScales).not.toContain('percent-of-group');
+        expect(other.disabledScales['percent-of-group']).toBe('with Bars only');
+        // The chart falls back to counts; the tab keeps its choice.
+        expect(other.scale).toBe('count');
+      }
+
+      // A category column turns Line into Bars, so it is offered there.
+      expect(build(results, { chartType: 'line' }).availableScales).toContain('percent-of-group');
+      // Nothing grouped: offered as % of all rows with every chart.
+      for (const chartType of ['line', 'bar', 'stacked-bar', 'area'] as const) {
+        const ungrouped = build(
+          { data: [datetime('A', '2024-01', 2)], analysis_params: { column_type: 'datetime' } },
+          { chartType },
+        );
+        expect(ungrouped.availableScales).toContain('percent-of-group');
+        expect(ungrouped.disabledScales).toEqual({});
+      }
+    });
+
+    it('reads % of all rows when nothing is grouped: each period of all the rows', () => {
+      const period = (time: number, count: number) => ({
+        time_period: time,
+        time_period_formatted: String(time),
+        period_start: time,
+        period_end: time + 1,
+        sequential_count: count,
+      });
+      const model = build(
+        {
+          data: [period(0, 1), period(1, 3), period(2, 996)],
+          analysis_params: { column_type: 'numeric', numeric_interval: 1 },
+        },
+        { chartType: 'line', scale: 'percent-of-group', ungroupedLabel: 'Speeches' },
+      );
+      expect(model.scale).toBe('percent-of-group');
+      expect(model.scaleLabels['percent-of-group']).toBe('% of all rows');
+      expect(model.axisName).toBe('% of all rows');
+      const key = model.groups[0]?.id ?? '';
+      expect(model.chartData.map((row) => row[key])).toEqual([0.1, 0.3, 99.6]);
+      expect(model.tooltip.valueFormatter(key, model.chartData[1] ?? {})).toBe(
+        '3 of 1,000 rows (0.3%)',
+      );
+      // A share under 1% keeps one decimal on the bar, so it does not read 0%.
+      expect(model.valueLabel(key, model.chartData[0] ?? {})).toBe('0.1%');
+      expect(model.valueLabel(key, model.chartData[2] ?? {})).toBe('100%');
+    });
+
+    it('keeps the name % of group when grouped', () => {
+      const model = build(results, { chartType: 'bar', scale: 'percent-of-group' });
+      expect(model.scaleLabels['percent-of-group']).toBe('% of group');
+      expect(model.axisName).toBe('% of group');
+    });
+
+    it('keeps every value when a group is hidden', () => {
+      const shown = build(results, { chartType: 'bar', scale: 'percent-of-group' });
+      const womanIndex = shown.groups.find((group) => group.label === 'Woman')
+        ?.memberGroupIndices[0];
+      const hidden = build(results, {
+        chartType: 'bar',
+        scale: 'percent-of-group',
+        excludedGroupIndices: new Set([womanIndex ?? -1]),
+      });
+      const man = idOf(hidden, 'Man');
+
+      expect(hidden.series.map((series) => series.label)).toEqual(['Man']);
+      expect(hidden.chartData.map((row) => row[man])).toEqual(
+        shown.chartData.map((row) => row[idOf(shown, 'Man')]),
+      );
+    });
+
+    it('leaves out groups below the minimum group count and merges Ignore capitals totals', () => {
+      const mixed = {
+        data: [
+          answer(0, 'Occupation named only', 'Man', 96),
+          answer(0, 'Occupation named only', 'Woman', 74),
+          { ...answer(0, 'Occupation named only', 'man', 4), group_index: 2 },
+          answer(1, 'Other', 'Man', 849),
+          answer(1, 'Other', 'Woman', 249),
+        ],
+        analysis_params: { column_type: 'category' as const, group_by_columns: ['gender'] },
+      };
+      const filtered = build(mixed, {
+        chartType: 'bar',
+        scale: 'percent-of-group',
+        minimumGroupCount: 10,
+      });
+      expect(filtered.groups.map((group) => group.label)).toEqual(['Man', 'Woman']);
+      expect(Number(filtered.chartData[0]?.[idOf(filtered, 'Man')])).toBeCloseTo(
+        (96 / 945) * 100,
+        6,
+      );
+
+      const merged = build(mixed, {
+        chartType: 'bar',
+        scale: 'percent-of-group',
+        minimumGroupCount: 10,
+        uncased: true,
+      });
+      const man = merged.groups.find((group) => group.label.toLowerCase().startsWith('man'));
+      // 96 + 4 of 949 rows across both spellings.
+      expect(Number(merged.chartData[0]?.[man?.id ?? ''])).toBeCloseTo((100 / 949) * 100, 6);
+      expect(merged.tooltip.valueFormatter(man?.id ?? '', merged.chartData[0] ?? {})).toBe(
+        '100 of 949 rows (10.5%)',
+      );
+    });
+  });
+
+  describe('Show values', () => {
+    const cell = (gender: string, count: number, words: number) => ({
+      time_period: 2024,
+      period_start: 2024,
+      period_end: 2025,
+      gender,
+      sequential_count: count,
+      reference_rows: count * 8,
+      reference_words: words,
+    });
+    const results = {
+      data: [cell('A', 1143, 100_000), cell('B', 57, 3_000)],
+      analysis_params: {
+        column_type: 'numeric' as const,
+        numeric_interval: 1,
+        group_by_columns: ['gender'],
+      },
+      source: {
+        node_id: 'n',
+        node_name: 'Corpus',
+        reference: {
+          node_id: 'r',
+          node_name: 'Reference',
+          text_column: 'text',
+          tokenizer_model: 'native:plain_words_en',
+          group_by_columns: ['gender'],
+        },
+      },
+    } as unknown as Parameters<typeof build>[0];
+    const label = (scale: Parameters<typeof build>[1]['scale']) => {
+      const model = build(results, { chartType: 'bar', scale });
+      const a = model.groups.find((group) => group.label === 'A')?.id ?? '';
+      return model.valueLabel(a, model.chartData[0] ?? {});
+    };
+
+    it('writes counts in full, shares as whole percentages and rates with one decimal', () => {
+      expect(label('count')).toBe('1,143');
+      expect(label('composition')).toBe('95%');
+      expect(label('percent-of-group')).toBe('100%');
+      expect(label('percent-of-rows')).toBe('12.5%');
+      expect(label('per-million-words')).toBe('11,430.0');
+    });
+
+    it('writes nothing for a period without a value', () => {
+      const model = build(results, { chartType: 'bar' });
+      expect(model.valueLabel('missing', model.chartData[0] ?? {})).toBe('');
+    });
+  });
+
+  describe('Orientation', () => {
+    const category = (index: number, label: string, count: number) => ({
+      time_period: label,
+      time_period_formatted: label,
+      period_index: index,
+      sequential_count: count,
+    });
+    const results = {
+      data: [category(0, 'A very long answer category that needs two lines', 3)],
+      analysis_params: { column_type: 'category' as const },
+    };
+
+    it('runs bars across for a category column, first category at the top', () => {
+      const model = build(results, { chartType: 'stacked-bar', orientation: 'horizontal' });
+      expect(model.supportsOrientation).toBe(true);
+      expect(model.orientation).toBe('horizontal');
+      expect(model.xAxis).toMatchObject({ type: 'category', inverse: true });
+      const formatter = (model.xAxis.axisLabel as { formatter: (value: unknown) => string })
+        .formatter;
+      expect(formatter(model.chartData[0]?.__period_key__)).toBe(
+        'A very long answer category\nthat needs two lines',
+      );
+    });
+
+    it('keeps date and number axes vertical', () => {
+      const model = build(
+        {
+          data: [
+            {
+              time_period: '2024-01',
+              period_start: '2024-01-01',
+              period_end: '2024-01-31',
+              sequential_count: 2,
+            },
+          ],
+          analysis_params: { column_type: 'datetime' },
+        },
+        { chartType: 'bar', orientation: 'horizontal' },
+      );
+      expect(model.supportsOrientation).toBe(false);
+      expect(model.orientation).toBe('vertical');
+    });
+
+    it('wraps a long label onto two lines, with an ellipsis when still longer', () => {
+      expect(wrapCategoryLabel('Short')).toBe('Short');
+      expect(wrapCategoryLabel('one two three four five six seven', 12)).toBe(
+        'one two\nthree four…',
+      );
+      expect(wrapCategoryLabel('Supercalifragilistic', 8)).toBe('Supercal\nifragil…');
+    });
+  });
+
+  describe('Minimum group count setting (issue 570)', () => {
+    it('reads a saved number, or 10 when none is saved', () => {
+      expect(readMinimumGroupCount(undefined)).toBe(10);
+      expect(readMinimumGroupCount('')).toBe(10);
+      expect(readMinimumGroupCount('not a number')).toBe(10);
+      expect(readMinimumGroupCount('1')).toBe(1);
+      expect(readMinimumGroupCount('0')).toBe(0);
+      expect(readMinimumGroupCount('25')).toBe(25);
+    });
+
+    it('keeps whole numbers of 0 or more', () => {
+      expect(normaliseMinimumGroupCount(3.7)).toBe(3);
+      expect(normaliseMinimumGroupCount(-2)).toBe(0);
+      expect(normaliseMinimumGroupCount(Number.NaN)).toBe(0);
+    });
+  });
+
+  describe('Data Block colour (issue 568)', () => {
+    const ungrouped = {
+      data: [
+        {
+          time_period: 0,
+          time_period_formatted: '0',
+          period_start: 0,
+          period_end: 1,
+          sequential_count: 4,
+        },
+        {
+          time_period: 1,
+          time_period_formatted: '1',
+          period_start: 1,
+          period_end: 2,
+          sequential_count: 2,
+        },
+      ],
+      analysis_params: { column_type: 'numeric' as const, numeric_interval: 1 },
+    };
+    const grouped = {
+      data: [
+        {
+          time_period: 0,
+          time_period_formatted: '0',
+          period_start: 0,
+          period_end: 1,
+          group: 'A',
+          sequential_count: 4,
+        },
+        {
+          time_period: 0,
+          time_period_formatted: '0',
+          period_start: 0,
+          period_end: 1,
+          group: 'B',
+          sequential_count: 2,
+        },
+      ],
+      analysis_params: {
+        column_type: 'numeric' as const,
+        numeric_interval: 1,
+        group_by_columns: ['group'],
+      },
+    };
+
+    it("draws an ungrouped result in the Data Block's colour", () => {
+      const model = build(ungrouped, { ungroupedLabel: 'Speeches', ungroupedColor: '#123456' });
+      expect(model.groups.map((group) => group.color)).toEqual(['#123456']);
+    });
+
+    it('prefers the Data Block colour to a legend colour saved for the ungrouped series', () => {
+      const model = build(ungrouped, {
+        ungroupedLabel: 'Speeches',
+        ungroupedColor: '#123456',
+        legendColors: withLegendColor(null, '(ungrouped)', 'Speeches', '#abcdef'),
+      });
+      expect(model.groups[0]?.color).toBe('#123456');
+    });
+
+    it("keeps Trends' own colour for an ungrouped result when the block has none", () => {
+      const withColor = build(ungrouped, { ungroupedLabel: 'Speeches', ungroupedColor: null });
+      const without = build(ungrouped, { ungroupedLabel: 'Speeches' });
+      expect(without.groups).toHaveLength(1);
+      expect(withColor.groups[0]?.color).toBe(without.groups[0]?.color);
+    });
+
+    it('leaves group colours alone when the result is grouped', () => {
+      const plain = build(grouped);
+      const withBlock = build(grouped, { ungroupedColor: '#123456' });
+      expect(plain.groups).toHaveLength(2);
+      expect(withBlock.groups.map((group) => group.color)).toEqual(
+        plain.groups.map((group) => group.color),
+      );
+      expect(withBlock.groups.map((group) => group.color)).not.toContain('#123456');
+    });
   });
 });

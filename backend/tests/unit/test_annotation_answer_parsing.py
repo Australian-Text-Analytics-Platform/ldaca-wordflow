@@ -38,12 +38,12 @@ CONFIG = InferenceConfig(temperature=0.0, reasoning_enabled=False, reasoning_eff
 @pytest.mark.parametrize(
     "content",
     [
-        '{"labels": ["Promise", "critic", null]}',
-        '```json\n{"labels": ["Promise", "critic", null]}\n```',
-        '```\n{"labels": ["Promise", "critic", null]}\n```',
-        '  ```JSON\n  {"labels": ["Promise", "critic", null]}\n```  \n',
-        'Here are the labels:\n```json\n{"labels": ["Promise", "critic", null]}\n```\nDone.',
-        'Sure! {"labels": ["Promise", "critic", null]} Hope this helps.',
+        '{"results": [{"id": 1, "label": "Promise"}, {"id": 2, "label": "critic"}, {"id": 3, "label": null}]}',
+        '```json\n{"results": [{"id": 1, "label": "Promise"}, {"id": 2, "label": "critic"}, {"id": 3, "label": null}]}\n```',
+        '```\n{"results": [{"id": 1, "label": "Promise"}, {"id": 2, "label": "critic"}, {"id": 3, "label": null}]}\n```',
+        '  ```JSON\n  {"results": [{"id": 1, "label": "Promise"}, {"id": 2, "label": "critic"}, {"id": 3, "label": null}]}\n```  \n',
+        'Here are the labels:\n```json\n{"results": [{"id": 1, "label": "Promise"}, {"id": 2, "label": "critic"}, {"id": 3, "label": null}]}\n```\nDone.',
+        'Sure! {"results": [{"id": 1, "label": "Promise"}, {"id": 2, "label": "critic"}, {"id": 3, "label": null}]} Hope this helps.',
     ],
 )
 def test_fenced_or_wrapped_answers_are_accepted(content: str) -> None:
@@ -54,8 +54,12 @@ def test_fenced_or_wrapped_answers_are_accepted(content: str) -> None:
     ("content", "message"),
     [
         ('```json\n{"labels": ["Promise", "Critic"]}\n```', "exactly one label"),
-        ('```json\n{"labels": ["Promise", "Critic", "Other"]}\n```', "unknown class"),
-        ('```json\n["Promise", "Critic", null]\n```', '"labels" array'),
+        (
+            '```json\n{"results": [{"id": 1, "label": "Promise"}, {"id": 2, "label": "Critic"}, '
+            '{"id": 3, "label": "Other"}]}\n```',
+            "unknown class",
+        ),
+        ('```json\n["Promise", "Critic", null]\n```', '"results" array'),
         ("```json\nnot json at all\n```", "not valid JSON"),
         ("I can't classify these.", "not valid JSON"),
     ],
@@ -74,13 +78,21 @@ def test_labels_schema_has_the_count_and_the_labels_but_no_null() -> None:
     assert schema == {
         "type": "object",
         "additionalProperties": False,
-        "required": ["labels"],
+        "required": ["results"],
         "properties": {
-            "labels": {
+            "results": {
                 "type": "array",
                 "minItems": 20,
                 "maxItems": 20,
-                "items": {"enum": ["Promise", "Critic", "Neutral"]},
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["id", "label"],
+                    "properties": {
+                        "id": {"type": "integer"},
+                        "label": {"type": "string", "enum": ["Promise", "Critic", "Neutral"]},
+                    },
+                },
             }
         },
     }
@@ -93,12 +105,12 @@ async def test_each_batch_asks_for_its_own_count_and_example_labels() -> None:
     class _Adapter:
         async def complete(self, model, api_key, system, user, config) -> str:
             seen.append(config.labels_schema)
-            return '{"labels": ["Promise", "Sarcasm"]}'
+            return '{"results": [{"id": 1, "label": "Promise"}, {"id": 2, "label": "Sarcasm"}]}'
 
         async def list_models(self, api_key) -> list[str]:
             return []
 
-    labels = await _annotate_batch(
+    labels, _notes = await _annotate_batch(
         _Adapter(),
         "model",
         None,
@@ -111,9 +123,12 @@ async def test_each_batch_asks_for_its_own_count_and_example_labels() -> None:
     )
 
     assert labels == ["Promise", "Sarcasm"]
-    items = seen[0]["properties"]["labels"]
+    items = seen[0]["properties"]["results"]
     assert (items["minItems"], items["maxItems"]) == (2, 2)
-    assert items["items"]["enum"] == [*CLASSES, "Sarcasm"]
+    assert items["items"]["properties"]["label"] == {
+        "type": "string",
+        "enum": [*CLASSES, "Sarcasm"],
+    }
 
 
 # Sending it, and the 400 fallback --------------------------------------------------------

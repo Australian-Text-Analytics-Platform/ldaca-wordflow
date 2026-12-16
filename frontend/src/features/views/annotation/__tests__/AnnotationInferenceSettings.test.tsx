@@ -148,9 +148,18 @@ describe('AnnotationInferenceSettings', () => {
 
     expect(screen.getByText('Provider parameters')).toBeInTheDocument();
     expect(screen.queryByLabelText('Temperature')).not.toBeInTheDocument();
-    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Toggle thinking' })).not.toBeInTheDocument();
     expect(screen.getByText('Run controls')).toBeInTheDocument();
   });
+
+  it.each(['openai', 'anthropic', 'google', 'openrouter', 'custom'] as const)(
+    'holds no AI explanation setting for %s: it sits beside the Manual / AI switch (issue 585)',
+    (provider) => {
+      render(<Harness provider={provider} />);
+
+      expect(screen.queryByText('AI explanation')).not.toBeInTheDocument();
+    },
+  );
 
   it('shows the reasoning-effort select only after OpenAI reasoning is enabled', async () => {
     const user = userEvent.setup();

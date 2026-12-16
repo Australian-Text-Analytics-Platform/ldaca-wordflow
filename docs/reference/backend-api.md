@@ -337,12 +337,19 @@ storage admission.
 
 `NodeEditRequest` accepts `cast`, `rename_column`, `delete_column`,
 `delete_columns`, `duplicate_column`, `clean_text`, `split_column`, `count`,
-`map_values`, `combine_columns`, `replace`, `expression`, `set_cell`, or
-`annotation_classes`. A `replace` edit with `mode: extract` writes the matched
+`map_values`, `combine_columns`, `replace`, `expression`, `set_cell`,
+`add_category_column`, or `annotation_classes`. A `replace` edit with `mode: extract` writes the matched
 text instead of replacing it. Edits never
 change the number or order of rows, so there is no `filter` edit and an
 `expression` edit accepts only the `with_columns` context. `set_cell`
-accepts an existing string column, absolute row index, and string or null value.
+accepts an existing text or category column, absolute row index, and string or
+null value, plus an optional `category_order` (the Annotation Codebook's codes
+in order) that places a value new to a category column, and an optional
+`clear_column`: a text column whose cell in that row is emptied in the same
+edit when the value changes (Manual Annotation sends the AI explanation column;
+a name that is not a text column on the Data Block is ignored).
+`add_category_column` adds one empty category column and rejects a name already
+on the Data Block.
 `cast` accepts an optional `output_column`: the converted values then go into
 that new column right of the source, which is left as it is; a name already on
 the Data Block is rejected.

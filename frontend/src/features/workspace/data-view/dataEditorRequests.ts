@@ -192,14 +192,23 @@ export function buildCombine(
   };
 }
 
+/**
+ * Copy column: named as typed, or like a copied file when the name is left
+ * as shown (the server picks the same name then).
+ */
 export function buildDuplicate(
-  form: { column: string },
+  form: { column: string; outputName: string },
   columns: readonly string[],
 ): DataEditorDraft | null {
   if (!columns.includes(form.column)) return null;
+  const typed = form.outputName.trim();
+  const output = typed ? newName(typed, columns) : duplicateColumnName(form.column, columns);
+  if (!output) return null;
   return {
-    request: { kind: 'duplicate_column', column: form.column },
-    highlightColumns: [duplicateColumnName(form.column, columns)],
+    request: typed
+      ? { kind: 'duplicate_column', column: form.column, output_column: output }
+      : { kind: 'duplicate_column', column: form.column },
+    highlightColumns: [output],
     scrollAnchor: form.column,
   };
 }

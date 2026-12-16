@@ -8,8 +8,9 @@ import { ToolModeContext } from '@/features/views/common/toolMode/ToolModeContex
 import { SequentialAnalysisParameterPanel } from '../SequentialAnalysisParameterPanel';
 
 vi.mock('@/components/help/HelpIcon', () => ({ default: () => null }));
+const nodeInputsPanel = vi.hoisted(() => vi.fn((_props: Record<string, unknown>) => null));
 vi.mock('@/features/views/common/components/NodeInputsPanel', () => ({
-  NodeInputsPanel: () => null,
+  NodeInputsPanel: nodeInputsPanel,
 }));
 vi.mock('../../UniqueValueCount', () => ({ UniqueValueCount: () => null }));
 vi.mock('../SequentialReferencePanel', () => ({
@@ -83,6 +84,48 @@ const renderPanel = (
   );
 
 describe('SequentialAnalysisParameterPanel', () => {
+  it("passes the Data Block's colour and picker to its input box (issue 568)", () => {
+    const onNodeColorChange = vi.fn();
+    render(
+      <SequentialAnalysisParameterPanel
+        nodeInputs={{} as UseTabNodeInputsResult}
+        onColumnChange={vi.fn()}
+        defaultPalette={['#111111', '#222222']}
+        nodeColors={{ 'node-1': '#123456' }}
+        onNodeColorChange={onNodeColorChange}
+        derivedColumnType="numeric"
+        inputsDisabled={false}
+        activeNodeId="node-1"
+        selectedNodeId="node-1"
+        currentWorkspaceId="workspace-1"
+        frequency="daily"
+        onFrequencyChange={vi.fn()}
+        customIntervalValueInput="1"
+        onCustomIntervalValueChange={vi.fn()}
+        customIntervalUnit="days"
+        onCustomIntervalUnitChange={vi.fn()}
+        numericOriginInput=""
+        onNumericOriginChange={vi.fn()}
+        numericIntervalInput="1"
+        onNumericIntervalChange={vi.fn()}
+        availableColumns={[]}
+        groupByColumns={[]}
+        onAddGroupByColumn={vi.fn()}
+        onRemoveGroupByColumn={vi.fn()}
+        onGroupByColumnChange={vi.fn()}
+        reference={reference}
+      />,
+    );
+    expect(nodeInputsPanel).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        defaultPalette: ['#111111', '#222222'],
+        nodeColors: { 'node-1': '#123456' },
+        onNodeColorChange,
+      }),
+      undefined,
+    );
+  });
+
   it('shows the reference Data Block settings only in Advanced', () => {
     const { unmount } = renderPanel([]);
     expect(screen.queryByTestId('reference-panel')).not.toBeInTheDocument();

@@ -38,6 +38,8 @@ interface SequentialAnalysisActions {
   setTimeColumn: (value: string) => void;
   lockCurrentSchema: (schema?: Record<string, ArrowField>) => void;
   clearResults: () => Promise<boolean>;
+  /** Gives the analysed Data Block its colour before the run (issue 568). */
+  prepareBeforeRun?: () => Promise<void>;
 }
 
 interface Params {
@@ -79,6 +81,7 @@ export function useSequentialAnalysisTaskFlow({
     setTimeColumn,
     lockCurrentSchema,
     clearResults,
+    prepareBeforeRun,
   },
 }: Params) {
   // Validates current parameters, submits the analysis request, and locks the selected node.
@@ -171,6 +174,7 @@ export function useSequentialAnalysisTaskFlow({
 
     await runAnalysis<Analysis>({
       action: 'run_all',
+      prepare: prepareBeforeRun,
       submit: async () => {
         const { data } = await submitTabAnalysis({
           body: {

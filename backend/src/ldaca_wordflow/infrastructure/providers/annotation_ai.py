@@ -12,7 +12,12 @@ from functools import partial
 from typing import cast
 
 from ...analysis.annotation_examples import AnnotationExample
-from ...domain.annotation import AnnotationClass
+from ...domain.annotation import (
+    MODEL_NOTE_MAX_WORDS,
+    AnnotationClass,
+    AnnotationNotesMode,
+    clean_model_note,
+)
 from ...domain.workspace.analysis import (
     AnnotationAnalysisRequest,
     AnnotationRunAllAnalysisRequest,
@@ -62,10 +67,17 @@ class AnnotationAllResult:
     failed_rows: list[bool]
     failed_batch_count: int
     failed_row_count: int
+    # The AI explanation beside each label, None where the model wrote none;
+    # all None when the request asked for no notes (issue 430).
+    notes: list[str | None] = field(default_factory=list)
     # Failed rows whose text is too long for the model's context window, and
     # the window in tokens where it is known (issue 493).
     too_long_rows: list[bool] = field(default_factory=list)
     context_window: int | None = None
+
+
+# A successful batch's texts, their labels, and the AI explanation beside each.
+type LabelsCallback = Callable[[list[str], list[str | None], list[str | None]], None]
 
 
 def default_max_concurrency(provider_id: str) -> int:
@@ -135,8 +147,15 @@ def build_annotation_system_prompt(
     task_context: str = "",
     scale: bool = False,
     outside_scale: Collection[str] = (),
+    notes: AnnotationNotesMode | None = None,
 ) -> str:
     """Assemble the instruction, Task context, classes, examples, and strict JSON contract.
+
+    With ``notes`` the answer holds a note before each label (issues 430,
+    585): with "unclear" the model writes one only when the choice was not
+    clear, with "all" for every text. It is asked to write the note before the
+    label, so the label is chosen with the note in view. The order is asked
+    for; nothing checks that a label agrees with its note.
 
     Every text gets a class; the model is never asked for null, since an
     empty label means "not coded" (Chao, 16 Nov 2026).
@@ -192,10 +211,60 @@ def build_annotation_system_prompt(
             'the class for texts that fit none of the others, such as "Other", if there '
             "is one; otherwise use the closest class.",
         ]
-    parts += [
-        '- Respond with ONLY a JSON object of the form {"labels": [...]} containing one',
-        "  entry per input text, in the same order. No prose, no markdown.",
-    ]
+    choice, choices = ("level", "levels") if scale else ("class", "classes")
+    if notes == "all":
+        parts += [
+            # Every label is explained (issue 585). The doubt test stays, so an
+            # unclear text still gets the note "unclear" would give it; a plain
+            # text may get the shortest note there is (Chao, 17 Dec 2026).
+            f"- Write a note for every text, before you choose its {choice}: one "
+            f"sentence of at most {MODEL_NOTE_MAX_WORDS} words, in plain words and in "
+            f"the language of the {choice} definitions, saying what in the text decides "
+            f"the {choice}.",
+            f"- If another careful coder could reasonably choose a different {choice}, "
+            f"the note names the {choices} in doubt and what decided between them. This "
+            f"covers a text that fits two or more {choices}, fits none of them well, is "
+            "too short or vague to judge, depends on irony, an implied meaning or a "
+            "condition, or is of a kind the definitions do not mention.",
+            f"- If the text plainly states its {choice} and nothing more can be said, "
+            'the note may be as short as "Self-explanatory.". A note is never null '
+            "or empty.",
+            f"- The label must be the {choice} the note settles on.",
+            '- Respond with ONLY a JSON object of the form {"results": [{"id": 1, "note": '
+            '"...", "label": "..."}, {"id": 2, "note": "...", "label": "..."}, ...]}',
+            "  containing one entry per input text, in the same order, each with the "
+            'text\'s "id" first, then "note", then "label". No prose, no markdown.',
+        ]
+    elif notes:
+        parts += [
+            # The test is another coder, not the model's own certainty: asked
+            # only whether the choice was clear, Qwen4 35B wrote notes for 12 of
+            # 28 unclear made-up texts; asked this way, for 26 to 27, and for
+            # none of 20 clear ones (16 Dec 2026).
+            f"- Before you choose a {choice} for a text, ask whether another careful "
+            f"coder could reasonably choose a different {choice}. If so, write a note. "
+            f"This covers a text that fits two or more {choices}, fits none of them "
+            "well, is too short or vague to judge, depends on irony, an implied "
+            "meaning or a condition, or is of a kind the definitions do not mention. "
+            "If you are unsure whether a note is needed, write it.",
+            f"- A note is one sentence of at most {MODEL_NOTE_MAX_WORDS} words, in plain "
+            f"words and in the language of the {choice} definitions: name the "
+            f"{choices} in doubt and what decided between them. When no other {choice} "
+            "is a reasonable choice, the note is null.",
+            f"- The label must be the {choice} the note settles on.",
+            # Both forms are shown: with only the null form, models copy it.
+            '- Respond with ONLY a JSON object of the form {"results": [{"id": 1, "note": '
+            'null, "label": "..."}, {"id": 2, "note": "...", "label": "..."}, ...]}',
+            "  containing one entry per input text, in the same order, each with the "
+            'text\'s "id" first, then "note", then "label". No prose, no markdown.',
+        ]
+    else:
+        parts += [
+            '- Respond with ONLY a JSON object of the form {"results": [{"id": 1, "label": '
+            '"..."}, {"id": 2, "label": "..."}, ...]}',
+            "  containing one entry per input text, in the same order, each with the "
+            'text\'s "id" first and then "label". No prose, no markdown.',
+        ]
     if examples:
         parts.extend(
             [
@@ -216,37 +285,63 @@ def build_annotation_system_prompt(
 
 
 def build_annotation_user_prompt(texts: list[str]) -> str:
-    """Render texts as one order-preserving JSON batch."""
+    """Render texts as one JSON batch, each text numbered from 1.
+
+    The answer repeats each text's number before its label (issue 579). With a
+    plain list answered by a plain list, a model now and then lost its place
+    and gave a text the label of the one beside it: on Qwen4 35B, 30 of 1,200
+    made-up one-reason answers placed beside many-reason ones without notes
+    and 27 with; numbered, none of 1,200 either way (16 Dec 2026).
+    """
 
     return "\n".join(
         [
-            f"Classify these {len(texts)} texts (JSON array, preserve order):",
+            f'Classify these {len(texts)} texts (JSON array, each with its "id"; '
+            "preserve order):",
             # As written: "气候" is two characters to the model, not twelve.
-            json_as_written(texts),
+            json_as_written(
+                [{"id": number, "text": text} for number, text in enumerate(texts, 1)]
+            ),
         ]
     )
 
 
-def build_labels_schema(labels: list[str], count: int) -> dict[str, object]:
+def build_labels_schema(
+    labels: list[str], count: int, notes: AnnotationNotesMode | None = None
+) -> dict[str, object]:
     """The answer for one batch as a strict JSON schema (issue 406).
 
-    ``labels`` is an array of exactly ``count`` items, each one of the known
-    labels (the classes, plus labels the examples add). Null is not offered:
-    every text gets a class, since an empty label means "not coded" (Chao,
-    16 Nov 2026). A model that answers null anyway leaves its row empty.
+    ``results`` is an array of exactly ``count`` objects, each the text's
+    ``id`` and then its label (issue 579), one of the known labels (the
+    classes, plus labels the examples add). Null is not offered: every text
+    gets a class, since an empty label means "not coded" (Chao, 16 Nov 2026).
+    A model that answers null anyway leaves its row empty.
+
+    With ``notes`` a note comes between the two (issues 430, 585): text or
+    null for "unclear", always text for "all".
     """
 
     known = list(dict.fromkeys(labels))
+    entry: dict[str, object] = {"id": {"type": "integer"}}
+    if notes:
+        entry["note"] = {"type": "string" if notes == "all" else ["string", "null"]}
+    # The type is stated: some servers' strict mode wants it beside the enum.
+    entry["label"] = {"type": "string", "enum": known}
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": ["labels"],
+        "required": ["results"],
         "properties": {
-            "labels": {
+            "results": {
                 "type": "array",
                 "minItems": count,
                 "maxItems": count,
-                "items": {"enum": known},
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": list(entry),
+                    "properties": entry,
+                },
             }
         },
     }
@@ -286,26 +381,112 @@ def _parse_answer(content: str) -> object:
 def align_labels(content: str, count: int, class_names: list[str]) -> list[str | None]:
     """Validate and canonicalize one complete Annotation JSON response."""
 
+    return align_answers(content, count, class_names)[0]
+
+
+def _entry_number(entry: object) -> int | None:
+    """The text number an answer entry repeats, or None when it is not a usable number.
+
+    A whole number counts however it is written: ``2``, ``2.0`` or ``"2"``.
+    """
+
+    if not isinstance(entry, dict):
+        return None
+    number = cast("dict[str, object]", entry).get("id")
+    if isinstance(number, bool):
+        return None
+    if isinstance(number, float) and number.is_integer():
+        return int(number)
+    if isinstance(number, str):
+        digits = number.strip()
+        # Longer than any batch could number; Python also refuses very long ones.
+        return int(digits) if digits.isdecimal() and len(digits) <= 9 else None
+    return number if isinstance(number, int) else None
+
+
+def _entries_by_text(entries: list[object]) -> list[object]:
+    """The answer's entries in the order of the texts, by the number each repeats.
+
+    The numbers must be those of the texts, each once (issue 579): an answer
+    that repeats a number, leaves one out or gives something that is not a
+    number has lost its place, so it is refused and asked for again. So is an
+    answer to several texts in which no entry has an ``id`` at all (a plain
+    list, as before numbering): read by position it could give a text the
+    label of the one beside it and nothing would show. Only the answer to a
+    single text needs no number.
+    """
+
+    if not any(isinstance(entry, dict) and "id" in entry for entry in entries):
+        if len(entries) > 1:
+            raise AnnotationResponseError(
+                "Annotation response did not number its entries, "
+                "so they cannot be matched to the texts"
+            )
+        return entries
+    numbers = [_entry_number(entry) for entry in entries]
+    if sorted(number or 0 for number in numbers) != list(range(1, len(entries) + 1)):
+        raise AnnotationResponseError(
+            "Annotation response did not number its entries as the texts were numbered"
+        )
+    ordered: list[object] = [None] * len(entries)
+    for number, entry in zip(numbers, entries, strict=True):
+        ordered[cast("int", number) - 1] = entry
+    return ordered
+
+
+def align_answers(
+    content: str, count: int, class_names: list[str]
+) -> tuple[list[str | None], list[str | None]]:
+    """One complete answer's labels, validated, and the note beside each.
+
+    The entries are in ``results`` or ``labels``; each is a label, or an
+    object with a label, the number of its text (issue 579) and perhaps a
+    note (issue 430). Labels are held to the known names as before. A note is
+    only ever kept or dropped: one that is missing or not text is no note, so
+    it never fails its label.
+    """
+
     try:
         parsed = _parse_answer(content)
     except (ValueError, TypeError) as error:
         raise AnnotationResponseError(
             "Annotation response was not valid JSON"
         ) from error
-    if not isinstance(parsed, dict) or not isinstance(parsed.get("labels"), list):
-        raise AnnotationResponseError(
-            'Annotation response must be a JSON object with a "labels" array'
+    entries = None
+    if isinstance(parsed, dict):
+        entries = next(
+            (parsed[key] for key in ("results", "labels") if isinstance(parsed.get(key), list)),
+            None,
         )
-    raw_labels = cast("list[object]", parsed["labels"])
-    if len(raw_labels) != count:
+    if entries is None:
+        raise AnnotationResponseError(
+            'Annotation response must be a JSON object with a "results" array'
+        )
+    raw_entries = cast("list[object]", entries)
+    if len(raw_entries) != count:
         raise AnnotationResponseError(
             "Annotation response must contain exactly one label per input text"
         )
+    raw_entries = _entries_by_text(raw_entries)
     canonical = {name.strip().casefold(): name for name in class_names}
-    result: list[str | None] = []
-    for raw in raw_labels:
+    labels: list[str | None] = []
+    notes: list[str | None] = []
+    for entry in raw_entries:
+        raw: object = entry
+        note: object = None
+        if isinstance(entry, dict):
+            answer = cast("dict[str, object]", entry)
+            if "label" not in answer:
+                # Left out is not the same as an explicit null ("not coded"):
+                # read as null it would empty the row's label and count as done.
+                raise AnnotationResponseError(
+                    "Annotation response entry has no label"
+                )
+            raw = answer["label"]
+            note = answer.get("note")
         if raw is None:
-            result.append(None)
+            labels.append(None)
+            notes.append(None)
             continue
         if not isinstance(raw, str):
             raise AnnotationResponseError(
@@ -316,8 +497,9 @@ def align_labels(content: str, count: int, class_names: list[str]) -> list[str |
             raise AnnotationResponseError(
                 "Annotation response contained an unknown class name"
             )
-        result.append(label)
-    return result
+        labels.append(label)
+        notes.append(clean_model_note(note))
+    return labels, notes
 
 
 def _known_labels(
@@ -347,6 +529,7 @@ def _inference_config(request: AnnotationAnalysisRequest) -> InferenceConfig:
         temperature=request.temperature,
         reasoning_enabled=request.reasoning_enabled,
         reasoning_effort=request.reasoning_effort,
+        notes=request.notes,
     )
 
 
@@ -364,23 +547,31 @@ async def _annotate_batch(
     task_context: str = "",
     scale: bool = False,
     outside_scale: Collection[str] = (),
-) -> list[str | None]:
-    """Classify one batch with shared prompt, retry, and label policy."""
+) -> tuple[list[str | None], list[str | None]]:
+    """Classify one batch with shared prompt, retry, and label policy.
+
+    Returns the labels and the note beside each; the notes are all None
+    unless ``config.notes`` asked for them.
+    """
 
     if not texts:
-        return []
+        return [], []
     system = build_annotation_system_prompt(
-        instruction, classes, examples, task_context, scale, outside_scale
+        instruction, classes, examples, task_context, scale, outside_scale, config.notes
     )
     user = build_annotation_user_prompt(texts)
     known_labels = _known_labels(classes, examples)
     config = replace(
-        config, labels_schema=build_labels_schema(known_labels, len(texts))
+        config,
+        labels_schema=build_labels_schema(known_labels, len(texts), config.notes),
+        text_count=len(texts),
     )
     for attempt in range(max_retries + 1):
         try:
             content = await adapter.complete(model, api_key, system, user, config)
-            return align_labels(content, len(texts), known_labels)
+            labels, notes = align_answers(content, len(texts), known_labels)
+            # A note nobody asked for is not kept.
+            return labels, notes if config.notes else [None] * len(labels)
         except AnnotationContextLimitError:
             raise
         except AnnotationAiError as error:
@@ -406,8 +597,13 @@ async def _token_budget(
     api_key: str | None,
     examples: list[AnnotationExample] | None,
     config: InferenceConfig,
+    batch_size: int,
 ) -> TokenBudget:
-    """The Run's token budget; with no window known, batches go by text count."""
+    """The Run's token budget; with no window known, batches go by text count.
+
+    The answer's reserve is that of a full batch; whether one text can fit at
+    all is judged by the reserve of a request that holds it alone.
+    """
 
     window = learned_context_window(_window_source(adapter), source.model)
     lookup = getattr(adapter, "context_window", None)
@@ -425,10 +621,14 @@ async def _token_budget(
             source.task_context,
             source.scale,
             source.outside_scale,
+            source.notes,
         )
-    ) + estimate_tokens(json.dumps(build_labels_schema(known_labels, 1)))
+    ) + estimate_tokens(json.dumps(build_labels_schema(known_labels, 1, source.notes)))
     return TokenBudget(
-        window=window, reserve=max_completion_tokens(config), overhead=overhead
+        window=window,
+        reserve=max_completion_tokens(replace(config, text_count=batch_size)),
+        overhead=overhead,
+        single_reserve=max_completion_tokens(replace(config, text_count=1)),
     )
 
 
@@ -442,7 +642,7 @@ async def _annotate_texts(
     max_concurrency: int | None,
     row_failures: bool,
     progress_callback: Callable[[int, int, int], None] | None = None,
-    labels_callback: Callable[[list[str], list[str | None]], None] | None = None,
+    labels_callback: LabelsCallback | None = None,
 ) -> AnnotationAllResult:
     """Classify texts in batches sized to the model's context window (issue 493).
 
@@ -459,7 +659,7 @@ async def _annotate_texts(
     )
     examples = _scale_examples(source, examples)
     config = _inference_config(source)
-    budget = await _token_budget(adapter, source, api_key, examples, config)
+    budget = await _token_budget(adapter, source, api_key, examples, config, batch_size)
     planner = BatchPlanner(texts, batch_size, budget)
     window_source = _window_source(adapter)
     # Within a server AI provider's per-person limit (issue 411).
@@ -468,6 +668,7 @@ async def _annotate_texts(
     )
     semaphore = asyncio.Semaphore(slots)
     labels: list[str | None] = [None] * len(texts)
+    notes: list[str | None] = [None] * len(texts)
     failed_rows = [False] * len(texts)
     too_long_rows = [False] * len(texts)
     completed_rows = 0
@@ -531,7 +732,7 @@ async def _annotate_texts(
                 ),
             )
         try:
-            received = await _annotate_batch(
+            received, received_notes = await _annotate_batch(
                 adapter,
                 source.model,
                 api_key,
@@ -581,8 +782,9 @@ async def _annotate_texts(
         answered_batches += 1
         provider_failure_streak = 0
         labels[batch.start : batch.start + count] = received
+        notes[batch.start : batch.start + count] = received_notes
         if labels_callback is not None:
-            labels_callback(batch.texts, received)
+            labels_callback(batch.texts, received, received_notes)
         record_terminal_batch(batch, failed=False)
         return []
 
@@ -624,6 +826,7 @@ async def _annotate_texts(
         failed_row_count=failed_row_count,
         too_long_rows=too_long_rows,
         context_window=budget.window,
+        notes=notes,
     )
 
 
@@ -632,15 +835,16 @@ async def annotate_preview(
     api_key: str | None,
     texts: list[str],
     examples: list[AnnotationExample] | None = None,
-) -> list[str | None]:
+) -> tuple[list[str | None], list[str | None]]:
     """Classify one fresh Preview page from its immutable request.
 
     The page is one request when it fits the model's context window, and
-    several otherwise (issue 493). Any failure fails the page.
+    several otherwise (issue 493). Any failure fails the page. Returns the
+    labels and the AI explanation beside each (issue 430).
     """
 
     if not texts:
-        return []
+        return [], []
     outcome = await _annotate_texts(
         request,
         api_key,
@@ -650,7 +854,7 @@ async def annotate_preview(
         max_concurrency=None,
         row_failures=False,
     )
-    return outcome.labels
+    return outcome.labels, outcome.notes
 
 
 async def annotate_all(
@@ -659,12 +863,13 @@ async def annotate_all(
     texts: list[str],
     examples: list[AnnotationExample] | None = None,
     progress_callback: Callable[[int, int, int], None] | None = None,
-    labels_callback: Callable[[list[str], list[str | None]], None] | None = None,
+    labels_callback: LabelsCallback | None = None,
 ) -> AnnotationAllResult:
     """Classify a Run All input with bounded concurrency and row order preserved.
 
-    ``labels_callback`` receives each successful batch's texts and labels as
-    soon as they return, so they can be kept if the run stops (issue 371).
+    ``labels_callback`` receives each successful batch's texts, labels and
+    notes as soon as they return, so they can be kept if the run stops (issue
+    371).
     """
 
     if not texts:
@@ -689,6 +894,8 @@ __all__ = [
     "AnnotationContextLimitError",
     "AnnotationResponseError",
     "InferenceConfig",
+    "LabelsCallback",
+    "align_answers",
     "align_labels",
     "annotate_all",
     "annotate_preview",

@@ -22,6 +22,7 @@ import type { PaginationState } from '../hooks/useConcordanceTaskFlow';
 import { ConcordanceDispersionNodeBlock } from './ConcordanceDispersionNodeBlock';
 import { ConcordanceTableNodeBlock } from './ConcordanceTableNodeBlock';
 import { useToolModeContext } from '../../common/toolMode/ToolModeContext';
+import { concordanceTermColors } from '../concordanceDispersionDomain';
 
 interface Section {
   columns: string[];
@@ -51,6 +52,10 @@ interface ConcordanceResultsDisplay {
   uncasedMatchedTexts: boolean;
   onUncasedMatchedTextsChange: (value: boolean) => void;
   onToggleMatchedTexts: (matchedTexts: readonly string[]) => void;
+  /** Colours chosen on the dispersion legend, by term (issue 557). */
+  chosenTermColors?: Readonly<Record<string, string>>;
+  /** Saves a colour chosen for a term on the dispersion legend. */
+  onTermColorChange?: (term: string, color: string) => void;
   onBinSelect: (blockKey: string, index: number, shiftHeld: boolean) => void;
   onClearBinSelection: (blockKey: string) => void;
   binCount: DispersionDisplayBinCount;
@@ -219,6 +224,8 @@ export function ConcordanceResultsPanel({
     uncasedMatchedTexts,
     onUncasedMatchedTextsChange,
     onToggleMatchedTexts,
+    chosenTermColors = {},
+    onTermColorChange,
     onBinSelect,
     onClearBinSelection,
     binCount,
@@ -275,18 +282,12 @@ export function ConcordanceResultsPanel({
         : previewTermLabels,
     ),
   ).sort((left, right) => left.localeCompare(right));
-  const uncasedGroupColors = new Map(
-    Array.from(new Set(termLabels.map((label) => label.toLowerCase())))
-      .sort((left, right) => left.localeCompare(right))
-      .map((label, index) => [label, defaultPalette[index % defaultPalette.length] ?? '#0284c7']),
-  );
-  const termColors = Object.fromEntries(
-    termLabels.map((label, index) => [
-      label,
-      uncasedMatchedTexts
-        ? (uncasedGroupColors.get(label.toLowerCase()) ?? '#0284c7')
-        : (defaultPalette[index % defaultPalette.length] ?? '#0284c7'),
-    ]),
+  const termColors = concordanceTermColors(
+    termLabels,
+    defaultPalette,
+    uncasedMatchedTexts,
+    chosenTermColors,
+    '#0284c7',
   );
 
   // Combining two Data Blocks' results is an advanced setting (Chao).
@@ -462,6 +463,7 @@ export function ConcordanceResultsPanel({
                     uncasedMatchedTexts,
                     onUncasedMatchedTextsChange,
                     onToggleMatchedTexts,
+                    onTermColorChange,
                     termColors,
                     resultSummary:
                       blockSummaries.length > 0 ? (

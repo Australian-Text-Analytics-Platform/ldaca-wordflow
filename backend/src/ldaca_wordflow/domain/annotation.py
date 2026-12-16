@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable, Sequence
 from typing import Annotated, Literal
 from urllib.parse import urlsplit, urlunsplit
 
@@ -93,7 +94,8 @@ def provider_failure_message(code: str, provider: str | None) -> str:
         ),
         "annotation_provider_invalid_response": (
             f"{name} returned an answer Wordflow couldn't read. Try again, or "
-            "choose another model."
+            "choose another model. Not every model has been checked with "
+            'Wordflow: see "Models we have checked" in the Annotation help.'
         ),
     }
     fallback_target = _PROVIDER_NAMES.get(provider or "", "the AI provider")
@@ -113,6 +115,85 @@ TASK_CONTEXT_MAX_CHARS = 2_000
 # with the codes through edits, export and import (Chao, 16 Nov 2026).
 SCALE_CODE = "__scale__"
 RESERVED_CODEBOOK_CODES = frozenset({TASK_CONTEXT_CODE, SCALE_CODE})
+
+# The AI explanation (issues 430, 585; in code a "note"): a short note the
+# model writes with a label, kept in a text column named after the annotation
+# column. The length is asked of the model; a note far beyond it is cut, so
+# one essay cannot fill the column.
+# Three underscores: a loaded dataset is unlikely to bring a column of this
+# name by chance, where "<column>_explanation" is a common header (Chao,
+# 17 Dec 2026). Any text column of this name counts as the explanations.
+MODEL_NOTE_COLUMN_SUFFIX = "___explanation"
+# Which labels get a note: those another careful coder could have chosen
+# differently ("unclear"), or every label ("all"). None: no notes are asked for.
+AnnotationNotesMode = Literal["unclear", "all"]
+MODEL_NOTE_MAX_WORDS = 20
+_MODEL_NOTE_CUT_WORDS = 2 * MODEL_NOTE_MAX_WORDS
+
+
+def annotation_note_column(annotation_column: str) -> str:
+    """The column that holds the AI explanations for an annotation column."""
+
+    return f"{annotation_column}{MODEL_NOTE_COLUMN_SUFFIX}"
+
+
+def clean_model_note(note: object) -> str | None:
+    """A model's note as stored: one line, or None when there is none.
+
+    Anything but text counts as no note, so a note never fails its label.
+    """
+
+    if not isinstance(note, str):
+        return None
+    words = note.split()
+    if not words or " ".join(words).casefold() in {"null", "none", "n/a"}:
+        return None
+    if len(words) > _MODEL_NOTE_CUT_WORDS:
+        return " ".join(words[:_MODEL_NOTE_CUT_WORDS]) + "…"
+    return " ".join(words)
+
+
+def annotation_category_order(
+    current: Sequence[str],
+    codebook: Sequence[str],
+    written: Iterable[str],
+) -> list[str]:
+    """A category annotation column's order after labels are written to it.
+
+    The column keeps its order: nothing changes while every written label is
+    already listed. When one is not, every Codebook code the column lacks
+    joins it after the nearest code above it in the Codebook (the first codes
+    go before the Codebook code that follows them, or before values that are
+    not codes), and a written label that is not a code goes last. A column
+    with no values yet takes the Codebook's order this way.
+
+    Used by: the ``set_cell`` Data Block Edit and the Run All worker.
+    """
+
+    order = list(current)
+    listed = set(order)
+    new = [label for label in dict.fromkeys(written) if label not in listed]
+    if not new:
+        return order
+    codes = [
+        code
+        for code in dict.fromkeys(codebook)
+        if code.strip() and code not in RESERVED_CODEBOOK_CODES
+    ]
+    position: int | None = None
+    for index, code in enumerate(codes):
+        if code in listed:
+            position = order.index(code) + 1
+            continue
+        if position is None:
+            following = next((later for later in codes[index + 1 :] if later in listed), None)
+            position = order.index(following) if following is not None else 0
+        order.insert(position, code)
+        listed.add(code)
+        position += 1
+    order.extend(label for label in new if label not in listed)
+    return order
+
 
 AnnotationClassName = Annotated[
     str,
@@ -171,7 +252,13 @@ class AnnotationProviderSnapshot(BaseModel):
 
 
 __all__ = [
+    "MODEL_NOTE_COLUMN_SUFFIX",
+    "AnnotationNotesMode",
+    "MODEL_NOTE_MAX_WORDS",
     "RESERVED_CODEBOOK_CODES",
+    "annotation_category_order",
+    "annotation_note_column",
+    "clean_model_note",
     "SCALE_CODE",
     "TASK_CONTEXT_CODE",
     "TASK_CONTEXT_MAX_CHARS",

@@ -1,3 +1,4 @@
+import { ANNOTATION_TEXT_CELL_CLASS } from '@/features/views/annotation/annotationTableStyles';
 import HelpIcon from '@/components/help/HelpIcon';
 import { ArrowRight, Loader2, RefreshCw } from 'lucide-react';
 import { AnnotationRowViewButton } from '@/features/views/annotation/components/AnnotationRowViewer';
@@ -57,6 +58,8 @@ import { annotationCellText, annotationValueText } from '../annotationCellText';
 import { codebookFitFromValues } from '../codebookFit';
 import { CurrentAnnotationValueItem } from './CurrentAnnotationValueItem';
 import { toastError } from '@/lib/toastError';
+import { annotationNoteColumn, noteColumnToClear } from '../aiExplanations';
+import { ExplanationsToggle, TextWithExplanation } from './AiExplanation';
 
 const NO_CORRECTION_VALUE = '__no_correction__';
 
@@ -88,6 +91,8 @@ interface AnnotationAiPreviewPanelProps {
   /** Column order from dragged headers, and how to save a new one (issue 373). */
   columnOrder?: readonly string[];
   onReorderColumns?: (order: string[]) => void;
+  /** Whether every AI explanation is shown under its text, and how to change that. */
+  explanations: { shown: boolean; onShownChange: (shown: boolean) => void };
 }
 
 /**
@@ -111,6 +116,7 @@ export function AnnotationAiPreviewPanel({
   correction,
   columnOrder = [],
   onReorderColumns,
+  explanations,
 }: AnnotationAiPreviewPanelProps) {
   const { page, predictions, columns } = preview;
   const classOptions = normalizeAnnotationClassOptions(correction.classOptions);
@@ -120,21 +126,32 @@ export function AnnotationAiPreviewPanel({
   const [revealedComparisonColumns, setRevealedComparisonColumns] = useState<Set<string>>(
     new Set(),
   );
+  // The AI explanations are sentences, not codes: never a correction or a
+  // Compare to column. A Preview that asked for explanations shows its own
+  // with the texts (issue 585), unsaved; the saved explanations of an earlier
+  // Run belong to other labels and are then not offered as metadata either.
+  const savedNoteColumn = annotationNoteColumn(columns.annotation);
+  const noteColumn = columns.note;
   const secondaryColumnOptions = preview.sourceColumns.filter(
-    (column) => column !== columns.text && column !== columns.annotation,
+    (column) => column !== columns.text && column !== columns.annotation && column !== noteColumn,
   );
   const correctionColumn = correction.column;
-  const comparisonColumnOptions = preview.sourceComparableColumns.filter(
+  // The Compare to menu lists the correction column too, greyed out.
+  const comparisonMenuColumns = (preview.sourceLabelColumns ?? []).filter(
     (column) =>
-      column !== columns.text && column !== columns.annotation && column !== correctionColumn,
+      column !== columns.text && column !== columns.annotation && column !== savedNoteColumn,
+  );
+  const comparisonColumnOptions = comparisonMenuColumns.filter(
+    (column) => column !== correctionColumn,
   );
   const activeComparisonColumns = comparison.columns.filter((column) =>
     comparisonColumnOptions.includes(column),
   );
   const showCorrectionColumn = Boolean(correctionColumn);
   const availableCorrectionColumns =
-    preview.sourceStringColumns?.filter(
-      (column) => column !== columns.text && column !== columns.annotation,
+    preview.sourceLabelColumns?.filter(
+      (column) =>
+        column !== columns.text && column !== columns.annotation && column !== savedNoteColumn,
     ) ?? null;
   const availableMetadataColumns = secondaryColumnOptions.filter(
     (column) => column !== correctionColumn,
@@ -155,6 +172,10 @@ export function AnnotationAiPreviewPanel({
   const renderInOrder = (cells: Record<string, ReactNode>) =>
     orderedColumnIds.map((id) => <Fragment key={id}>{cells[id]}</Fragment>);
   const previewColumn = `${columns.annotation} (preview)`;
+  // The Preview's own explanation of a row on the page; none while the
+  // labels are being read again.
+  const explanationAt = (index: number): string | null =>
+    noteColumn && !predictions.query.isFetching ? (predictions.notes[index] ?? null) : null;
   const comparisonRows = new Map<string, ConfusionCount[]>();
   activeComparisonColumns.forEach((targetColumn) => {
     const counts = new Map<string, ConfusionCount>();
@@ -271,9 +292,10 @@ export function AnnotationAiPreviewPanel({
           : null,
         comparisonColumns: activeComparisonColumns,
         revealedComparisonColumns,
-        // The existing annotation, before the preview's label.
+        // The existing annotation from before the preview's label.
         metadataColumns: [columns.annotation, ...activeMetadataColumns],
         classOptions,
+        explanation: explanationAt(index),
       });
     },
   });
@@ -292,7 +314,18 @@ export function AnnotationAiPreviewPanel({
     const selectionKey = `${correction.column}:${String(rowPosition)}`;
     setSelections((current) => ({ ...current, [selectionKey]: resolved }));
     setSavingRows((current) => new Set(current).add(selectionKey));
-    void setCell(correction.nodeId, correction.column, rowPosition, resolved || null)
+    void setCell(
+      correction.nodeId,
+      correction.column,
+      rowPosition,
+      resolved || null,
+      classOptions,
+      // A correction column that a Run once annotated has notes of its own.
+      ...noteColumnToClear(correction.column, preview.sourceColumns, [
+        columns.text,
+        columns.annotation,
+      ]),
+    )
       .catch((error: unknown) => {
         setSelections((current) => {
           const nextSelections = { ...current };
@@ -322,7 +355,8 @@ export function AnnotationAiPreviewPanel({
         </h3>
         <div className="flex flex-wrap items-center gap-2">
           <ColumnComparisonSelector
-            availableColumns={comparisonColumnOptions}
+            availableColumns={comparisonMenuColumns}
+            correctionColumn={correctionColumn}
             columnFields={preview.sourceColumnFields}
             selectedColumns={activeComparisonColumns}
             onSelectedColumnsChange={(selected) => {
@@ -442,7 +476,14 @@ export function AnnotationAiPreviewPanel({
                 {renderInOrder({
                   [columns.text]: (
                     <DraggableTableHead id={columns.text} label={columns.text}>
-                      {columns.text}
+                      {noteColumn ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span>{columns.text}</span>
+                          <ExplanationsToggle {...explanations} />
+                        </span>
+                      ) : (
+                        columns.text
+                      )}
                     </DraggableTableHead>
                   ),
                   [columns.annotation]: (
@@ -575,8 +616,14 @@ export function AnnotationAiPreviewPanel({
                     </TableCell>
                     {renderInOrder({
                       [columns.text]: (
-                        <TableCell className="break-words whitespace-pre-wrap">
-                          {annotationCellText(row[columns.text])}
+                        <TableCell className={ANNOTATION_TEXT_CELL_CLASS}>
+                          <TextWithExplanation
+                            explanation={explanationAt(index)}
+                            shown={explanations.shown}
+                            color={sourceColor}
+                          >
+                            {annotationCellText(row[columns.text])}
+                          </TextWithExplanation>
                         </TableCell>
                       ),
                       [columns.annotation]: (

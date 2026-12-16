@@ -7,6 +7,8 @@ import { OVERVIEW_Y_AXIS, sliderOverviewData, sliderOverviewSeries } from '../sl
 import { EChartsView } from './EChartsView';
 
 type MultiSeriesChartType = 'line' | 'bar' | 'stacked-bar' | 'area';
+/** Which way bars run; lines and areas are always vertical. */
+type MultiSeriesChartOrientation = 'vertical' | 'horizontal';
 
 export interface MultiSeriesChartSeries {
   /** Data key in each row of `data`. */
@@ -56,6 +58,13 @@ export interface MultiSeriesChartProps {
    * defaults to the plotted value. Trends passes counts when normalised.
    */
   overviewValue?: (row: Record<string, unknown>, seriesKey: string) => number;
+  /**
+   * Horizontal bars: the categories run down the side, first at the top, and
+   * the values along the bottom. Ignored for lines and areas.
+   */
+  orientation?: MultiSeriesChartOrientation;
+  /** Text at the tip of each side-by-side bar ("Show values"); none when absent. */
+  valueLabel?: (seriesKey: string, row: Record<string, unknown>) => string;
 }
 
 const SELECTION_DIMENSION = '__wordflow_selected__';
@@ -71,6 +80,9 @@ const tooltipValue = (value: Record<string, unknown> | unknown[] | undefined, ke
   if (Array.isArray(value)) return undefined;
   return value?.[key];
 };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const displayChartValue = (value: unknown, fallback = '—'): string => {
   if (value == null) return fallback;
@@ -97,6 +109,8 @@ export const buildMultiSeriesChartOption = ({
   tooltip,
   selection,
   overviewValue,
+  orientation = 'vertical',
+  valueLabel,
 }: Pick<
   MultiSeriesChartProps,
   | 'data'
@@ -108,10 +122,17 @@ export const buildMultiSeriesChartOption = ({
   | 'tooltip'
   | 'selection'
   | 'overviewValue'
+  | 'orientation'
+  | 'valueLabel'
 >): EChartsCoreOption => {
   const hasSelection = !!selection && selection.selectedIndices.size > 0;
   const areaOpacity = hasSelection ? 0.2 : 0.35;
   const isBar = chartType === 'bar' || chartType === 'stacked-bar';
+  // Horizontal bars need a category axis down the side.
+  const horizontal =
+    isBar && orientation === 'horizontal' && (xAxis?.type ?? 'category') !== 'value';
+  // Values at the bar tips: side-by-side bars only, where each bar stands alone.
+  const labelled = chartType === 'bar' && valueLabel !== undefined;
   const usesSelectionVisual = hasSelection && isBar;
   const xAxisType = xAxis?.type ?? 'category';
   const shadeSelection = hasSelection && !isBar;
@@ -131,13 +152,17 @@ export const buildMultiSeriesChartOption = ({
   // Stacks draw their first series at the bottom. Build stacked charts in
   // reverse so the first legend group sits on top, and the stack, the legend
   // and the tooltip all read top to bottom in the same order (issue 243).
+  // Horizontal stacks read from the left, so the first group sits next to
+  // the axis there, in the legend's order without reversing.
   const stacked = chartType === 'stacked-bar' || chartType === 'area';
-  const drawOrder = stacked ? [...series].reverse() : series;
+  const drawOrder = stacked && !horizontal ? [...series].reverse() : series;
   const chartSeries = drawOrder.map((item) => {
     const common = {
       id: item.key,
       name: item.label ?? item.key,
-      encode: { x: xKey, y: item.key, tooltip: [item.key] },
+      encode: horizontal
+        ? { y: xKey, x: item.key, tooltip: [item.key] }
+        : { x: xKey, y: item.key, tooltip: [item.key] },
     };
     if (chartType === 'bar' || chartType === 'stacked-bar') {
       return {
@@ -153,8 +178,24 @@ export const buildMultiSeriesChartOption = ({
         ...(chartType === 'stacked-bar' ? { stack: 'wordflow-total' } : {}),
         itemStyle: {
           color: item.color,
-          borderRadius: chartType === 'stacked-bar' ? 0 : [6, 6, 0, 0],
+          // Rounded at the tip: the top, or the right-hand end when horizontal.
+          borderRadius: chartType === 'stacked-bar' ? 0 : horizontal ? [0, 6, 6, 0] : [6, 6, 0, 0],
         },
+        ...(labelled
+          ? {
+              label: {
+                show: true,
+                position: horizontal ? 'right' : 'top',
+                distance: 4,
+                color: 'var(--vscode-charts-foreground)',
+                fontSize: 11,
+                formatter: (params: { value?: unknown }) =>
+                  isRecord(params.value) ? valueLabel(item.key, params.value) : '',
+              },
+              // A label that would overlap a neighbour is left out.
+              labelLayout: { hideOverlap: true },
+            }
+          : {}),
       };
     }
     return {
@@ -184,7 +225,7 @@ export const buildMultiSeriesChartOption = ({
     };
   });
 
-  const builtYAxis = {
+  const valueAxis = {
     ...yAxis,
     type: yAxis?.type ?? 'value',
     axisLine: {
@@ -196,7 +237,46 @@ export const buildMultiSeriesChartOption = ({
       lineStyle: { color: 'var(--vscode-charts-lines)', type: 'dashed' },
       ...yAxis?.splitLine,
     },
+    // Room beyond the longest bar for its value label.
+    ...(labelled ? { boundaryGap: [0, '8%'] } : {}),
+    // Across the bottom, the title sits under the numbers.
+    ...(horizontal && yAxis?.name
+      ? {
+          nameLocation: 'middle',
+          nameGap: 28,
+          nameTextStyle: { ...yAxis.nameTextStyle, align: 'center' },
+        }
+      : {}),
   };
+  const categoryAxis = {
+    ...xAxis,
+    type: xAxisType,
+    axisLine: {
+      lineStyle: { color: 'var(--vscode-charts-foreground)' },
+      ...xAxis?.axisLine,
+    },
+    axisLabel: {
+      color: 'var(--vscode-charts-foreground)',
+      hideOverlap: true,
+      margin: 8,
+      ...xAxis?.axisLabel,
+    },
+    axisTick: { alignWithLabel: xAxisType === 'category', ...xAxis?.axisTick },
+    // Side-by-side bars: every other period shaded (issue 226). On a
+    // category axis the axis's own split areas fill each period's slot.
+    ...(chartType === 'bar' && xAxisType !== 'value'
+      ? {
+          splitArea: {
+            show: true,
+            interval: 0,
+            areaStyle: { color: ['transparent', PERIOD_STRIPE_COLOR] },
+          },
+        }
+      : {}),
+  };
+  // The slider's overview runs along the axis; a horizontal chart's slider
+  // stands at the side, without one.
+  const overview = !horizontal;
 
   return {
     dataset: {
@@ -208,16 +288,26 @@ export const buildMultiSeriesChartOption = ({
       ],
       source,
     },
-    grid: {
-      containLabel: true,
-      // Room above the plot for a y-axis title such as "Rows" (issue 346).
-      top: yAxis?.name ? 32 : 20,
-      right: 30,
-      left: 20,
-      // containLabel already reserves the axis-label height. This footer only
-      // needs to leave room for the ECharts dataZoom slider.
-      bottom: 32,
-    },
+    grid: horizontal
+      ? {
+          containLabel: true,
+          top: 20,
+          // Room for the slider standing at the right.
+          right: 40,
+          left: 20,
+          // Room under the numbers for the value axis title.
+          bottom: yAxis?.name ? 36 : 12,
+        }
+      : {
+          containLabel: true,
+          // Room above the plot for a y-axis title such as "Rows" (issue 346).
+          top: yAxis?.name ? 32 : 20,
+          right: 30,
+          left: 20,
+          // containLabel already reserves the axis-label height. This footer only
+          // needs to leave room for the ECharts dataZoom slider.
+          bottom: 32,
+        },
     tooltip: tooltip
       ? {
           trigger: 'axis',
@@ -246,35 +336,19 @@ export const buildMultiSeriesChartOption = ({
           },
         }
       : undefined,
-    xAxis: {
-      ...xAxis,
-      type: xAxisType,
-      axisLine: {
-        lineStyle: { color: 'var(--vscode-charts-foreground)' },
-        ...xAxis?.axisLine,
-      },
-      axisLabel: {
-        color: 'var(--vscode-charts-foreground)',
-        hideOverlap: true,
-        margin: 8,
-        ...xAxis?.axisLabel,
-      },
-      axisTick: { alignWithLabel: xAxisType === 'category', ...xAxis?.axisTick },
-      // Side-by-side bars: every other period shaded (issue 226). On a
-      // category axis the axis's own split areas fill each period's slot.
-      ...(chartType === 'bar' && xAxisType !== 'value'
-        ? {
-            splitArea: {
-              show: true,
-              interval: 0,
-              areaStyle: { color: ['transparent', PERIOD_STRIPE_COLOR] },
-            },
-          }
-        : {}),
-    },
     // Hidden axes: the selection band (issue 190) and the slider overview
-    // (issue 269), so neither stretches the visible scale.
-    yAxis: [builtYAxis, ...(bandOnCategories ? [SELECTION_BAND_Y_AXIS] : []), OVERVIEW_Y_AXIS],
+    // (issue 269), so neither stretches the visible scale. Horizontal bars
+    // swap the two axes and need neither.
+    ...(horizontal
+      ? { xAxis: valueAxis, yAxis: categoryAxis }
+      : {
+          xAxis: categoryAxis,
+          yAxis: [
+            valueAxis,
+            ...(bandOnCategories ? [SELECTION_BAND_Y_AXIS] : []),
+            ...(overview ? [OVERVIEW_Y_AXIS] : []),
+          ],
+        }),
     // ECharts maps per-item bar opacity from the internal selection dimension.
     // Line and area modes show selection through their point symbols instead.
     ...(usesSelectionVisual
@@ -283,8 +357,8 @@ export const buildMultiSeriesChartOption = ({
             type: 'piecewise',
             show: false,
             dimension: SELECTION_DIMENSION,
-            // The slider overview is series 0, so the groups start at 1.
-            seriesIndex: chartSeries.map((_, index) => index + 1),
+            // The slider overview, when drawn, is series 0, so the groups start at 1.
+            seriesIndex: chartSeries.map((_, index) => (overview ? index + 1 : index)),
             pieces: [
               { value: 1, opacity: 1 },
               { value: 0, opacity: 0.25 },
@@ -295,20 +369,26 @@ export const buildMultiSeriesChartOption = ({
     series: [
       // First, because ECharts draws the slider's overview from the first
       // series on the axis (issue 269).
-      sliderOverviewSeries(
-        sliderOverviewData({
-          data,
-          xKey,
-          xAxisType,
-          totals: data.map((row) =>
-            series.reduce((sum, item) => {
-              const value = overviewValue ? overviewValue(row, item.key) : Number(row[item.key]);
-              return sum + (Number.isFinite(value) ? value : 0);
-            }, 0),
-          ),
-        }),
-        bandOnCategories ? 2 : 1,
-      ),
+      ...(overview
+        ? [
+            sliderOverviewSeries(
+              sliderOverviewData({
+                data,
+                xKey,
+                xAxisType,
+                totals: data.map((row) =>
+                  series.reduce((sum, item) => {
+                    const value = overviewValue
+                      ? overviewValue(row, item.key)
+                      : Number(row[item.key]);
+                    return sum + (Number.isFinite(value) ? value : 0);
+                  }, 0),
+                ),
+              }),
+              bandOnCategories ? 2 : 1,
+            ),
+          ]
+        : []),
       ...(bandOnCategories
         ? [...chartSeries, categorySelectionBand(xKey)]
         : shadeSelection
@@ -426,6 +506,7 @@ export function MultiSeriesChart(props: MultiSeriesChartProps) {
     fitBarsLabel,
   } = props;
   const option = buildMultiSeriesChartOption(props);
+  const isBarChart = props.chartType === 'bar' || props.chartType === 'stacked-bar';
   const getPointSummary = (index: number) => {
     const row = data[index];
     if (!row) return `Point ${String(index + 1)}`;
@@ -456,6 +537,11 @@ export function MultiSeriesChart(props: MultiSeriesChartProps) {
           className={className}
           testId="multi-series-chart"
           toolbarStart={toolbarStart}
+          orientation={
+            props.orientation === 'horizontal' && isBarChart && props.xAxis?.type !== 'value'
+              ? 'horizontal'
+              : 'vertical'
+          }
         />
       </div>
     </div>

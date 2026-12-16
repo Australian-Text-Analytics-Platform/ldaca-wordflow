@@ -22,6 +22,8 @@ interface QuotationActions {
   runAnalysis: RunAnalysis;
   setPreviewRequest: (query: NodeDataRequest) => void;
   resetPreviewRequest: () => void;
+  /** Gives the analysed Data Block its colour before a run (issue 568). */
+  prepareBeforeRun?: () => Promise<void>;
 }
 
 interface Params {
@@ -47,7 +49,7 @@ export function useQuotationTaskFlow({
     buildEngineRequest,
     supersedesAnalysisIds,
   },
-  actions: { runAnalysis, setPreviewRequest, resetPreviewRequest },
+  actions: { runAnalysis, setPreviewRequest, resetPreviewRequest, prepareBeforeRun },
 }: Params) {
   // Locates the locked node and column that should receive stored-result updates.
   /**
@@ -108,6 +110,7 @@ export function useQuotationTaskFlow({
       resetBeforeRun: () => {
         resetPreviewRequest();
       },
+      prepare: prepareBeforeRun,
       submit: async () => {
         const { data } = await submitTabAnalysis({
           body: {

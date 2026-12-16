@@ -116,6 +116,11 @@ def test_provider_failure_messages_say_what_to_do() -> None:
     assert provider_failure_message("annotation_provider_failed", "custom") == (
         "The request to the AI provider failed. Try again."
     )
+    # An answer that can't be read can be the model's doing: the message
+    # points to the models that have been checked.
+    unreadable = provider_failure_message("annotation_provider_invalid_response", "openrouter")
+    assert "returned an answer Wordflow couldn't read" in unreadable
+    assert 'see "Models we have checked" in the Annotation help' in unreadable
 
 
 def test_load_failures_say_why_and_what_to_do() -> None:

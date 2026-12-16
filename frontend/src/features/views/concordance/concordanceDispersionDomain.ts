@@ -307,3 +307,31 @@ export function batchProcessedCount(
   }
   return ps ?? tsr;
 }
+
+/**
+ * Each term's colour in the dispersion chart, its rows and the row detail:
+ * the colour chosen on the legend (issue 557), or the palette's in term
+ * order. With case ignored, variants share one colour, chosen under the
+ * lower-case term.
+ */
+export function concordanceTermColors(
+  termLabels: readonly string[],
+  palette: readonly string[],
+  uncased: boolean,
+  chosen: Readonly<Record<string, string>>,
+  fallback: string,
+): Record<string, string> {
+  const uncasedGroupColors = new Map(
+    Array.from(new Set(termLabels.map((label) => label.toLowerCase())))
+      .sort((left, right) => left.localeCompare(right))
+      .map((label, index) => [label, palette[index % palette.length] ?? fallback]),
+  );
+  return Object.fromEntries(
+    termLabels.map((label, index) => [
+      label,
+      uncased
+        ? (chosen[label.toLowerCase()] ?? uncasedGroupColors.get(label.toLowerCase()) ?? fallback)
+        : (chosen[label] ?? palette[index % palette.length] ?? fallback),
+    ]),
+  );
+}

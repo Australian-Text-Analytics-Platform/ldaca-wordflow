@@ -50,6 +50,8 @@ or engine. Choose **Run** for every quotation; see
 end of the same row, removes this tab's results; see
 [Clear results](#help-quotation-clear-results). See
 [How Preview, Run and Clear work](./ui.md#help-ui-preview-run-clear).
+A Data Block without a colour gets one on its first Preview or Run, as in the
+other tools, so the Project Graph shows it has been analysed.
 
 While Preview Results are showing, the download icon and **Add to Project**
 stay in the **Quotation Results** header but are greyed out: hover over one to

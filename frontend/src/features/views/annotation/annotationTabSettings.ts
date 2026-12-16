@@ -2,6 +2,7 @@ import {
   type IntercoderReliabilityMetric,
   isIntercoderReliabilityMetric,
 } from '@/features/views/annotation/columnComparisonModel';
+import { type AiExplanationChoice, parseAiExplanationChoice } from './aiExplanations';
 import type { AnnotationProviderType } from './aiProviders';
 
 export const ANNOTATION_TAB_SETTINGS_KEY = 'annotation.settings';
@@ -37,6 +38,10 @@ export interface AnnotationTabSettings {
   aiProviderConcurrency: Record<string, number>;
   aiReasoningEnabled: boolean;
   aiReasoningEffort: string;
+  /** Which labels the model explains in a short note (issues 430, 585). */
+  aiNotes: AiExplanationChoice;
+  /** Whether the tables show every AI explanation under its text. */
+  annotationExplanationsShown: boolean;
   annotationTargets: Record<string, string>;
   annotationComparisonColumns: Record<string, string[]>;
   annotationReliabilityMetrics: Record<string, IntercoderReliabilityMetric>;
@@ -61,6 +66,8 @@ export const DEFAULT_ANNOTATION_TAB_SETTINGS: AnnotationTabSettings = {
   aiProviderConcurrency: {},
   aiReasoningEnabled: false,
   aiReasoningEffort: 'medium',
+  aiNotes: 'none',
+  annotationExplanationsShown: false,
   annotationTargets: {},
   annotationComparisonColumns: {},
   annotationReliabilityMetrics: {},
@@ -197,6 +204,8 @@ const settingsFromRecord = (
     aiReasoningEnabled: value.aiReasoningEnabled === true,
     aiReasoningEffort:
       typeof value.aiReasoningEffort === 'string' ? value.aiReasoningEffort : 'medium',
+    aiNotes: parseAiExplanationChoice(value.aiNotes),
+    annotationExplanationsShown: value.annotationExplanationsShown === true,
     annotationTargets: stringMap(value.annotationTargets),
     annotationReliabilityMetrics,
     ...roles,

@@ -48,6 +48,35 @@ describe('DataEditorToolPanel (issue 143)', () => {
     });
   });
 
+  it('offers the copy name in grey and applies a name typed over it (issue 566 follow-up)', async () => {
+    const user = userEvent.setup();
+    open('duplicate', 'text');
+    render(<DataEditorToolPanel />, { wrapper: TooltipProvider });
+
+    const name = screen.getByLabelText('New column name');
+    expect(name).toHaveValue('');
+    expect(name).toHaveAttribute('placeholder', 'text copy');
+
+    await user.type(name, 'text original');
+    await waitFor(() => {
+      expect(useDataEditorToolStore.getState().request).toEqual({
+        kind: 'duplicate_column',
+        column: 'text',
+        output_column: 'text original',
+      });
+    });
+    expect(useDataEditorToolStore.getState().highlightColumns).toEqual(['text original']);
+    act(() => {
+      useDataEditorToolStore.getState().setChangedRows(3);
+    });
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(mocks.applyEdit).toHaveBeenCalledWith('node-1', {
+      kind: 'duplicate_column',
+      column: 'text',
+      output_column: 'text original',
+    });
+  });
+
   it('previews a pre-filled duplicate without marking it unfinished, then applies it', async () => {
     const user = userEvent.setup();
     open('duplicate', 'text');
@@ -64,7 +93,10 @@ describe('DataEditorToolPanel (issue 143)', () => {
     act(() => {
       useDataEditorToolStore.getState().setChangedRows(312);
     });
-    expect(screen.getByRole('status')).toHaveTextContent('312 rows changed');
+    // The copy is only a preview until Apply (issue 566).
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Preview of "text copy". Choose Apply to add it to the Data Block.',
+    );
 
     await user.click(screen.getByRole('button', { name: 'Apply' }));
     expect(mocks.applyEdit).toHaveBeenCalledWith('node-1', {

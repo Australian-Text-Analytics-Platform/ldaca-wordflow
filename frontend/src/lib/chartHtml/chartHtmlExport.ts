@@ -119,8 +119,12 @@ export function buildChartHtmlPayload(chart: EChartsInstanceLike): ChartHtmlPayl
   const dataSeriesIds = dataSeries.map((item) => String(item.id));
   // Stacked charts draw their groups in reverse so the first group sits on
   // top (issue 243); the legend reads them in the app's order (issue 299).
+  // Horizontal stacks (categories down the side) are drawn in the app's order.
   const stacked = dataSeries.some((item) => typeof item.stack === 'string' && item.stack);
-  const legendSeries = stacked ? [...dataSeries].reverse() : dataSeries;
+  const categoriesDownTheSide = asArray(option.yAxis).some(
+    (axis) => isRecord(axis) && axis.type === 'category',
+  );
+  const legendSeries = stacked && !categoriesDownTheSide ? [...dataSeries].reverse() : dataSeries;
 
   let tooltips: string[] | null = null;
   const portable = (value: unknown, path: string[]): unknown => {
@@ -137,9 +141,11 @@ export function buildChartHtmlPayload(chart: EChartsInstanceLike): ChartHtmlPayl
       if (axis) {
         const axisOption = asArray(option[component])[Number(path[1])];
         if (isRecord(axisOption) && axisOption.type === 'category') {
+          // The categories are the dataset's first dimension, along the
+          // bottom or, for horizontal bars, down the side.
           const values = Array.isArray(axisOption.data)
             ? axisOption.data
-            : xKey && component === 'xAxis'
+            : xKey
               ? rows.map((row) => row[xKey])
               : [];
           const labels: Record<string, string> = {};
@@ -149,6 +155,18 @@ export function buildChartHtmlPayload(chart: EChartsInstanceLike): ChartHtmlPayl
           });
           return { [FORMATTER_MARKER]: { kind: 'lookup', labels } };
         }
+      }
+      // Bar value labels ("Show values") are written for every row and
+      // stored as text.
+      if (component === 'series' && key === 'formatter' && path[2] === 'label') {
+        const seriesOption = series[Number(path[1])];
+        const seriesId = isRecord(seriesOption) ? String(seriesOption.id) : '';
+        const label = value as (params: unknown) => unknown;
+        const values = rows.map((row, dataIndex) => {
+          const text = label({ value: row, dataIndex, seriesId });
+          return typeof text === 'string' ? text : '';
+        });
+        return { [FORMATTER_MARKER]: { kind: 'labels', values } };
       }
       // Per-point series settings (the selected period's larger solid dot,
       // issue 298) are evaluated for every row and stored as values.

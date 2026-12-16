@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { Field, Int64, Utf8 } from 'apache-arrow';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MetadataColumnSelector } from '../MetadataColumnSelector';
 
@@ -91,7 +91,7 @@ describe('MetadataColumnSelector', () => {
     );
   });
 
-  it('offers a name filter only for lists twice as long as the menu shows (issue 373)', async () => {
+  it('offers a name filter whenever the list is long enough to scroll (issues 373, 582)', async () => {
     const Many = ({ count }: { count: number }) => {
       const [selected, setSelected] = useState<string[]>([]);
       return (
@@ -106,7 +106,15 @@ describe('MetadataColumnSelector', () => {
       const trigger = screen.getByRole('button', { name: /show metadata/i });
       fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     };
-    // jsdom: a 768px window with 28px rows shows 27 items, so 54 or more get the filter.
+    // jsdom has no layout: the list has room for 560px and each row is 28px,
+    // so 20 rows fit and 21 or more scroll.
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(560);
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function scrollHeight(
+      this: HTMLElement,
+    ) {
+      // eslint-disable-next-line testing-library/no-node-access -- a stand-in for layout: the list is as tall as its rows
+      return this.querySelectorAll('[role="menuitemcheckbox"]').length * 28;
+    });
     const { unmount } = render(<Many count={20} />);
     open();
     expect(await screen.findByRole('menuitemcheckbox', { name: 'col_0' })).toBeInTheDocument();
@@ -131,10 +139,23 @@ describe('MetadataColumnSelector', () => {
       'col_58',
       'col_59',
     ]);
+    // The 11 rows left would fit, and the filter box stays while the menu is open.
+    expect(screen.getByRole('searchbox', { name: 'Filter columns by name' })).toBeInTheDocument();
+    // Arrow keys reach the box from Select all and go back to it.
+    const selectAllMatching = screen.getByRole('menuitemcheckbox', { name: 'Select all matching' });
+    selectAllMatching.focus();
+    fireEvent.keyDown(selectAllMatching, { key: 'ArrowUp' });
+    expect(filter).toHaveFocus();
+    // While an input method composes a word, its arrow keys stay in the box.
+    fireEvent.keyDown(filter, { key: 'ArrowDown', isComposing: true });
+    expect(filter).toHaveFocus();
+    fireEvent.keyDown(filter, { key: 'ArrowDown' });
+    expect(selectAllMatching).toHaveFocus();
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Select all matching' }));
     expect(screen.getByRole('button', { name: /show metadata/i, hidden: true })).toHaveTextContent(
       '(11)',
     );
+    vi.restoreAllMocks();
   });
 
   it('shows each column behind its type symbol when the types are known', () => {
@@ -164,5 +185,87 @@ describe('MetadataColumnSelector', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: 'untyped' })).toHaveTextContent(
       /^untyped$/,
     );
+  });
+
+  describe('opens on the first ticked column (issue 580)', () => {
+    const columns = Array.from({ length: 40 }, (_, index) => `column_${String(index)}`);
+    /** jsdom has no layout: every row is 20px tall, in the order of the columns. */
+    const layOutRows = () => {
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(20);
+      vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function offsetTop(
+        this: HTMLElement,
+      ) {
+        return columns.indexOf(this.textContent) * 20;
+      });
+    };
+    const open = () => {
+      fireEvent.pointerDown(screen.getByRole('button', { name: /show metadata/i }), { button: 0 });
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('scrolls the columns to the first of several ticked ones, two rows above it', () => {
+      layOutRows();
+      render(
+        <MetadataColumnSelector
+          availableColumns={columns}
+          selectedColumns={['column_35', 'column_22', 'column_30']}
+          onSelectedColumnsChange={vi.fn()}
+        />,
+      );
+
+      open();
+
+      // Row 22 starts at 440px; two rows of 20px show above it.
+      expect(screen.getByRole('group', { name: 'Columns' }).scrollTop).toBe(400);
+    });
+
+    it('keeps Select all outside the scrolling list, and stays at the top with nothing ticked', () => {
+      layOutRows();
+      render(
+        <MetadataColumnSelector
+          availableColumns={columns}
+          selectedColumns={[]}
+          onSelectedColumnsChange={vi.fn()}
+        />,
+      );
+
+      open();
+
+      const list = screen.getByRole('group', { name: 'Columns' });
+      expect(list.scrollTop).toBe(0);
+      expect(within(list).getAllByRole('menuitemcheckbox')).toHaveLength(40);
+      expect(list).not.toContainElement(
+        screen.getByRole('menuitemcheckbox', { name: 'Select all' }),
+      );
+    });
+
+    it('does not move the list when a column is ticked', () => {
+      layOutRows();
+      const Harness = () => {
+        const [selected, setSelected] = useState<string[]>([]);
+        return (
+          <MetadataColumnSelector
+            availableColumns={columns}
+            selectedColumns={selected}
+            onSelectedColumnsChange={setSelected}
+          />
+        );
+      };
+      render(<Harness />);
+
+      open();
+      const list = screen.getByRole('group', { name: 'Columns' });
+      list.scrollTop = 600;
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'column_33' }));
+
+      expect(screen.getByRole('menuitemcheckbox', { name: 'column_33' })).toHaveAttribute(
+        'data-state',
+        'checked',
+      );
+      expect(screen.getByRole('group', { name: 'Columns' }).scrollTop).toBe(600);
+    });
   });
 });

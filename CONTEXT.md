@@ -284,15 +284,31 @@ the lowest to the highest, rather than unordered categories. Codes below the
 row, such as Not applicable, are outside the scale: not levels, and as far
 from every level as the two most distant levels are from each other. AI
 annotation rates each text against the level definitions alone, and Compare to
-uses weighted Kappa and ordinal Alpha. Annotation labels stay text.
+uses weighted Kappa and ordinal Alpha. A category annotation column takes the
+Codebook's order for the codes that are new to it; a text one stays text.
 _Avoid_: ordinal codebook, rating codebook
 _Avoid_: class descriptions, class-description node
 
+**AI Explanation**:
+A note of at most 20 words that an AI Annotation model writes with a label,
+saying why it chose it. Chosen beside the Manual / AI switch: None (the
+default), Unclear cases (only labels another careful coder could reasonably
+have chosen differently) or All (every label). Preview shows explanations
+without saving them; Run All keeps them in the text column
+`<annotation column>___explanation`. The tables show an explanation with its
+text, not as a column. An explanation belongs to the label beside it: a Run
+rewrites the explanation cell of every row it labels, a Run without
+explanations empties those cells, and a manual label edit empties that row's
+explanation. It replaces the confidence score that was decided against. In
+code it is a note (`notes`, `note_column`).
+_Avoid_: confidence score, Model's note (its name before 0.7.26), reasoning (that is Thinking)
+
 **User Correction Column**:
-A string column selected from the Annotation Manual, Preview, or Review table
+A text or category column selected from the Annotation Manual, Preview, or Review table
 toolbar. The Tab keeps the live selection per source Data Block, while each
 submitted Analysis captures an immutable snapshot of that selection for
-provenance. Selecting **None** or using **Clear Results** removes the live Tab
+provenance. Selecting **None**, choosing the selected column again, the x beside
+its name, or using **Clear Results** removes the live Tab
 selection without deleting the column or its values. Explicit reviewer choices
 are written there as Data Block Edits; AI Preview predictions are never written
 automatically.

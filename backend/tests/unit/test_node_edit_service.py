@@ -13,6 +13,7 @@ import uuid
 
 from ldaca_wordflow.domain.workspace import Node, Workspace
 from ldaca_wordflow.models.node_resources import (
+    AddCategoryColumnNodeEditRequest,
     AnnotationClassesNodeEditRequest,
     DeleteColumnNodeEditRequest,
     CloneNodeCreateRequest,
@@ -242,6 +243,124 @@ async def test_set_cell_rejects_missing_non_string_and_out_of_range_targets() ->
     ):
         with pytest.raises(InvalidInputError):
             await service.edit_with_report("user", workspace.id, node.id, request)
+
+
+@pytest.mark.anyio
+async def test_new_category_column_takes_the_codebook_order_at_the_first_label() -> None:
+    workspace = Workspace(name="category cells")
+    node = workspace.add_node(
+        Node(data=pl.DataFrame({"text": ["a", "b", "c"]}).lazy(), name="source")
+    )
+    service = _service(workspace)
+    codebook = ["Low", "Medium", "High", "__scale__", "Not applicable"]
+
+    await service.edit_with_report(
+        "user", workspace.id, node.id, AddCategoryColumnNodeEditRequest(column="rating")
+    )
+    assert node.data.collect_schema()["rating"] == pl.Enum([])
+    assert node.data.collect()["rating"].to_list() == [None, None, None]
+    with pytest.raises(InvalidInputError, match="already exists"):
+        await service.edit_with_report(
+            "user", workspace.id, node.id, AddCategoryColumnNodeEditRequest(column="rating")
+        )
+
+    await service.edit_with_report(
+        "user",
+        workspace.id,
+        node.id,
+        SetCellNodeEditRequest(
+            column="rating", row_index=1, value="High", category_order=codebook
+        ),
+    )
+
+    # The whole Codebook, in its order, without the reserved settings rows.
+    assert node.data.collect_schema()["rating"] == pl.Enum(
+        ["Low", "Medium", "High", "Not applicable"]
+    )
+    assert node.data.collect()["rating"].to_list() == [None, "High", None]
+
+    # Clearing a cell, and a blank value, leave the cell empty.
+    for value in (None, "  "):
+        await service.edit_with_report(
+            "user",
+            workspace.id,
+            node.id,
+            SetCellNodeEditRequest(column="rating", row_index=1, value=value),
+        )
+        assert node.data.collect()["rating"].to_list() == [None, None, None]
+
+
+@pytest.mark.anyio
+async def test_category_column_keeps_its_order_and_places_new_codes_by_the_codebook() -> None:
+    workspace = Workspace(name="kept order")
+    node = workspace.add_node(
+        Node(
+            data=pl.DataFrame(
+                {"rating": ["High", "Low", "other"]},
+                schema={"rating": pl.Enum(["High", "Low", "other"])},
+            ).lazy(),
+            name="source",
+        )
+    )
+    service = _service(workspace)
+
+    async def write(value: str, codebook: list[str] | None) -> list[str]:
+        await service.edit_with_report(
+            "user",
+            workspace.id,
+            node.id,
+            SetCellNodeEditRequest(
+                column="rating", row_index=0, value=value, category_order=codebook
+            ),
+        )
+        dtype = node.data.collect_schema()["rating"]
+        assert isinstance(dtype, pl.Enum)
+        assert node.data.collect()["rating"].to_list() == [value, "Low", "other"]
+        return dtype.categories.to_list()
+
+    # A value already listed changes nothing, whatever the Codebook's order.
+    assert await write("Low", ["Low", "Medium", "High"]) == ["High", "Low", "other"]
+    # A new code goes in after the code above it in the Codebook.
+    assert await write("Medium", ["Low", "Medium", "High"]) == [
+        "High",
+        "Low",
+        "Medium",
+        "other",
+    ]
+    # A value that is not a code goes last.
+    assert await write("unsure", ["Low", "Medium", "High"]) == [
+        "High",
+        "Low",
+        "Medium",
+        "other",
+        "unsure",
+    ]
+    # Without a Codebook the new value is simply added.
+    assert (await write("new", None))[-1] == "new"
+
+
+@pytest.mark.anyio
+async def test_set_cell_writes_to_an_unordered_category_column() -> None:
+    workspace = Workspace(name="unordered")
+    node = workspace.add_node(
+        Node(
+            data=pl.DataFrame(
+                {"label": ["a", None]}, schema={"label": pl.Categorical}
+            ).lazy(),
+            name="source",
+        )
+    )
+    service = _service(workspace)
+
+    await service.edit_with_report(
+        "user",
+        workspace.id,
+        node.id,
+        SetCellNodeEditRequest(column="label", row_index=1, value="b"),
+    )
+
+    assert node.data.collect_schema()["label"] == pl.Categorical
+    assert node.data.collect()["label"].to_list() == ["a", "b"]
 
 
 @pytest.mark.anyio

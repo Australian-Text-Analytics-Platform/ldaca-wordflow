@@ -22,6 +22,8 @@ export const NUDGE_TARGETS = {
   tokenizer: 'tokenizer-model',
   exportFormat: 'export-format',
   trendsReferenceNote: 'trends-reference-note',
+  juxtorpusMinUsesReference: 'juxtorpus-min-uses-reference',
+  juxtorpusMinUsesStudy: 'juxtorpus-min-uses-study',
 } as const;
 
 /**
@@ -182,6 +184,24 @@ export const NUDGES = {
       'The groups of that column divide by the whole period’s total rather than their own. The note under the chart says what the rates divide by.',
     help: 'analysis.sequential-analysis.reference',
     targets: [NUDGE_TARGETS.trendsReferenceNote],
+  },
+  'juxtorpus-size-difference': {
+    title: 'The Data Blocks differ greatly in size',
+    // Shown when one Data Block is 10 or more times the other (issue 565); the
+    // detail gives both sizes. Rules live in juxtorpusSelection.ts.
+    message:
+      'Each Data Block has its own number in Show words used at least, set for its size, so the words at both ends are about as common for their side. At the smaller one’s end, words rest on few uses and may be chance. Check both numbers, and raise one if its words look like noise.',
+    help: 'analysis.token-frequency.unified-word-cloud',
+    targets: [NUDGE_TARGETS.juxtorpusMinUsesReference, NUDGE_TARGETS.juxtorpusMinUsesStudy],
+  },
+  'juxtorpus-low-minimum': {
+    title: 'Few uses can be chance',
+    // Shown when an end's minimum is below 5 (issue 565); the detail names the
+    // end, and the card outlines only its box.
+    message:
+      'A difference resting on so few uses may be noise rather than a pattern. Raise its number in Show words used at least to keep only words used more often, though the cloud may then show fewer.',
+    help: 'analysis.token-frequency.unified-word-cloud',
+    targets: [NUDGE_TARGETS.juxtorpusMinUsesReference, NUDGE_TARGETS.juxtorpusMinUsesStudy],
   },
   'excel-cell-limit': {
     title: 'Too long for Excel',

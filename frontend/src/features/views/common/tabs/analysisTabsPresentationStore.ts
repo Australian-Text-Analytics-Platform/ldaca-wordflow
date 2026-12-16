@@ -71,6 +71,12 @@ interface AnalysisTabsPresentationState {
    * with in a Project that has not used a provider yet.
    */
   lastAiProviders: Record<string, string>;
+  /**
+   * Settings that hold for a whole Project, keyed like `projectAiModels`,
+   * then by setting name: every tab of the tool in that Project uses them,
+   * new tabs included. Kept on this device like tab settings.
+   */
+  projectSettings: Record<string, Record<string, string>>;
 }
 
 interface AnalysisTabsPresentationActions {
@@ -84,6 +90,12 @@ interface AnalysisTabsPresentationActions {
     userId: string | null | undefined,
     workspaceId: string | null | undefined,
     tabId: string,
+    key: string,
+    value: string,
+  ) => void;
+  rememberProjectSetting: (
+    userId: string | null | undefined,
+    workspaceId: string | null | undefined,
     key: string,
     value: string,
   ) => void;
@@ -120,7 +132,15 @@ export const analysisTabsPresentationKey = (
 export const projectAiModelsKey = (
   userId: string | null | undefined,
   workspaceId: string | null | undefined,
-): string => `${userId ?? '__anonymous__'}::${workspaceId ?? '__none__'}`;
+): string => projectSettingsKey(userId, workspaceId);
+
+/** Key of a Project's shared settings. */
+export function projectSettingsKey(
+  userId: string | null | undefined,
+  workspaceId: string | null | undefined,
+): string {
+  return `${userId ?? '__anonymous__'}::${workspaceId ?? '__none__'}`;
+}
 
 /** Key of the AI provider a person last used for Annotation, in any Project. */
 export const lastAiProviderKey = (userId: string | null | undefined): string =>
@@ -146,6 +166,7 @@ export const useAnalysisTabsPresentationStore = create<AnalysisTabsPresentationS
         projectAiModels: {},
         projectAiProviders: {},
         lastAiProviders: {},
+        projectSettings: {},
 
         rememberActiveTab: (userId, workspaceId, analysisType, tabId) =>
           set((state) => {
@@ -189,6 +210,16 @@ export const useAnalysisTabsPresentationStore = create<AnalysisTabsPresentationS
             state.projectAiProviders[projectAiModelsKey(userId, workspaceId)] = configurationId;
           }),
 
+        rememberProjectSetting: (userId, workspaceId, key, value) =>
+          set((state) => {
+            if (!workspaceId) return;
+            const settingsKey = projectSettingsKey(userId, workspaceId);
+            state.projectSettings[settingsKey] = {
+              ...(state.projectSettings[settingsKey] ?? {}),
+              [key]: value,
+            };
+          }),
+
         forgetTabSettings: (userId, workspaceId, tabId) =>
           set((state) => {
             if (!workspaceId) return;
@@ -226,6 +257,11 @@ export const useAnalysisTabsPresentationStore = create<AnalysisTabsPresentationS
                 keepWorkspaceKey(storedKey),
               ),
             );
+            state.projectSettings = Object.fromEntries(
+              Object.entries(state.projectSettings).filter(([storedKey]) =>
+                keepWorkspaceKey(storedKey),
+              ),
+            );
           }),
 
         pruneTabs: (userId, workspaceId, tabIds) =>
@@ -255,6 +291,7 @@ export const useAnalysisTabsPresentationStore = create<AnalysisTabsPresentationS
           projectAiModels: state.projectAiModels,
           projectAiProviders: state.projectAiProviders,
           lastAiProviders: state.lastAiProviders,
+          projectSettings: state.projectSettings,
         }),
       },
     ),

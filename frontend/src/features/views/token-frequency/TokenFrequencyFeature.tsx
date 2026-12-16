@@ -531,6 +531,7 @@ const TokenFrequencyFeature = ({ host }: AnalysisTabFeatureProps) => {
         appliedStopSet={effectiveAppliedStopSet}
         effectiveTokenLimit={effectiveTokenLimit}
         defaultTokenLimit={DEFAULT_TOKEN_LIMIT}
+        resultKey={frequencyResultKey}
         computeDisplayName={computeDisplayName}
         getColorForNode={getColorForNode}
         onDownloadWordCloud={openWordCloudDownload}

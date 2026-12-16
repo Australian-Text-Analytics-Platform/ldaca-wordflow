@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 import polars as pl
+from ..domain.annotation import annotation_category_order
 from ..domain.workspace import Node, Workspace
 from ..domain.workspace.provenance import (
     BinaryExpression,
@@ -51,11 +52,13 @@ from ..shared.json_data import JsonData
 from .node_casting import cast_lazyframe_column
 from .conversion import ConversionOptions
 from .category_order import (
+    MAX_CATEGORY_VALUES,
     category_label_expression,
     is_category_dtype,
     stacked_category_order,
 )
 from ..models.node_resources import (
+    AddCategoryColumnNodeEditRequest,
     AnnotationClassesNodeEditRequest,
     CastNodeEditRequest,
     CloneNodeCreateRequest,
@@ -327,7 +330,14 @@ def build_edited_lazyframe(
         names = node.data.collect_schema().names()
         if request.column not in names:
             raise InvalidInputError("Duplicate column is not present on the Data Block")
-        copy_name = duplicate_column_name(request.column, names)
+        if request.output_column is None:
+            copy_name = duplicate_column_name(request.column, names)
+        else:
+            copy_name = request.output_column.strip()
+            if not copy_name:
+                raise InvalidInputError("New column name cannot be blank")
+            if copy_name in names:
+                raise InvalidInputError("New column name already exists on the Data Block")
         edited = node.data.with_columns(pl.col(request.column).alias(copy_name))
         return _place_right_of(edited, request.column, [copy_name]), None
 
@@ -455,7 +465,10 @@ def build_edited_lazyframe(
         return _apply_expression(node.data, request), None
 
     if isinstance(request, SetCellNodeEditRequest):
-        return _set_string_cell(node, request), None
+        return _set_label_cell(node, request), None
+
+    if isinstance(request, AddCategoryColumnNodeEditRequest):
+        return _add_category_column(node, request), None
 
     if isinstance(request, AnnotationClassesNodeEditRequest):
         return _replace_annotation_classes(node, request), None
@@ -463,25 +476,71 @@ def build_edited_lazyframe(
     raise InvalidInputError("Unsupported Data Block Edit")
 
 
-def _set_string_cell(
+def _set_label_cell(
     node: Node,
     request: SetCellNodeEditRequest,
 ) -> pl.LazyFrame:
+    """Write one label to a text or category column (Annotation, issue 574).
+
+    A category column gains the value when it is new to it, in the order
+    ``annotation_category_order`` gives. A blank value can't be a category,
+    so it empties the cell there. A value that is already in the cell changes
+    nothing, the ``clear_column`` cell included.
+    """
+
     schema = node.data.collect_schema()
     if request.column not in schema:
         raise InvalidInputError("Cell column is not present on the Data Block")
-    if schema[request.column] != pl.String:
-        raise InvalidInputError("Cell edits require a string column")
+    dtype = schema[request.column]
+    if dtype != pl.String and not is_category_dtype(dtype):
+        raise InvalidInputError("Cell edits require a text or category column")
+    value = request.value
+    if dtype != pl.String and value is not None and not value.strip():
+        value = None
     current = node.data.select(request.column).slice(request.row_index, 1).collect()
     if current.height != 1:
         raise InvalidInputError("Cell row index is outside the Data Block")
-    if current.item() == request.value:
+    if current.item() == value:
         return node.data
-    return node.data.with_columns(
+    unchanged = pl.col(request.column)
+    if isinstance(dtype, pl.Enum) and value is not None:
+        categories = dtype.categories.to_list()
+        if value not in categories:
+            order = annotation_category_order(
+                categories, request.category_order or [], [value]
+            )
+            if len(order) > MAX_CATEGORY_VALUES:
+                raise InvalidInputError(
+                    f"A category column can have at most {MAX_CATEGORY_VALUES:,} values."
+                )
+            dtype = pl.Enum(order)
+            unchanged = unchanged.cast(dtype)
+    edited = [
         pl.when(pl.int_range(pl.len()) == request.row_index)
-        .then(pl.lit(request.value, dtype=pl.String))
-        .otherwise(pl.col(request.column))
+        .then(pl.lit(value, dtype=pl.String).cast(dtype))
+        .otherwise(unchanged)
         .alias(request.column)
+    ]
+    clear = request.clear_column
+    if clear is not None and clear != request.column and schema.get(clear) == pl.String:
+        # The AI explanation of a label changed by hand goes with it (issue 430).
+        edited.append(
+            pl.when(pl.int_range(pl.len()) == request.row_index)
+            .then(pl.lit(None, dtype=pl.String))
+            .otherwise(pl.col(clear))
+            .alias(clear)
+        )
+    return node.data.with_columns(edited)
+
+
+def _add_category_column(
+    node: Node,
+    request: AddCategoryColumnNodeEditRequest,
+) -> pl.LazyFrame:
+    if request.column in node.data.collect_schema():
+        raise InvalidInputError(f'A column named "{request.column}" already exists.')
+    return node.data.with_columns(
+        pl.lit(None, dtype=pl.String).cast(pl.Enum([])).alias(request.column)
     )
 
 

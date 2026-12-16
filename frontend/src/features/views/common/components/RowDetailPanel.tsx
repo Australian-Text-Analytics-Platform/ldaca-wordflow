@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Pin, PinOff } from 'lucide-react';
 
 import {
   Dialog,
@@ -172,6 +172,210 @@ const arrowStep = (event: KeyboardEvent, navigation: RowDetailNavigation): (() =
 
 // ---- Component ----
 
+function PinButton({
+  field,
+  pinned,
+  onClick,
+}: {
+  field: string;
+  pinned: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="size-6 shrink-0 text-description hover:text-foreground"
+      aria-label={pinned ? `Unpin ${field}` : `Pin ${field} to the top`}
+      title={pinned ? 'Unpin' : 'Keep at the top while stepping through rows'}
+      aria-pressed={pinned}
+      onClick={onClick}
+    >
+      {pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+    </Button>
+  );
+}
+
+interface RowDetailBodyProps {
+  customization: RowDetailPanelProps['customization'];
+  documentContent: React.ReactNode;
+  textColumn: string | undefined;
+  record: Record<string, unknown>;
+  setDocumentBox: (element: HTMLDivElement | null) => void;
+  metadataEntries: [string, unknown][];
+  valueNotes: Record<string, string> | undefined;
+}
+
+/**
+ * The viewer's scrolling content. It holds the pinned fields, so they last
+ * while ← and → step through rows and go when the dialog closes, which
+ * unmounts it (issue 559).
+ */
+function RowDetailBody({
+  customization,
+  documentContent,
+  textColumn,
+  record,
+  setDocumentBox,
+  metadataEntries,
+  valueNotes,
+}: RowDetailBodyProps) {
+  const [pins, setPins] = useState<string[]>([]);
+  const pin = (key: string) => {
+    setPins((current) => (current.includes(key) ? current : [...current, key]));
+  };
+  const unpin = (key: string) => {
+    setPins((current) => current.filter((pinned) => pinned !== key));
+  };
+  const unpinnedEntries = metadataEntries.filter(([key]) => !pins.includes(key));
+  return (
+    <>
+      {/* Pinned fields (issue 559): kept at the top while ← and → step
+          through rows, until the viewer closes. */}
+      {pins.length > 0 && (
+        <div className="mb-6" data-testid="row-detail-pinned">
+          <h4 className="font-medium text-foreground mb-2">Pinned</h4>
+          <div className="bg-surface border border-surface-border rounded-lg overflow-hidden">
+            <Table>
+              <TableBody>
+                {pins.map((key) => {
+                  const present = Object.hasOwn(record, key);
+                  const value = present ? record[key] : undefined;
+                  return (
+                    <TableRow key={key}>
+                      <TableCell className="w-1/3 font-medium">
+                        <span className="inline-flex items-center gap-1">
+                          <PinButton
+                            field={key}
+                            pinned
+                            onClick={() => {
+                              unpin(key);
+                            }}
+                          />
+                          {key}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <div
+                          className={cn(
+                            'max-w-md whitespace-pre-wrap wrap-break-word',
+                            !present && 'italic text-description',
+                          )}
+                        >
+                          {present ? formatMetadataValue(value) : 'Not in this row'}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      )}
+
+      {/* Summary / customization fields */}
+      {customization?.summaryFields && customization.summaryFields.length > 0 && (
+        <div className="mb-6 grid grid-cols-2 gap-4 text-body">
+          {customization.summaryFields.map((field) => (
+            <div key={field.label}>
+              <span className="font-medium text-foreground">{field.label}:</span>
+              <span
+                className={`ml-2 ${field.highlight ? 'font-mono bg-[var(--vscode-editor-findMatchHighlightBackground)] px-1 rounded-sm' : ''}`}
+              >
+                {field.value}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Document text */}
+      {documentContent !== null && (
+        <div className="mb-6">
+          <h4 className="font-medium text-foreground mb-2">
+            Document{textColumn ? `: ${textColumn}` : ''}
+          </h4>
+          <div className="bg-panel p-4 rounded-lg border">
+            <div
+              key={keyForRecord(record)}
+              ref={setDocumentBox}
+              data-testid="row-detail-document"
+              className={cn(
+                'font-mono text-body whitespace-pre-wrap overflow-y-auto',
+                customization?.documentMaxHeightClassName ?? 'max-h-96',
+              )}
+            >
+              {documentContent}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Metadata table */}
+      {unpinnedEntries.length > 0 && (
+        <div>
+          <h4 className="font-medium text-foreground mb-2">Metadata</h4>
+          <div className="bg-surface border border-surface-border rounded-lg overflow-hidden">
+            <Table>
+              <TableHeader className="bg-panel">
+                <TableRow>
+                  <TableHead className="px-3 py-2 text-left text-label-secondary font-medium uppercase tracking-wider text-description">
+                    Column
+                  </TableHead>
+                  <TableHead className="px-3 py-2 text-left text-label-secondary font-medium uppercase tracking-wider text-description">
+                    Value
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {unpinnedEntries.map(([key, value]) => {
+                  const displayValue = formatMetadataValue(value);
+                  const note = valueNotes?.[key];
+                  return (
+                    <TableRow key={key}>
+                      <TableCell className="font-medium">
+                        <span className="inline-flex items-center gap-1">
+                          <PinButton
+                            field={key}
+                            pinned={false}
+                            onClick={() => {
+                              pin(key);
+                            }}
+                          />
+                          {key}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <div
+                          className={cn(
+                            'max-w-md whitespace-pre-wrap wrap-break-word',
+                            note && 'italic text-description',
+                          )}
+                          title={note}
+                        >
+                          {typeof value === 'object' && value !== null ? (
+                            <pre className="text-label-secondary bg-panel p-2 rounded-sm overflow-x-auto">
+                              {displayValue}
+                            </pre>
+                          ) : (
+                            displayValue
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 /**
  * Opens the shared row-detail dialog used by analysis tables to inspect full
  * document text, custom summary fields, and remaining row metadata.
@@ -276,92 +480,15 @@ export function RowDetailPanel({
           data-testid="row-detail-scroll"
           className="min-h-0 overflow-y-auto pr-1"
         >
-          {/* Summary / customization fields */}
-          {customization?.summaryFields && customization.summaryFields.length > 0 && (
-            <div className="mb-6 grid grid-cols-2 gap-4 text-body">
-              {customization.summaryFields.map((field) => (
-                <div key={field.label}>
-                  <span className="font-medium text-foreground">{field.label}:</span>
-                  <span
-                    className={`ml-2 ${field.highlight ? 'font-mono bg-[var(--vscode-editor-findMatchHighlightBackground)] px-1 rounded-sm' : ''}`}
-                  >
-                    {field.value}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Document text */}
-          {documentContent !== null && (
-            <div className="mb-6">
-              <h4 className="font-medium text-foreground mb-2">
-                Document{textColumn ? `: ${textColumn}` : ''}
-              </h4>
-              <div className="bg-panel p-4 rounded-lg border">
-                <div
-                  key={keyForRecord(record)}
-                  ref={setDocumentBox}
-                  data-testid="row-detail-document"
-                  className={cn(
-                    'font-mono text-body whitespace-pre-wrap overflow-y-auto',
-                    customization?.documentMaxHeightClassName ?? 'max-h-96',
-                  )}
-                >
-                  {documentContent}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Metadata table */}
-          {metadataEntries.length > 0 && (
-            <div>
-              <h4 className="font-medium text-foreground mb-2">Metadata</h4>
-              <div className="bg-surface border border-surface-border rounded-lg overflow-hidden">
-                <Table>
-                  <TableHeader className="bg-panel">
-                    <TableRow>
-                      <TableHead className="px-3 py-2 text-left text-label-secondary font-medium uppercase tracking-wider text-description">
-                        Column
-                      </TableHead>
-                      <TableHead className="px-3 py-2 text-left text-label-secondary font-medium uppercase tracking-wider text-description">
-                        Value
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {metadataEntries.map(([key, value]) => {
-                      const displayValue = formatMetadataValue(value);
-                      const note = valueNotes?.[key];
-                      return (
-                        <TableRow key={key}>
-                          <TableCell className="font-medium">{key}</TableCell>
-                          <TableCell>
-                            <div
-                              className={cn(
-                                'max-w-md whitespace-pre-wrap wrap-break-word',
-                                note && 'italic text-description',
-                              )}
-                              title={note}
-                            >
-                              {typeof value === 'object' && value !== null ? (
-                                <pre className="text-label-secondary bg-panel p-2 rounded-sm overflow-x-auto">
-                                  {displayValue}
-                                </pre>
-                              ) : (
-                                displayValue
-                              )}
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
-            </div>
-          )}
+          <RowDetailBody
+            customization={customization}
+            documentContent={documentContent}
+            textColumn={textColumn}
+            record={record}
+            setDocumentBox={setDocumentBox}
+            metadataEntries={metadataEntries}
+            valueNotes={valueNotes}
+          />
         </div>
 
         <DialogFooter

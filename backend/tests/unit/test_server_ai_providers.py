@@ -846,7 +846,7 @@ async def test_a_run_sends_one_request_at_a_time(
         most = max(most, in_flight)
         await anyio.sleep(0.01)
         in_flight -= 1
-        return '{"labels": ["Relevant", "Relevant"]}'
+        return '{"results": [{"id": 1, "label": "Relevant"}, {"id": 2, "label": "Relevant"}]}'
 
     monkeypatch.setattr(OpenAIAnnotationAdapter, "complete", fake_complete)
     source = _annotation_source()

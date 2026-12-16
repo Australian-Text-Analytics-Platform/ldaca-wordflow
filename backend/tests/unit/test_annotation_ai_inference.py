@@ -2,6 +2,7 @@
 
 import asyncio
 import uuid
+from dataclasses import replace
 
 import pytest
 from openai import Timeout
@@ -24,6 +25,7 @@ from ldaca_wordflow.infrastructure.providers.annotation_ai import (
 )
 from ldaca_wordflow.infrastructure.providers.annotation_adapter import (
     completion_error,
+    max_completion_tokens,
     reasoning_budget_tokens,
 )
 from ldaca_wordflow.infrastructure.providers.annotation_anthropic import (
@@ -132,7 +134,7 @@ def test_reasoning_budget_tokens_orders_low_below_high():
 
 def test_align_labels_matches_unicode_casefolds_and_preserves_null() -> None:
     assert align_labels(
-        '{"labels": ["STRASSE", null]}',
+        '{"results": [{"id": 1, "label": "STRASSE"}, {"id": 2, "label": null}]}',
         2,
         ["Straße"],
     ) == ["Straße", None]
@@ -367,6 +369,20 @@ async def test_current_anthropic_models_use_adaptive_thinking_and_effort(
     assert create_kwargs["thinking"] == {"type": "adaptive"}
     assert create_kwargs["output_config"] == {"effort": "medium"}
     assert "budget_tokens" not in create_kwargs["thinking"]
+
+
+@pytest.mark.parametrize("thinking", [False, True])
+async def test_anthropic_answers_get_the_shared_room_also_with_notes(monkeypatch, thinking):
+    # The adapter had its own figure, without the extra room for notes (issue 430).
+    _constructor_kwargs, create_kwargs = _install_fake_anthropic(monkeypatch)
+    plain = InferenceConfig(temperature=0, reasoning_enabled=thinking, reasoning_effort="low")
+    noted = replace(plain, notes="unclear")
+
+    await AnthropicAnnotationAdapter().complete("claude-haiku-5-5", "key", "system", "user", plain)
+    assert create_kwargs["max_tokens"] == max_completion_tokens(plain)
+    await AnthropicAnnotationAdapter().complete("claude-haiku-5-5", "key", "system", "user", noted)
+    assert create_kwargs["max_tokens"] == max_completion_tokens(noted)
+    assert max_completion_tokens(noted) > max_completion_tokens(plain)
 
 
 async def test_older_anthropic_models_retain_fixed_budget_thinking(monkeypatch):
@@ -643,7 +659,7 @@ async def test_annotation_preview_retries_a_truncated_openrouter_completion(
         update={"provider": "openrouter", "max_retries_per_batch": 2}
     )
 
-    labels = await annotate_preview(request, "key", ["one input"])
+    labels, _notes = await annotate_preview(request, "key", ["one input"])
 
     assert labels == ["positive"]
     assert len(create_kwargs) == 2
@@ -742,7 +758,7 @@ async def test_annotate_all_uses_twenty_row_batches_with_ten_in_flight(
         chunk_sizes.append(len(texts))
         await asyncio.sleep(0.01)
         active -= 1
-        return list(texts)
+        return list(texts), [None] * len(texts)
 
     monkeypatch.setattr(
         "ldaca_wordflow.infrastructure.providers.annotation_ai._annotate_batch",
@@ -779,7 +795,7 @@ async def test_annotate_all_opens_the_requests_at_once_the_run_asks_for(
         max_active = max(max_active, active)
         await asyncio.sleep(0.01)
         active -= 1
-        return list(args[5])
+        return list(args[5]), [None] * len(args[5])
 
     monkeypatch.setattr(
         "ldaca_wordflow.infrastructure.providers.annotation_ai._annotate_batch",
@@ -820,7 +836,7 @@ async def test_annotate_all_splits_only_batches_rejected_by_the_context_limit(
         attempted_sizes.append(len(texts))
         if len(texts) > 25:
             raise AnnotationContextLimitError("maximum context length exceeded")
-        return list(texts)
+        return list(texts), [None] * len(texts)
 
     monkeypatch.setattr(
         "ldaca_wordflow.infrastructure.providers.annotation_ai._annotate_batch",
@@ -860,7 +876,7 @@ async def test_annotate_all_splits_batches_with_exhausted_invalid_responses(
         attempted_sizes.append(len(texts))
         if len(texts) > 25:
             raise AnnotationResponseError("invalid batch response")
-        return list(texts)
+        return list(texts), [None] * len(texts)
 
     monkeypatch.setattr(
         "ldaca_wordflow.infrastructure.providers.annotation_ai._annotate_batch",
@@ -893,7 +909,7 @@ async def test_annotate_all_fails_a_batch_whose_provider_stays_unavailable(
                 code="annotation_provider_unavailable",
                 retryable=True,
             )
-        return list(texts)
+        return list(texts), [None] * len(texts)
 
     monkeypatch.setattr(
         "ldaca_wordflow.infrastructure.providers.annotation_ai._annotate_batch",
@@ -949,7 +965,7 @@ async def test_annotate_all_stops_after_three_unanswered_batches_in_a_row(
                 retryable=True,
             )
         answered.extend(texts)
-        return list(texts)
+        return list(texts), [None] * len(texts)
 
     monkeypatch.setattr(
         "ldaca_wordflow.infrastructure.providers.annotation_ai._annotate_batch",
@@ -985,7 +1001,7 @@ async def test_annotate_all_treats_provider_wide_failures_as_fatal(
                 "bad key",
                 code="annotation_provider_authentication_failed",
             )
-        return list(texts)
+        return list(texts), [None] * len(texts)
 
     monkeypatch.setattr(
         "ldaca_wordflow.infrastructure.providers.annotation_ai._annotate_batch",
@@ -1027,7 +1043,7 @@ async def test_annotate_all_marks_only_irreducible_row_local_failures(
     ):
         if "bad" in texts:
             raise failure_type("private provider detail")
-        return [None for _text in texts]
+        return [None for _text in texts], [None for _text in texts]
 
     monkeypatch.setattr(
         "ldaca_wordflow.infrastructure.providers.annotation_ai._annotate_batch",
@@ -1056,7 +1072,7 @@ async def test_preview_page_with_every_label_kept_needs_no_provider_or_key(
 
     async def fake_annotate_preview(_request, _key, texts, _examples):
         calls.append(list(texts))
-        return ["positive" for _ in texts]
+        return ["positive" for _ in texts], [None for _ in texts]
 
     class _Node:
         def __init__(self, frame):
@@ -1076,7 +1092,7 @@ async def test_preview_page_with_every_label_kept_needs_no_provider_or_key(
         raise AssertionError("the API key is not needed")
 
     query = analysis_results.AnnotationResultQuery(kind="annotation", page=1, page_size=4)
-    payload, new = await analysis_results._query_annotation_snapshot(
+    payload, new, _new_notes = await analysis_results._query_annotation_snapshot(
         tmp_path, request, query, no_key, {0: "negative", 1: None, 2: "positive", 3: "x"}
     )
     assert calls == [] and new == {}
@@ -1091,7 +1107,7 @@ async def test_preview_page_with_every_label_kept_needs_no_provider_or_key(
     async def key():
         return "key"
 
-    payload, new = await analysis_results._query_annotation_snapshot(
+    payload, new, _new_notes = await analysis_results._query_annotation_snapshot(
         tmp_path, request, query, key, {1: "negative"}
     )
     assert calls == [["a", "c", "d"]]

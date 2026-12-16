@@ -7,6 +7,7 @@ import {
   lastAiProviderKey,
   migrateAnalysisTabsPresentationV3,
   projectAiModelsKey,
+  projectSettingsKey,
   useAnalysisTabsPresentationStore,
 } from '../analysisTabsPresentationStore';
 import { ANNOTATION_TAB_SETTINGS_KEY } from '@/features/views/annotation/annotationTabSettings';
@@ -19,6 +20,7 @@ describe('analysisTabsPresentationStore', () => {
       projectAiModels: {},
       projectAiProviders: {},
       lastAiProviders: {},
+      projectSettings: {},
     });
     localStorage.removeItem(ANALYSIS_TABS_PRESENTATION_STORAGE_KEY);
     localStorage.removeItem('ldaca-analysis-tab-presentation-v3');
@@ -160,6 +162,35 @@ describe('analysisTabsPresentationStore', () => {
     expect(useAnalysisTabsPresentationStore.getState().lastAiProviders).toEqual({
       [lastAiProviderKey('user-1')]: 'anthropic',
       [lastAiProviderKey('user-2')]: 'research',
+    });
+  });
+
+  it('keeps Project settings per user and Project, on this device, and forgets deleted Projects', () => {
+    const { rememberProjectSetting, pruneWorkspaces } = useAnalysisTabsPresentationStore.getState();
+    rememberProjectSetting('user-1', 'workspace-1', 'sequential.minimumGroupCount', '1');
+    rememberProjectSetting('user-1', 'workspace-2', 'sequential.minimumGroupCount', '25');
+    rememberProjectSetting('user-2', 'workspace-1', 'sequential.minimumGroupCount', '3');
+    rememberProjectSetting('user-1', null, 'sequential.minimumGroupCount', '7');
+
+    expect(useAnalysisTabsPresentationStore.getState().projectSettings).toEqual({
+      [projectSettingsKey('user-1', 'workspace-1')]: { 'sequential.minimumGroupCount': '1' },
+      [projectSettingsKey('user-1', 'workspace-2')]: { 'sequential.minimumGroupCount': '25' },
+      [projectSettingsKey('user-2', 'workspace-1')]: { 'sequential.minimumGroupCount': '3' },
+    });
+    expect(
+      JSON.parse(localStorage.getItem(ANALYSIS_TABS_PRESENTATION_STORAGE_KEY) ?? '{}'),
+    ).toMatchObject({
+      state: {
+        projectSettings: {
+          [projectSettingsKey('user-1', 'workspace-1')]: { 'sequential.minimumGroupCount': '1' },
+        },
+      },
+    });
+
+    pruneWorkspaces('user-1', ['workspace-2']);
+    expect(useAnalysisTabsPresentationStore.getState().projectSettings).toEqual({
+      [projectSettingsKey('user-1', 'workspace-2')]: { 'sequential.minimumGroupCount': '25' },
+      [projectSettingsKey('user-2', 'workspace-1')]: { 'sequential.minimumGroupCount': '3' },
     });
   });
 });

@@ -27,8 +27,15 @@ const preview = ({
   refetch = vi.fn(),
   rows,
   pageIndex = 0,
+  notes,
+  sourceColumns = ['text', 'annotation', 'correction', 'review', 'tweet_id'],
+  sourceLabelColumns = ['text', 'annotation', 'correction', 'review'],
 }: {
   labels: (string | null)[];
+  /** The AI explanations of a Preview that asked for them (issue 430). */
+  notes?: (string | null)[];
+  sourceColumns?: string[];
+  sourceLabelColumns?: string[];
   isFetching: boolean;
   isLoading?: boolean;
   refetch?: ReturnType<typeof vi.fn>;
@@ -36,10 +43,13 @@ const preview = ({
   pageIndex?: number;
 }) =>
   ({
-    columns: { text: 'text', annotation: 'annotation' },
-    sourceColumns: ['text', 'annotation', 'correction', 'review', 'tweet_id'],
-    sourceStringColumns: ['text', 'annotation', 'correction', 'review'],
-    sourceComparableColumns: ['text', 'annotation', 'correction', 'review'],
+    columns: {
+      text: 'text',
+      annotation: 'annotation',
+      note: notes ? 'annotation___explanation' : null,
+    },
+    sourceColumns,
+    sourceLabelColumns,
     page: {
       rows: isLoading
         ? []
@@ -69,6 +79,7 @@ const preview = ({
     },
     predictions: {
       labels,
+      notes: notes ?? labels.map(() => null),
       query: {
         isFetching,
         isError: false,
@@ -103,9 +114,11 @@ function PreviewPanel({
   const [metric, setMetric] = useState<IntercoderReliabilityMetric>('cohens_kappa');
   const [metadataColumns, setMetadataColumns] = useState<string[]>([]);
   const [correctionColumn, setCorrectionColumn] = useState(correctionValue.column);
+  const [explanationsShown, setExplanationsShown] = useState(false);
   return (
     <AnnotationAiPreviewPanel
       preview={previewValue}
+      explanations={{ shown: explanationsShown, onShownChange: setExplanationsShown }}
       sourceColor="#2563eb"
       comparison={{
         columns: comparisonColumns,
@@ -282,7 +295,11 @@ describe('AnnotationAiPreviewPanel', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'Compare to' }));
-    expect(screen.queryByRole('menuitemcheckbox', { name: 'correction' })).not.toBeInTheDocument();
+    // Listed and greyed out, not left out (Chao, 16 Dec 2026).
+    expect(screen.getByRole('menuitemcheckbox', { name: 'correction' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'review' }));
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Show metadata' }));
@@ -412,7 +429,11 @@ describe('AnnotationAiPreviewPanel', () => {
     await user.click(screen.getByRole('option', { name: 'new value' }));
 
     await waitFor(() => {
-      expect(mocks.setCell).toHaveBeenCalledWith('node-1', 'review', 0, 'new value');
+      expect(mocks.setCell).toHaveBeenCalledWith('node-1', 'review', 0, 'new value', [
+        'replacement',
+        'new value',
+        'previous correction',
+      ]);
     });
     const firstRow = screen.getByRole('row', { name: /First text/ });
     expect(within(firstRow).getByText('replacement')).toBeInTheDocument();
@@ -450,7 +471,97 @@ describe('AnnotationAiPreviewPanel', () => {
     );
     await user.click(screen.getByRole('option', { name: 'new value' }));
     await waitFor(() => {
-      expect(mocks.setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'new value');
+      expect(mocks.setCell).toHaveBeenCalledWith('node-1', 'correction', 0, 'new value', [
+        'replacement',
+        'new value',
+        'previous correction',
+      ]);
+    });
+  });
+
+  describe('AI explanation (issues 430, 585)', () => {
+    it('marks a text that has an explanation with an info icon, not a column', async () => {
+      const user = userEvent.setup();
+      render(
+        <PreviewPanel
+          preview={preview({
+            labels: ['replacement', 'new value'],
+            notes: ['Fits replacement and new value; the date decided.', null],
+            isFetching: false,
+          })}
+          correction={correction('correction')}
+        />,
+      );
+
+      const table = screen.getAllByRole('table')[0];
+      expect(
+        within(table)
+          .getAllByRole('columnheader')
+          .map((header) => header.textContent),
+      ).toEqual(['View row', 'text', 'annotation (preview)', '', 'Correction: correction']);
+      const first = within(table).getByRole('row', { name: /First text/ });
+      expect(
+        within(first).getByRole('button', {
+          name: 'AI explanation: Fits replacement and new value; the date decided.',
+        }),
+      ).toBeInTheDocument();
+      const second = within(table).getByRole('row', { name: /Second text/ });
+      expect(within(second).queryByRole('button', { name: /^AI explanation/ })).toBeNull();
+
+      await user.click(screen.getByRole('button', { name: 'Show AI explanations' }));
+
+      const shown = screen.getAllByTestId('ai-explanation');
+      expect(shown).toHaveLength(1);
+      expect(shown[0]).toHaveTextContent('Fits replacement and new value; the date decided.');
+      // Under its own text, in the same cell.
+      expect(
+        within(screen.getByRole('cell', { name: /First text/ })).getByTestId('ai-explanation'),
+      ).toBe(shown[0]);
+    });
+
+    it('has no explanations button for a Preview that asked for none', () => {
+      render(
+        <PreviewPanel
+          preview={preview({ labels: ['replacement', 'new value'], isFetching: false })}
+          correction={correction()}
+        />,
+      );
+
+      expect(
+        screen.queryByRole('button', { name: 'Show AI explanations' }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^AI explanation/ })).not.toBeInTheDocument();
+    });
+
+    it('never offers saved explanations as a code column', async () => {
+      const user = userEvent.setup();
+      const withSavedNotes = {
+        sourceColumns: ['text', 'annotation', 'annotation___explanation', 'review'],
+        sourceLabelColumns: ['text', 'annotation', 'annotation___explanation', 'review'],
+      };
+      render(
+        <PreviewPanel
+          preview={preview({
+            labels: ['replacement', 'new value'],
+            isFetching: false,
+            ...withSavedNotes,
+          })}
+          correction={correction()}
+        />,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Compare to' }));
+      expect(screen.getByRole('menuitemcheckbox', { name: 'review' })).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemcheckbox', { name: 'annotation___explanation' }),
+      ).not.toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      // Those saved by an earlier Run belong to other labels than the
+      // Preview's: they are not shown with the texts, but can be read as metadata.
+      await user.click(screen.getByRole('button', { name: 'Show metadata' }));
+      expect(
+        screen.getByRole('menuitemcheckbox', { name: 'annotation___explanation' }),
+      ).toBeInTheDocument();
     });
   });
 });

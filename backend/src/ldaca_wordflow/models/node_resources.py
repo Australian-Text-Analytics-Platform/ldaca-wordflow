@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 
-from ..domain.annotation import RESERVED_CODEBOOK_CODES
+from ..domain.annotation import MODEL_NOTE_COLUMN_SUFFIX, RESERVED_CODEBOOK_CODES
 from ..domain.workspace.analysis import TopicEmbeddingModel, TopicSegmentationMethod
 from ..domain.workspace.provenance import (
     CastDerivation,
@@ -275,10 +275,15 @@ class DeleteColumnsNodeEditRequest(_StrictRequest):
 
 
 class DuplicateColumnNodeEditRequest(_StrictRequest):
-    """Copy one column; the copy sits right of it as ``<name> copy`` (issue 143)."""
+    """Copy one column; the copy sits right of it (issue 143).
+
+    It is named ``output_column`` when given, otherwise like a copied file:
+    ``<name> copy``, then ``<name> copy 2`` (issue 566 follow-up).
+    """
 
     kind: Literal["duplicate_column"] = "duplicate_column"
     column: str = Field(min_length=1, max_length=200)
+    output_column: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 CleanTextOperation = Literal[
@@ -443,15 +448,45 @@ NonEmptyColumnName = Annotated[
     str,
     StringConstraints(min_length=1, max_length=200),
 ]
+# A notes column is named after its annotation column, so it can be longer.
+NoteColumnName = Annotated[
+    str,
+    StringConstraints(min_length=1, max_length=200 + len(MODEL_NOTE_COLUMN_SUFFIX)),
+]
 
 
 class SetCellNodeEditRequest(_StrictRequest):
-    """Replace one string cell at an absolute Data Block row index."""
+    """Replace one text or category cell at an absolute Data Block row index.
+
+    ``category_order`` matters only when the value is new to a category
+    column: it is the Annotation Codebook's codes in their order, and the
+    column's values take their places from it (``annotation_category_order``).
+
+    ``clear_column`` names a text column whose cell in the same row is emptied
+    when the value changes: the AI explanation of a label changed by hand, which
+    no longer belongs to it (issue 430). Ignored when the Data Block has no
+    text column of that name.
+    """
 
     kind: Literal["set_cell"] = "set_cell"
     column: NonEmptyColumnName
     row_index: int = Field(ge=0)
     value: str | None = None
+    # Not capped at a Codebook's 200 codes: Manual Annotation accepts any
+    # Data Block as its Codebook.
+    category_order: list[str] | None = Field(default=None, max_length=10_000)
+    clear_column: NoteColumnName | None = None
+
+
+class AddCategoryColumnNodeEditRequest(_StrictRequest):
+    """Add one empty category column: a new annotation or correction column.
+
+    The column starts with no values in its order; ``set_cell`` and Annotation
+    Run All add them as labels are written.
+    """
+
+    kind: Literal["add_category_column"] = "add_category_column"
+    column: NonEmptyColumnName
 
 
 class AnnotationClassRow(_StrictRequest):
@@ -503,6 +538,7 @@ NodeEditRequest = Annotated[
     | ReplaceNodeEditRequest
     | ExpressionNodeEditRequest
     | SetCellNodeEditRequest
+    | AddCategoryColumnNodeEditRequest
     | AnnotationClassesNodeEditRequest,
     Field(discriminator="kind"),
 ]

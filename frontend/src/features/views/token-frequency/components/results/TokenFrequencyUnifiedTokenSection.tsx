@@ -1,9 +1,11 @@
 import { ResultFrame } from '@/features/views/common/components/ResultFrame';
 import { Download } from 'lucide-react';
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useState } from 'react';
 import HelpIcon from '@/components/help/HelpIcon';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { ResponsiveWordCloud } from '@/features/views/common/components/ResponsiveWordCloud';
 import {
@@ -14,7 +16,32 @@ import {
 } from '../../tokenFrequencyAdapters';
 import { TokenFrequencyStatisticsTable } from './TokenFrequencyStatisticsTable';
 import type { WordCloudChartContext } from '../../hooks/useTokenFrequencyDownloads';
-import { parseStatisticsNumericValue } from '../../tokenFrequencyAdapters';
+import {
+  describeJuxtorpusAllShown,
+  describeJuxtorpusEnd,
+  describeJuxtorpusMinimumSource,
+  JUXTORPUS_ENDS,
+  type JuxtorpusEnd,
+  type JuxtorpusTypedMinUses,
+  juxtorpusSuggestion,
+  parseJuxtorpusMinUses,
+  selectJuxtorpusWords,
+} from '../../juxtorpusSelection';
+import { NudgeCard } from '@/features/nudges/NudgeCard';
+import { NUDGE_TARGETS } from '@/features/nudges/nudges';
+
+const AUTOMATIC_MIN_USES: JuxtorpusTypedMinUses = { reference: null, study: null };
+const NO_MIN_USES_INPUT: Record<JuxtorpusEnd, string> = { reference: '', study: '' };
+const MIN_USES_TARGETS: Record<JuxtorpusEnd, string> = {
+  reference: NUDGE_TARGETS.juxtorpusMinUsesReference,
+  study: NUDGE_TARGETS.juxtorpusMinUsesStudy,
+};
+/**
+ * The start of the sentence the minimum boxes complete, "Show words used at
+ * least [5] times in A, [53] times in B"; also their download header line
+ * (issue 565).
+ */
+const MIN_USES_LABEL = 'Show words used at least';
 
 // Aspect ratio for the cloud SVG when sized from the container width. Keeps
 // the cloud "landscape-ish" without dominating tall corpora layouts.
@@ -73,6 +100,9 @@ const TokenFrequencyUnifiedTokenSectionInner = ({
   view,
   tokenFilter = '',
 }: TokenFrequencyUnifiedTokenSectionProps) => {
+  const [typedMinUses, setTypedMinUses] = useState<JuxtorpusTypedMinUses>(AUTOMATIC_MIN_USES);
+  const [minUsesInput, setMinUsesInput] = useState(NO_MIN_USES_INPUT);
+  const [minUsesError, setMinUsesError] = useState<string | null>(null);
   const filteredStatistics = useMemo(
     () => (statistics ?? []).filter((entry) => !appliedStopSet.has(entry.token.toLowerCase())),
     [appliedStopSet, statistics],
@@ -103,48 +133,42 @@ const TokenFrequencyUnifiedTokenSectionInner = ({
   const nodeAColor = getColorForNode(nodeAId || nodeAName, 0);
   const nodeBColor = getColorForNode(nodeBId || nodeBName, 1);
 
-  const cloudStats = tokenFilteredStatistics
-    .map((s) => ({
-      token: s.token,
-      o1: Number(s.freq_reference ?? 0),
-      o2: Number(s.freq_study ?? 0),
-      p1: parseStatisticsNumericValue(s.percent_reference),
-      p2: parseStatisticsNumericValue(s.percent_study),
-      logratio: parseStatisticsNumericValue(s.log_ratio),
-    }))
-    .map((s) => ({
-      ...s,
-      total: s.o1 + s.o2,
-      juxRank:
-        s.o1 + s.o2 > 0 && Number.isFinite(s.logratio) ? Math.log10(s.o1 + s.o2) * s.logratio : 0,
-    }))
-    .filter((s) => s.token.length > 0 && s.total > 10);
-
-  const sortedByRank = cloudStats.toSorted((a, b) => a.juxRank - b.juxRank);
+  // Each end's minimum is chosen afresh for the words on show unless a number
+  // is typed. The parent remounts this section for each new result, so a typed
+  // number lasts until the next run and every run starts automatic (issue 565).
   const limitForCloudBase =
     typeof effectiveTokenLimit === 'number' ? effectiveTokenLimit : defaultTokenLimit;
   const cloudLimit = Math.max(0, limitForCloudBase * 2);
-  const half = Math.floor(cloudLimit / 2);
-  const low = sortedByRank.slice(0, Math.min(half, sortedByRank.length));
-  const high = sortedByRank.slice(Math.max(sortedByRank.length - half, 0));
-  let selectedCloudStats = [...low, ...high];
+  const juxtorpusSelection = selectJuxtorpusWords(tokenFilteredStatistics, {
+    typedMinUses,
+    cloudLimit,
+  });
+  const selectedCloudStats = juxtorpusSelection.words;
+  const endNames = { reference: nodeAName, study: nodeBName };
+  const endColors: Record<JuxtorpusEnd, string> = { reference: nodeAColor, study: nodeBColor };
+  const suggestion = isComparative ? juxtorpusSuggestion(juxtorpusSelection, endNames) : null;
+  // The boxes follow the order of the Data Block cards above, which may differ
+  // from the Reference and Study roles.
+  const displayIndex = (nodeId: string) => {
+    const index = nodeDisplayResults.findIndex((result) => result.nodeId === nodeId);
+    return index < 0 ? Number.POSITIVE_INFINITY : index;
+  };
+  const boxEnds: readonly JuxtorpusEnd[] =
+    displayIndex(nodeBId) < displayIndex(nodeAId) ? ['study', 'reference'] : JUXTORPUS_ENDS;
+  const allTypedAutomatic = JUXTORPUS_ENDS.every((end) => typedMinUses[end] === null);
 
-  const remaining = Math.max(0, cloudLimit - selectedCloudStats.length);
-  if (remaining > 0 && sortedByRank.length > selectedCloudStats.length) {
-    const nextLow = sortedByRank[low.length] ?? null;
-    const nextHigh = sortedByRank[sortedByRank.length - high.length - 1] ?? null;
-    const pick = (() => {
-      const al = nextLow ? Math.abs(nextLow.juxRank) : -1;
-      const ah = nextHigh ? Math.abs(nextHigh.juxRank) : -1;
-      return ah >= al ? nextHigh : nextLow;
-    })();
-    if (pick) selectedCloudStats.push(pick);
-  }
-
-  const selectedSeen = new Set<string>();
-  selectedCloudStats = selectedCloudStats
-    .filter((s) => (selectedSeen.has(s.token) ? false : (selectedSeen.add(s.token), true)))
-    .slice(0, Math.min(cloudLimit, selectedCloudStats.length));
+  /** Applies one end's typed minimum on Enter or blur; an empty box returns it to automatic. */
+  const applyMinUsesInput = (end: JuxtorpusEnd) => {
+    const input = minUsesInput[end];
+    const parsed = input.trim() ? parseJuxtorpusMinUses(input) : null;
+    if (input.trim() && parsed === null) {
+      setMinUsesError('Enter a whole number of 1 or more, or leave the box empty for automatic.');
+      return;
+    }
+    setTypedMinUses((current) => ({ ...current, [end]: parsed }));
+    setMinUsesInput((current) => ({ ...current, [end]: parsed === null ? '' : String(parsed) }));
+    setMinUsesError(null);
+  };
 
   /** Used by: TokenFrequencyUnifiedTokenSectionInner color blending to convert hex swatches into RGB channels. */
   const hexToRgb = (hex: string) => {
@@ -239,9 +263,13 @@ const TokenFrequencyUnifiedTokenSectionInner = ({
                 // (issue 281), so the cloud keeps its meaning outside Wordflow.
                 onDownloadWordCloud('unified', 'Unified word cloud', {
                   header: [
-                    { label: 'Title', value: 'Juxtorpus: Reference and Study word cloud' },
+                    { label: 'Title', value: 'Juxtorpus' },
                     { label: 'Reference', value: nodeAName },
                     { label: 'Study', value: nodeBName },
+                    {
+                      label: MIN_USES_LABEL,
+                      value: describeJuxtorpusMinimumSource(juxtorpusSelection, endNames, boxEnds),
+                    },
                   ],
                   legend: [
                     { label: `Reference: ${nodeAName}`, color: nodeAColor },
@@ -257,6 +285,116 @@ const TokenFrequencyUnifiedTokenSectionInner = ({
         </CardHeader>
 
         <CardContent>
+          {isComparative ? (
+            <div className="mb-3 space-y-1" data-testid="juxtorpus-minimum">
+              <TooltipProvider delayDuration={300}>
+                <div
+                  role="group"
+                  aria-label={MIN_USES_LABEL}
+                  className="flex flex-wrap items-center gap-x-2 gap-y-1"
+                >
+                  <span className="text-body font-medium">{MIN_USES_LABEL}</span>
+                  {boxEnds.map((end, index) => {
+                    const inputId = `juxtorpus-min-uses-${end}`;
+                    const description = describeJuxtorpusEnd(juxtorpusSelection, end, endNames);
+                    return (
+                      <div key={end} className="flex min-w-0 items-center gap-1.5">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Input
+                              id={inputId}
+                              type="number"
+                              min={1}
+                              step={1}
+                              inputMode="numeric"
+                              className="h-8 w-20"
+                              data-nudge-target={MIN_USES_TARGETS[end]}
+                              value={minUsesInput[end]}
+                              placeholder={String(juxtorpusSelection.ends[end].automaticMinUses)}
+                              aria-describedby={`${inputId}-description`}
+                              aria-invalid={minUsesError ? true : undefined}
+                              onChange={(event) => {
+                                const { value } = event.target;
+                                setMinUsesInput((current) => ({ ...current, [end]: value }));
+                              }}
+                              onBlur={() => {
+                                applyMinUsesInput(end);
+                              }}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault();
+                                  applyMinUsesInput(end);
+                                }
+                              }}
+                            />
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-xs">{description}</TooltipContent>
+                        </Tooltip>
+                        <Label
+                          htmlFor={inputId}
+                          className="flex min-w-0 items-baseline leading-normal font-normal"
+                        >
+                          <span className="shrink-0 whitespace-pre">times in </span>
+                          <span
+                            className="max-w-64 truncate font-medium"
+                            style={{ color: endColors[end] }}
+                            title={endNames[end]}
+                          >
+                            {endNames[end]}
+                          </span>
+                        </Label>
+                        {index < boxEnds.length - 1 ? (
+                          <span aria-hidden="true" className="-ml-1.5">
+                            ,
+                          </span>
+                        ) : null}
+                        {/* The tooltip's text for screen readers, always present. */}
+                        <span id={`${inputId}-description`} className="sr-only">
+                          {description}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  <HelpIcon
+                    targetKey="analysis.token-frequency.unified-word-cloud"
+                    label="How many uses a word needs to show"
+                    tooltip="Each Data Block has its own number: a word used relatively more in a Data Block shows only if used at least that many times in it. Leave a box empty to choose it automatically for the sizes of the two Data Blocks. Hover over a box to see what it lets through."
+                  />
+                  {allTypedAutomatic ? null : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      title="Choose both automatically for the sizes of the two Data Blocks"
+                      onClick={() => {
+                        setTypedMinUses(AUTOMATIC_MIN_USES);
+                        setMinUsesInput(NO_MIN_USES_INPUT);
+                        setMinUsesError(null);
+                      }}
+                    >
+                      Automatic
+                    </Button>
+                  )}
+                </div>
+              </TooltipProvider>
+              {describeJuxtorpusAllShown(juxtorpusSelection, cloudLimit) ? (
+                <p className="text-label-secondary text-description">
+                  {describeJuxtorpusAllShown(juxtorpusSelection, cloudLimit)}
+                </p>
+              ) : null}
+              {minUsesError ? (
+                <p className="text-label-secondary text-error">{minUsesError}</p>
+              ) : null}
+              {suggestion ? (
+                <NudgeCard
+                  id={suggestion.id}
+                  occurrence={suggestion.id}
+                  detail={suggestion.detail}
+                  targets={suggestion.ends.map((end) => MIN_USES_TARGETS[end])}
+                />
+              ) : null}
+            </div>
+          ) : null}
           <div className="rounded-lg border p-3">
             {isComparative && selectedCloudStats.length > 0 ? (
               <div className="space-y-3">
@@ -336,7 +474,9 @@ const TokenFrequencyUnifiedTokenSectionInner = ({
               <p className="text-body text-description">
                 {tokenFilter.trim() && tokenFilteredStatistics.length === 0
                   ? 'No tokens match the active filter.'
-                  : 'Unified cloud appears when two Data Block results and comparative statistics are available.'}
+                  : isComparative && tokenFilteredStatistics.length > 0
+                    ? 'No word is used often enough at either end. Lower the numbers above to see the cloud.'
+                    : 'Unified cloud appears when two Data Block results and comparative statistics are available.'}
               </p>
             )}
           </div>

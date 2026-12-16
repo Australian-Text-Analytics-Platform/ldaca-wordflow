@@ -10,9 +10,11 @@ either directly or with predictions from a configured AI provider.
 
 1. Under **Annotation Data Block**, add one Data Block and choose the text
    column.
-2. Under **Annotation column**, select an existing text column, or choose
-   **Start new annotation** and name a new, empty column. This is an immediate
-   Data Block Edit.
+2. Under **Annotation column**, select an existing text or category column,
+   or choose **Start new annotation** and name a new, empty column. The new
+   column is a category column (see
+   [Annotation column type](#help-annotation-column-type)). This is an
+   immediate Data Block Edit.
 
    ![Create annotation column dialog](tutorials/assets/annotation/create_annotation_column.png)
 
@@ -198,11 +200,34 @@ With an ordered scale:
   batches. Three to five levels are usually easier to apply consistently than
   many fine steps.
 
-The annotation column stays text, so the levels sort alphabetically in tables
-and charts. To sort or plot them in scale order, duplicate the column in the
-Data Editor, change the copy's type to **Category**, and put the levels in
-order. Names that start with a number, such as "1 Low" and "2 Medium", already
-sort in scale order.
+A new annotation column is a category column in the Codebook's order, so the
+levels sort and plot in scale order (see
+[Annotation column type](#help-annotation-column-type)). In a text annotation
+column the levels sort alphabetically; to sort or plot them in scale order,
+click the column's type in the Data Editor, change it to **Category**, and put
+the levels in order. Names that start with a number, such as "1 Low" and
+"2 Medium", already sort in scale order.
+
+<h3 id="help-annotation-column-type">Annotation column type</h3>
+
+The annotation column, a correction column and an Example Data Block's
+annotation column can each be a text column or a category column. **Start new
+annotation** and a new correction column create a category column; a text
+column you already have stays text.
+
+A category column keeps its values in a set order, which sorting and charts
+follow:
+
+- The first code written to a new column, by you or by an AI Run, gives the
+  column every code in the Codebook, in the Codebook's order.
+- After that the column keeps its order. A code added to the Codebook later
+  joins the column the first time it is used, after the code above it in the
+  Codebook. Reordering the Codebook, or removing a code from it, does not
+  change the column.
+- A value that is not a code in the Codebook goes last.
+
+To set a different order, or to turn the column into text, click its type in
+the Data Editor.
 
 <h2 id="help-annotation-manual">Manual workflow</h2>
 
@@ -270,7 +295,10 @@ arrow stay beside the annotation column. The tab remembers the order.
 
 **Compare to** and **Show metadata** are exclusive roles: a selected column is
 disabled in the other menu, and **Select all** skips disabled columns. The
-active correction column appears in neither menu. Add a correction column when
+active correction column already has its own place in the table, beside the
+annotation column, so it is greyed out in **Compare to** and is not listed in
+**Show metadata**. To compare with that column, stop using it as the correction
+column first. Add a correction column when
 you want reviewed decisions kept separately, and use metadata columns to retain
 useful source context in the table.
 
@@ -291,17 +319,28 @@ over or focus a control to see what it does; the question mark at the end of
 the toolbar opens this section.
 
 - **Compare to** adds other coders' or models' columns, each masked until you
-  reveal it, and chooses the reliability statistic. See
+  reveal it, and chooses the reliability statistic. The list opens on the
+  first ticked column; the statistic and **Select all** stay in place while
+  the columns scroll. When the list is too long to show at once, a
+  **Filter columns** box appears above **Select all**: type part of a name to
+  narrow the list, and **Select all matching** then ticks or unticks only
+  what is listed. See
   [Reliability statistics](#help-annotation-reliability).
 - **Correction** chooses a column for your corrections, kept apart from the
   annotation column; **Create new…** makes one. Your corrections are written
-  there as Data Block Edits.
+  there as Data Block Edits. The list opens on the chosen column. To stop using
+  it, click the **x** beside its name, choose it again in the list, or choose
+  **None**; the column and its values are kept.
 - **Use as example** makes this Data Block, with the correction column as its
   codes, the Example Data Block for AI annotation, and turns on **Advanced**.
   The Example Data Block then scrolls into view in the parameters and pulses
   until you click it. See [AI workflow](#help-annotation-ai).
 - **Show metadata** shows more of the Data Block's columns beside the codes,
-  for context. A column can be compared or shown as metadata, not both.
+  for context. A column can be compared or shown as metadata, not both. Like
+  Compare to, the list opens on the first ticked column and has a
+  **Filter columns** box when it is too long to show at once. The text column
+  keeps a readable width however many columns you show; when they no longer
+  fit, the table scrolls sideways.
 - The **download** button saves the annotated Data Block as CSV or Excel. See
   [Results, Clear, and Undo](#help-annotation-results). Preview has no
   download, as nothing is written until Run.
@@ -419,7 +458,8 @@ including its coincidence matrix and ordinal distance.
 
 ![AI mode: optional Example Data Block, example sampling, and the provider and model row](tutorials/assets/annotation/ai_settings.png)
 
-Choose a **Provider** (a connection you set up) and a **Model**; both are always shown, since they decide where your text is sent. Provider
+Choose a **Provider** (a connection you set up) and a **Model**; both are always shown, since they decide where your text is sent. Not every model
+has been checked with Wordflow: see [Models we have checked](#help-annotation-checked-models). Provider
 credentials stay in Settings and are attached only when the request is sent.
 On a Wordflow server, your connections and keys are saved in your web browser,
 not on the server, and only for the account you're signed in with: they stay
@@ -452,10 +492,14 @@ same Project, on this computer. If the Project hasn't used the provider yet,
 it starts with the provider's **Default model** from Settings, if you set one,
 or the server's default for its own providers. Choosing a model in a Project
 never changes the default in Settings.
+**AI explanation**, at the end of the **Manual / AI** row, asks the model to say
+briefly why it chose a label (see
+[AI explanation](#help-annotation-ai-explanation)).
+
 The rest of the AI settings are advanced: turn on [**Advanced**](./ui.md#help-ui-tool-mode) at the top right of the Annotation parameters to see them, listed under **Advanced settings**. With **Advanced** off, Preview and Run use no Example Data Block, the default prompt, and the default for every setting below; what you had set is kept for when you turn it on again. Choosing **Use as example** beside a correction column turns **Advanced** on.
 
 An **Example Data Block** is optional; if used, choose both its text column and
-an existing annotation column containing reviewed labels. Set **Max examples
+an existing annotation column (text or category) containing reviewed labels. Set **Max examples
 per code**, then choose **Random**, **First N**, or **Last N**. Random sampling
 also accepts a nonnegative seed and defaults to 0. The same Data Block snapshot,
 maximum, method, and seed produce the same per-code subset throughout one
@@ -522,6 +566,116 @@ improve.
 Not every model can think. For a Custom provider, **Thinking** off also turns
 off the thinking of models that think by default, such as Qwen on oMLX or vLLM;
 turn it on if you want them to think.
+
+<h3 id="help-annotation-ai-explanation">AI explanation</h3>
+
+With **AI** chosen, **AI explanation** sits at the end of the **Manual / AI**
+row. It asks the model to say, in about 20 words, why it chose a label. It
+applies to every provider, with **Thinking** on or off, and the tab keeps your
+choice for its next Preview or Run.
+
+- **None** (the default): no explanations.
+- **Unclear cases**: an explanation only with a label that another careful
+  coder could reasonably have chosen differently: the text fits two or more
+  codes, fits none of them well, is too short or vague to judge, depends on
+  irony, an implied meaning or a condition, or is of a kind the code
+  descriptions don't mention. A row with a clear label gets none.
+- **All**: an explanation with every label. Where the choice is obvious it can
+  be as short as "Self-explanatory".
+
+Read the explanations to improve the Codebook. Several that name the same two
+codes mean their descriptions overlap, or that the codes could be merged or
+split. Explanations saying that no code fits point to a missing code.
+
+**Where you see them.** A row with an explanation has a small info icon at the
+end of its text, in the Manual, Preview and Review tables: point at it, or
+move to it with the Tab key, to read the explanation. The button beside the
+text column's name shows every explanation under its text, and hides them
+again. The row viewer shows a row's explanation too.
+
+**Where they are kept.** **Preview** writes nothing to the Data Block. **Run**
+writes the explanations to a text column named after the annotation column
+with `___explanation` at the end (`stance___explanation` for `stance`), placed
+beside it. It is an ordinary column: you can read it in the Data Editor and it
+is in every download. The tables treat any text column of that name as the
+explanations of that annotation column, so you can also write your own.
+
+An explanation always belongs to the label beside it:
+
+- Each Run writes the explanation cell of every row it annotates: the new
+  explanation, or empty. Rows it doesn't touch keep their label and their
+  explanation.
+- A Run with **AI explanation** at **None** empties the explanations of the
+  rows it annotates again, because they explained the earlier labels. An
+  orange message says how many were removed. If you no longer need the column,
+  delete it in the Data Editor.
+- Changing a label by hand in the Manual table empties that row's explanation.
+  Changing the label in the Data Editor does not.
+- A correction column leaves the label and its explanation as they are.
+
+The model writes the explanation before it chooses the label, so the label
+follows the explanation. This is a small extra step of reasoning: with
+explanations asked for, a few labels can differ from a Run without them, with
+**Thinking** on or off. They also add output tokens, so a Run costs a little
+more, and **All** more than **Unclear cases**.
+
+How many explanations **Unclear cases** gives depends on the texts, the
+Codebook and the model. On made-up test texts, a mid-sized local model wrote
+one for almost every unclear text and for none of the clear ones; a small one
+wrote either none at all or one on every row. If a model you trust for labels
+writes none on texts you find unclear, try a larger model, or choose **All**.
+
+Treat an explanation like a colleague's margin note, not as the reason. It is
+the model's own account and can be wrong, a wrong label can come with a
+confident explanation or with none, and different models explain different
+rows, so the number of explanations doesn't measure how reliable a model is.
+An explanation can also steer how you read a text, so read the text before
+it. To judge the labels, compare them with rows you have labelled yourself
+(see [Reliability statistics](#help-annotation-reliability)). If explanations
+were asked for, or led you to change the Codebook, say so when you report the
+labels.
+
+<h3 id="help-annotation-checked-models">Models we have checked</h3>
+
+Wordflow asks the model to answer in a fixed form: one numbered entry for each
+text, holding a code from your Codebook. Most models do this, but not every
+model has been checked, and a few need a setting changed. If a Preview fails
+with an answer Wordflow couldn't read, a Run ends with many failed rows, or a
+Run seems stuck, the model may be the cause: try a model from the first row of
+the table, or change the setting its row names.
+
+In December 2026 the same small sets of made-up survey answers were sent to
+each model below, 20 to 24 texts in a request and then 100. This checks that a
+model follows the answer form. It does not check how well a model codes your
+texts: for that, Preview and compare with rows you have labelled yourself (see
+[Reliability statistics](#help-annotation-reliability)).
+
+| What happened | Models |
+| --- | --- |
+| Every request answered in the right form | GPT 6 Luna, GPT 5.4 nano, GPT 4.1 nano, GPT 4o mini, Claude Haiku 5.5, Gemini 3.5 Flash Lite, Gemini 2.5 Flash Lite, Gemma 4 26B, Gemma 3 4B, Llama 3.1 8B, Mistral Small (2603), Ministral 8B, Qwen4 35B, Qwen 3.5 9B, Phi 4, Command R7B, Nova Micro |
+| Right form, with an unreadable answer now and then, which Wordflow asks for again | Gemma 3 12B, Ministral 3B, GLM 5.3 Flash |
+| No answer with **Thinking** off; answered with **Thinking** on | Granite 4.2 8B, Nemotron 3 Nano, DeepSeek 4.1 Flash; GPT 5 nano and GPT OSS 20B at 100 texts in a request |
+| Not recommended | Llama 3.2 3B, Liquid LFM 3 1.7B, the Mac's built-in model (`fm serve`) |
+
+Notes on the table:
+
+- **Models that always think.** Some models reason before they answer even
+  with **Thinking** off, and the reasoning uses up the room kept for the
+  answer, so nothing comes back. Turn **Thinking** on for them (see
+  [Thinking](#help-annotation-thinking)); it keeps more room. With Thinking on
+  they were checked at up to 24 texts in a request.
+- **Very small models.** Llama 3.2 3B numbered its answers correctly, but at
+  100 texts in a request it gave some short answers the code of the longer
+  answers around them. Nothing in the answer shows this. With a model of a
+  few billion parameters or fewer, keep **Rows per request** at 20 or lower
+  and check a Preview against your own labels.
+- **Liquid LFM 3 1.7B** gave almost no answers, with **Thinking** on or off.
+- **The Mac's built-in model** refused some harmless texts and, asked to
+  explain unclear cases only, explained almost every row. Wordflow makes no
+  allowance for it.
+- **Not on the list** doesn't mean a model won't work. Larger models from the
+  same providers are expected to follow the form at least as well, and were
+  not all sent the test.
 
 <h3 id="help-annotation-preview">Preview</h3>
 

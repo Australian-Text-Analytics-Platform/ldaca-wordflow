@@ -10,7 +10,8 @@ import { DEFAULT_ANNOTATION_PROMPT } from './components/AnnotationPromptInput';
  * Annotation's advanced settings, as a tab holds them: the Example Data Block
  * and its sampling, the prompt, the provider's inference settings, and the
  * Run controls. Provider and Model are never advanced, since they decide
- * where text is sent.
+ * where text is sent; nor is the AI explanation choice, which sits beside the
+ * Manual / AI switch (issue 585).
  */
 export interface AnnotationAdvancedSettings {
   /** Whether a complete Example Data Block is chosen. */

@@ -15,6 +15,7 @@ import { useSequentialAnalysisTaskFlow } from '../useSequentialAnalysisTaskFlow'
 const executeAnalysis = async <TAnalysis extends Analysis>(
   options: RunAnalysisOptions<TAnalysis>,
 ) => {
+  await options.prepare?.();
   const response = await options.submit();
   options.onSuccess?.(response);
   return response;
@@ -73,5 +74,53 @@ describe('useSequentialAnalysisTaskFlow', () => {
         }),
       }),
     );
+  });
+
+  it('gives the Data Block its colour before submitting the run (issue 568)', async () => {
+    const order: string[] = [];
+    submitTabAnalysis.mockImplementationOnce(async () => {
+      order.push('submit');
+      return { data: { id: 'analysis-2', state: 'queued' } };
+    });
+    const prepareBeforeRun = vi.fn(async () => {
+      order.push('colour');
+    });
+
+    const { result } = renderHook(() =>
+      useSequentialAnalysisTaskFlow({
+        state: {
+          currentWorkspaceId: 'workspace-1',
+          tabId: 'tab-1',
+          activeNodeId: 'node-1',
+          nodeColumnSelections: [{ nodeId: 'node-1', column: 'created_at' }],
+          timeColumn: 'created_at',
+          groupByColumns: [],
+          frequency: 'daily',
+          derivedColumnType: 'datetime',
+          numericOriginValue: null,
+          numericIntervalValue: null,
+          numericOriginInput: '',
+          customIntervalValue: null,
+          customIntervalUnit: null,
+          referenceNodeId: null,
+          referenceTextColumn: null,
+          referenceTokenizerModel: null,
+        },
+        actions: {
+          runAnalysis: vi.fn(executeAnalysis),
+          setChartType: vi.fn(),
+          setNodeColumnSelections: vi.fn(),
+          setTimeColumn: vi.fn(),
+          lockCurrentSchema: vi.fn(),
+          clearResults: vi.fn(async () => true),
+          prepareBeforeRun,
+        },
+      }),
+    );
+
+    await act(async () => result.current.handleAnalyze());
+
+    expect(prepareBeforeRun).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['colour', 'submit']);
   });
 });

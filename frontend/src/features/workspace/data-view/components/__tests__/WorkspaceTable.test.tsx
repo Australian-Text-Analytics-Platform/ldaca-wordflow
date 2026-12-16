@@ -341,29 +341,26 @@ describe('WorkspaceTable', () => {
     rect.mockRestore();
   });
 
-  it('places each pinned column at the rendered edge of the ones before it', async () => {
+  it('puts pinned columns in their own pane, with rows as tall as their taller half (issue 560)', async () => {
     const user = userEvent.setup();
-    // Columns size to their content, not TanStack's 150px default; a pinned
-    // column placed by the default left a gap that scrolled cells showed through.
-    const widths: Record<string, number> = { a: 90, b: 120, c: 200 };
-    const offsetWidth = vi
-      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
-      .mockImplementation(function (this: HTMLElement) {
-        return widths[this.dataset.columnId ?? ''] ?? 0;
-      });
+    // The pinned half of the first body row wraps to 48px; the other half is 24px.
     const rect = vi
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
       .mockImplementation(function (this: HTMLElement) {
-        const scroller = this.closest<HTMLElement>('[data-slot="scroll-area-viewport"]');
-        const scroll = scroller?.scrollLeft ?? 0;
         if (this.dataset.slot === 'scroll-area-viewport') {
-          return { left: 0, right: 300, width: 300 } as DOMRect;
+          return { left: 0, right: 300, width: 300, height: 400 } as DOMRect;
         }
+        if (this.tagName === 'TR' && !this.style.height) {
+          const pinned = this.closest('[data-table-part="start"]') !== null;
+          const firstBodyRow = this.dataset.rowId === '0';
+          return { height: pinned && firstBodyRow ? 48 : 24 } as DOMRect;
+        }
+        // A header moves with its pane's scroll.
+        const scroll =
+          this.closest<HTMLElement>('[data-slot="scroll-area-viewport"]')?.scrollLeft ?? 0;
         const id = this.dataset.columnId ?? '';
-        const left = { a: 0, b: 90, c: 210, d: 600 }[id] ?? 0;
-        // Pinned headers stay put; the others move with the scroll.
-        const x = this.dataset.pinned ? left : left - scroll;
-        return { left: x, right: x + (widths[id] ?? 300), width: widths[id] ?? 300 } as DOMRect;
+        const left = ({ c: 0, d: 120 }[id] ?? 0) - scroll;
+        return { left, right: left + 100, width: 100, height: 24 } as DOMRect;
       });
     const props = {
       workspaceId: 'workspace-1',
@@ -375,34 +372,115 @@ describe('WorkspaceTable', () => {
         c: new Field('c', new Utf8()),
         d: new Field('d', new Utf8()),
       },
-      data: [{ a: '1', b: '2', c: '3', d: '4' }],
+      data: [
+        { a: '1', b: '2', c: '3', d: '4' },
+        { a: '5', b: '6', c: '7', d: '8' },
+      ],
     };
     const { container, rerender } = render(<WorkspaceTable {...props} />);
-    for (const column of ['a', 'b', 'c']) {
+    expect(screen.queryByTestId('pinned-columns-pane')).not.toBeInTheDocument();
+    for (const column of ['a', 'b']) {
       await user.click(screen.getByRole('button', { name: `Pin column ${column} to the start` }));
     }
 
-    const header = (id: string) =>
-      container.querySelector<HTMLElement>(`th[data-column-id="${id}"]`);
-    await waitFor(() => {
-      expect(header('c')?.style.insetInlineStart).toBe('210px');
-    });
-    expect(header('a')?.style.insetInlineStart).toBe('0px');
-    expect(header('b')?.style.insetInlineStart).toBe('90px');
-    const cells = container.querySelectorAll<HTMLElement>('tbody tr:first-child td');
-    expect(Array.from(cells, (cell) => cell.style.insetInlineStart)).toEqual([
-      '0px',
-      '90px',
-      '210px',
-      '',
-    ]);
+    const pane = screen.getByTestId('pinned-columns-pane');
+    expect(pane).toHaveClass('max-w-[50%]');
+    const headerIds = (part: string) =>
+      Array.from(
+        container.querySelectorAll<HTMLElement>(`[data-table-part="${part}"] th`),
+        (header) => header.dataset.columnId,
+      );
+    expect(headerIds('start')).toEqual(['a', 'b']);
+    expect(headerIds('center')).toEqual(['c', 'd']);
 
-    // A preview of an unpinned column scrolls it to just past the pinned ones.
+    // The first body row is 48px in both halves; the others keep 24px.
+    const rowHeights = (part: string) =>
+      Array.from(
+        container.querySelectorAll<HTMLElement>(`[data-table-part="${part}"] tr`),
+        (row) => row.style.height,
+      );
+    await waitFor(() => {
+      expect(rowHeights('start')).toEqual(['24px', '48px', '24px']);
+    });
+    expect(rowHeights('center')).toEqual(['24px', '48px', '24px']);
+
+    // Scrolling either pane up or down moves the other with it.
+    const [pinnedViewport, mainViewport] = Array.from(
+      container.querySelectorAll<HTMLDivElement>('[data-slot="scroll-area-viewport"]'),
+    );
+    if (!pinnedViewport || !mainViewport) throw new Error('two panes expected');
+    mainViewport.scrollTop = 120;
+    fireEvent.scroll(mainViewport);
+    expect(pinnedViewport.scrollTop).toBe(120);
+    pinnedViewport.scrollTop = 40;
+    fireEvent.scroll(pinnedViewport);
+    expect(mainViewport.scrollTop).toBe(40);
+
+    // The scroll event that only reports a position a pane was given arrives
+    // late; it must not pull the other pane back mid-scroll (issue 571).
+    mainViewport.scrollTop = 200;
+    fireEvent.scroll(mainViewport);
+    expect(pinnedViewport.scrollTop).toBe(200);
+    mainViewport.scrollTop = 260;
+    fireEvent.scroll(pinnedViewport);
+    expect(mainViewport.scrollTop).toBe(260);
+    fireEvent.scroll(mainViewport);
+    expect(pinnedViewport.scrollTop).toBe(260);
+
+    // Hovering one half highlights the whole row.
+    const firstRow = (part: string) =>
+      container.querySelector<HTMLElement>(`[data-table-part="${part}"] tbody tr`);
+    await user.hover(firstRow('start') ?? document.body);
+    expect(firstRow('center')).toHaveClass('bg-panel/40');
+
+    // A preview of an unpinned column scrolls the main pane to it.
     rerender(<WorkspaceTable {...props} previewScroll={{ key: 'trim', column: 'd' }} />);
-    const viewport = container.querySelector<HTMLDivElement>('[data-slot="scroll-area-viewport"]');
-    expect(viewport?.scrollLeft).toBe(190);
-    offsetWidth.mockRestore();
+    expect(mainViewport.scrollLeft).toBe(120);
     rect.mockRestore();
+  });
+
+  it('marks a column only the preview has, and keeps its actions until Apply (issue 566)', async () => {
+    const user = userEvent.setup();
+    const onCast = vi.fn();
+    const onSortingChange = vi.fn();
+    render(
+      <WorkspaceTable
+        columns={['party', 'party copy']}
+        columnFields={{
+          party: new Field('party', new Dictionary(new Utf8(), new Uint32())),
+          'party copy': new Field('party copy', new Dictionary(new Utf8(), new Uint32())),
+        }}
+        data={[{ party: 'Labor', 'party copy': 'Labor' }]}
+        highlightColumns={['party copy']}
+        previewOnlyColumns={['party copy']}
+        onCast={onCast}
+        onRenameColumn={vi.fn()}
+        onDeleteColumn={vi.fn()}
+        onSortingChange={onSortingChange}
+        onOpenTool={vi.fn()}
+      />,
+    );
+
+    // The preview column says so, and nothing on it reaches the server.
+    expect(screen.getByText('Preview')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Change data type for column party copy' }),
+    ).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Sort by party copy' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Column settings for party copy' })).toBeDisabled();
+    expect(screen.queryByTitle('party copy (double-click to rename)')).toBeNull();
+    await user.hover(
+      screen.getByRole('button', { name: 'Change data type for column party copy' }).parentElement!,
+    );
+    expect(
+      (await screen.findAllByText('This column is only a preview. Choose Apply to add it first.'))
+        .length,
+    ).toBeGreaterThan(0);
+
+    // The column it was copied from still works as before.
+    expect(screen.getByRole('button', { name: 'Change data type for column party' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Column settings for party' })).toBeEnabled();
+    expect(onCast).not.toHaveBeenCalled();
   });
 
   it('renames a column when its name is double-clicked (issue 208)', async () => {

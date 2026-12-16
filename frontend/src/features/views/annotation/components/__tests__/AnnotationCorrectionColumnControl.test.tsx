@@ -42,6 +42,64 @@ describe('AnnotationCorrectionColumnControl', () => {
     expect(onCreate).toHaveBeenCalledTimes(1);
   });
 
+  it('gives up the column when it is chosen again in the list', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    render(
+      <AnnotationCorrectionColumnControl
+        value="review"
+        availableColumns={['review', 'adjudication']}
+        onValueChange={onValueChange}
+        onCreate={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('combobox', { name: 'Correction column' }));
+    await user.click(screen.getByRole('option', { name: 'review' }));
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it('gives up the column from the x beside its name, and keeps the focus', async () => {
+    const user = userEvent.setup();
+    const onValueChange = vi.fn();
+    const { rerender } = render(
+      <AnnotationCorrectionColumnControl
+        value="review"
+        availableColumns={['review']}
+        onValueChange={onValueChange}
+        onCreate={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Remove correction column' }));
+    expect(onValueChange).toHaveBeenCalledExactlyOnceWith(null);
+    // The list stays closed, and the focus moves to the dropdown.
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Correction column' })).toHaveFocus();
+
+    // Without a column there is nothing to remove.
+    rerender(
+      <AnnotationCorrectionColumnControl
+        value={null}
+        availableColumns={['review']}
+        onValueChange={onValueChange}
+        onCreate={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Remove correction column' })).toBeNull();
+
+    rerender(
+      <AnnotationCorrectionColumnControl
+        value="review"
+        availableColumns={['review']}
+        onValueChange={onValueChange}
+        onCreate={vi.fn()}
+        disabled
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Remove correction column' })).toBeDisabled();
+  });
+
   it('shows the example shortcut only when supplied and enables it for a selection', async () => {
     const user = userEvent.setup();
     const onUseAsExample = vi.fn();

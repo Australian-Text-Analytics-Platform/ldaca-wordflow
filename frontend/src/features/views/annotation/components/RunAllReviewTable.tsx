@@ -1,3 +1,4 @@
+import { ANNOTATION_TEXT_CELL_CLASS } from '@/features/views/annotation/annotationTableStyles';
 import { columnFieldsOf } from '@/features/workspace/common/columnTypeOptions';
 import { DataBlockDownloadButton } from '@/features/views/common/components/DataBlockDownloadButton';
 import HelpIcon from '@/components/help/HelpIcon';
@@ -59,8 +60,15 @@ import { AnnotationComparisonCell } from './AnnotationComparisonCell';
 import { AnnotationTableFrame } from '@/features/views/annotation/components/AnnotationTableFrame';
 import { CurrentAnnotationValueItem } from '@/features/views/annotation/components/CurrentAnnotationValueItem';
 import { useWorkspaceActions } from '@/features/workspace/common/hooks/useWorkspaceActions';
-import { isArrowDictionaryField, isArrowStringField } from '@/lib/arrow/arrowTable';
 import { isSupportedColumnField } from '@/lib/arrow/semanticTypes';
+import { isLabelColumnField } from '../labelColumns';
+import {
+  annotationNoteColumn,
+  explanationText,
+  noteColumnToClear,
+  shownExplanationColumn,
+} from '../aiExplanations';
+import { ExplanationsToggle, TextWithExplanation } from './AiExplanation';
 import { toastError } from '@/lib/toastError';
 import {
   annotationCellText,
@@ -106,6 +114,8 @@ interface RunAllReviewTableProps {
   /** Column order from dragged headers, and how to save a new one (issue 373). */
   columnOrder?: readonly string[];
   onReorderColumns?: (order: string[]) => void;
+  /** Whether every AI explanation is shown under its text, and how to change that. */
+  explanations: { shown: boolean; onShownChange: (shown: boolean) => void };
 }
 
 /**
@@ -138,6 +148,7 @@ export function RunAllReviewTable({
   rowCount,
   columnOrder = [],
   onReorderColumns,
+  explanations,
 }: RunAllReviewTableProps) {
   const correctionColumn = correction.column;
   const classOptions = normalizeAnnotationClassOptions(correction.classOptions);
@@ -187,41 +198,52 @@ export function RunAllReviewTable({
       .filter((column) => !isSupportedColumnField(column.field))
       .map((column) => column.name) ?? [],
   );
+  // The annotation column's AI explanations are shown with the texts (issue
+  // 585), so the column is not offered as metadata: each text carries its own.
+  const explanationColumn = shownExplanationColumn(comparisonColumn, resultColumnFields, [
+    textColumn,
+    correctionColumn,
+  ]);
+  const explanationOf = (row: Record<string, unknown>): string | null =>
+    explanationColumn ? explanationText(row[explanationColumn]) : null;
   const availableMetadataColumns =
     dataColumns?.filter(
       (column) =>
         !requiredColumnSet.has(column) &&
         column !== correctionColumn &&
+        column !== explanationColumn &&
         !unsupportedColumnSet.has(column),
     ) ?? [];
-  const comparableColumnSet = new Set(
+  // Text and category columns: a correction column or a Compare to column.
+  const labelColumnSet = new Set(
     data?.schema
-      .filter((column) => column.name !== sourceRowIndexColumn)
-      .filter((column) => isArrowStringField(column.field) || isArrowDictionaryField(column.field))
+      .filter((column) => column.name !== sourceRowIndexColumn && isLabelColumnField(column.field))
       .map((column) => column.name) ?? [],
   );
-  const stringColumnSet = new Set(
-    data?.schema
-      .filter((column) => column.name !== sourceRowIndexColumn && isArrowStringField(column.field))
-      .map((column) => column.name) ?? [],
-  );
+  // The AI explanations are sentences, not codes: never a correction or a
+  // Compare to column (issue 430).
+  const noteColumn = annotationNoteColumn(comparisonColumn);
   const availableCorrectionColumns = data
     ? (dataColumns?.filter(
         (column) =>
           column !== requiredColumns[0] &&
           column !== comparisonColumn &&
-          stringColumnSet.has(column),
+          column !== noteColumn &&
+          labelColumnSet.has(column),
       ) ?? [])
     : null;
-  const comparisonExcludedColumns = new Set([
-    requiredColumns[0],
-    comparisonColumn,
-    correctionColumn,
-  ]);
-  const availableComparisonColumns =
+  // The Compare to menu lists the correction column too, greyed out.
+  const comparisonMenuColumns =
     dataColumns?.filter(
-      (column) => !comparisonExcludedColumns.has(column) && comparableColumnSet.has(column),
+      (column) =>
+        column !== requiredColumns[0] &&
+        column !== comparisonColumn &&
+        column !== noteColumn &&
+        labelColumnSet.has(column),
     ) ?? [];
+  const availableComparisonColumns = comparisonMenuColumns.filter(
+    (column) => column !== correctionColumn,
+  );
   const activeComparisonColumns = comparisonColumns.filter((column) =>
     availableComparisonColumns.includes(column),
   );
@@ -343,6 +365,7 @@ export function RunAllReviewTable({
           ...activeMetadataColumns,
         ],
         classOptions,
+        explanation: explanationOf(row),
       });
     },
   });
@@ -356,7 +379,8 @@ export function RunAllReviewTable({
         {data ? (
           <div className="flex flex-wrap items-center gap-2">
             <ColumnComparisonSelector
-              availableColumns={availableComparisonColumns}
+              availableColumns={comparisonMenuColumns}
+              correctionColumn={correctionColumn}
               columnFields={resultColumnFields}
               selectedColumns={activeComparisonColumns}
               onSelectedColumnsChange={(columns) => {
@@ -466,7 +490,12 @@ export function RunAllReviewTable({
                           label={column}
                           className={column === textColumn ? undefined : 'w-px whitespace-nowrap'}
                         >
-                          {column === comparisonColumn ? (
+                          {column === textColumn && explanationColumn ? (
+                            <span className="inline-flex items-center gap-1.5">
+                              <span>{column}</span>
+                              <ExplanationsToggle {...explanations} />
+                            </span>
+                          ) : column === comparisonColumn ? (
                             <span className="inline-flex flex-col items-start gap-1">
                               {showMultiCoderAlpha ? (
                                 <MultiCoderAlphaBadge
@@ -643,7 +672,7 @@ export function RunAllReviewTable({
                               key={column}
                               className={
                                 column === textColumn
-                                  ? 'break-words whitespace-pre-wrap'
+                                  ? ANNOTATION_TEXT_CELL_CLASS
                                   : 'w-px whitespace-nowrap'
                               }
                               style={highlighted ? { backgroundColor: differenceColor } : undefined}
@@ -655,6 +684,14 @@ export function RunAllReviewTable({
                                 >
                                   {annotationCellText(row[column])}
                                 </span>
+                              ) : column === textColumn ? (
+                                <TextWithExplanation
+                                  explanation={explanationOf(row)}
+                                  shown={explanations.shown}
+                                  color={sourceColor}
+                                >
+                                  {annotationCellText(row[column])}
+                                </TextWithExplanation>
                               ) : (
                                 annotationCellText(row[column])
                               )}
@@ -685,7 +722,19 @@ export function RunAllReviewTable({
                                 setSavingCorrectionRows((current) =>
                                   new Set(current).add(correctionKey),
                                 );
-                                void setCell(nodeId, correctionColumn, rowPosition, resolved)
+                                void setCell(
+                                  nodeId,
+                                  correctionColumn,
+                                  rowPosition,
+                                  resolved,
+                                  classOptions,
+                                  // A correction column that a Run once annotated
+                                  // has notes of its own.
+                                  ...noteColumnToClear(correctionColumn, dataColumns, [
+                                    requiredColumns[0],
+                                    comparisonColumn,
+                                  ]),
+                                )
                                   .catch((error: unknown) => {
                                     setCorrectionSelections((current) => {
                                       const nextSelections = { ...current };

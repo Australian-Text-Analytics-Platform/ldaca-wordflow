@@ -10,7 +10,6 @@ import type {
   ConcordancePage,
   ConcordanceResult,
   DataPortalRecord,
-  ExpressionNodeEditRequest,
   FileResource,
   ResultColumnMetadata,
   SampleCollection,
@@ -56,6 +55,9 @@ export interface TokenFrequencyStatisticsEntry {
   log_ratio?: number | string | null;
   odds_ratio?: number | string | null;
   significance?: string;
+  /** Tokens in each Data Block, the same on every row; Int64 arrives as text. */
+  reference_total?: number | string | null;
+  study_total?: number | string | null;
 }
 
 export type TokenFrequencyResponse = Omit<TokenFrequencyResult, 'tables'> & {
@@ -132,11 +134,6 @@ export interface AnnotationClassDescriptionRow {
   class: string;
   description: string;
 }
-/** Columns added or changed in place on a Data Block, as Annotation's new column does. */
-export type PolarsExpressionRequest = Pick<
-  ExpressionNodeEditRequest,
-  'context' | 'expressions' | 'group_by'
->;
 export type TokenFrequencyRequest = TokenFrequencyAnalysisRequest;
 export type TopicModelingRequest = TopicModelingAnalysisRequest;
 export type QuotationEngineConfig = QuotationEngineSelection;

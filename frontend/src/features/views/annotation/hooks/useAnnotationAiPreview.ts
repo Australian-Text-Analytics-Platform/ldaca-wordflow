@@ -11,8 +11,9 @@ import {
 } from '@/api';
 import { queryAnnotationPreviewWithProviderCredential } from '@/features/provider-credentials/providerCredentialRequests';
 import { queryKeys } from '@/lib/queryKeys';
-import { isArrowDictionaryField, isArrowStringField } from '@/lib/arrow/arrowTable';
 import { isSupportedColumnField } from '@/lib/arrow/semanticTypes';
+import { isLabelColumnField } from '../labelColumns';
+import { annotationNoteColumn } from '../aiExplanations';
 
 const AI_PREVIEW_PAGE_SIZE = 10;
 export type AnnotationPreviewRow = Record<string, unknown>;
@@ -24,6 +25,8 @@ interface UseAnnotationAiPreviewArgs {
   nodeId: string;
   textColumn: string;
   annotationColumn: string;
+  /** Whether the Preview asked the model for explanations (issues 430, 585). */
+  notes?: boolean;
   enabled: boolean;
 }
 
@@ -42,6 +45,7 @@ export function useAnnotationAiPreview({
   nodeId,
   textColumn,
   annotationColumn,
+  notes = false,
   enabled,
 }: UseAnnotationAiPreviewArgs) {
   const scope = JSON.stringify([workspaceId, analysisId, AI_PREVIEW_PAGE_SIZE]);
@@ -126,13 +130,23 @@ export function useAnnotationAiPreview({
   const sourceRows = (sourcePageQuery.data?.rows ?? []) as AnnotationPreviewRow[];
   const rows = previewRows.map((row, index) => ({ ...sourceRows[index], ...row }));
   const byIndex = new Map<number, string | null>();
+  const noteByIndex = new Map<number, string>();
   (query.data?.labels ?? []).forEach((label: AnnotationPreviewLabel) => {
     byIndex.set(label.row_index, label.label);
+    if (label.note) noteByIndex.set(label.row_index, label.note);
   });
   const start = pagination.pageIndex * pagination.pageSize;
 
   return {
-    columns: { text: textColumn, annotation: annotationColumn },
+    columns: {
+      text: textColumn,
+      annotation: annotationColumn,
+      /**
+       * Where a Run would keep the AI explanations; null when this Preview asked
+       * for none. A Preview shows its notes without saving them.
+       */
+      note: notes ? annotationNoteColumn(annotationColumn) : null,
+    },
     // Topic coverage is not offered as metadata (issue 200).
     sourceColumns:
       sourcePageQuery.data?.schema
@@ -140,16 +154,14 @@ export function useAnnotationAiPreview({
         .map((column) => column.name) ?? [],
     /** The source columns' types, for the type symbol in column pickers. */
     sourceColumnFields: columnFieldsOf(sourcePageQuery.data?.schema ?? []),
-    sourceStringColumns:
+    /**
+     * Text and category columns, for the correction column and Compare to;
+     * null while the source schema is still loading.
+     */
+    sourceLabelColumns:
       sourcePageQuery.data?.schema
-        .filter((column) => isArrowStringField(column.field))
+        .filter((column) => isLabelColumnField(column.field))
         .map((column) => column.name) ?? null,
-    sourceComparableColumns:
-      sourcePageQuery.data?.schema
-        .filter(
-          (column) => isArrowStringField(column.field) || isArrowDictionaryField(column.field),
-        )
-        .map((column) => column.name) ?? [],
     page: {
       rows,
       // Keep the selected page represented in the footer while its fresh
@@ -163,6 +175,8 @@ export function useAnnotationAiPreview({
     },
     predictions: {
       labels: rows.map((_, index) => byIndex.get(start + index) ?? null),
+      /** The AI explanation of each row on the page; null when it wrote none. */
+      notes: rows.map((_, index) => noteByIndex.get(start + index) ?? null),
       query,
     },
     comparison: {

@@ -33,9 +33,20 @@ import { getAnalysisResultResource } from '../common/analysisApi';
 import { AnalysisCardLayout } from '../common/components/AnalysisCardLayout';
 import { useSequentialAnalysisTaskFlow } from './hooks/useSequentialAnalysisTaskFlow';
 import { buildSequentialChartExportMetadata } from './hooks/sequentialChartExport';
+import { useAuth } from '@/features/auth/hooks/useAuth';
+import { normalizeNodeColor } from '@/lib/nodeColor';
+import { useNodeColorControls } from '../common/hooks/useNodeColorControls';
+import {
+  projectSettingsKey,
+  useAnalysisTabsPresentationStore,
+} from '../common/tabs/analysisTabsPresentationStore';
 import {
   buildSequentialChartModel,
+  MINIMUM_GROUP_COUNT_SETTING,
+  normaliseMinimumGroupCount,
+  readMinimumGroupCount,
   type ChartTypeOption,
+  type SequentialOrientation,
   type SequentialScale,
 } from './hooks/sequentialChartModel';
 import {
@@ -72,6 +83,7 @@ import {
   MAX_TRENDS_GROUPS,
   uniqueValueCountQuery,
 } from './trendsGroups';
+import { withLegendColor } from '../common/legendColors';
 
 /**
  * Renders the sequential-analysis workflow for live trends and result exploration.
@@ -95,7 +107,7 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
   const tabTaskId = latestRunAll?.id ?? null;
   const queryClient = useQueryClient();
   const { currentWorkspaceId, nodes: workspaceNodes } = useWorkspaceData();
-  const { createResultDataBlocks } = useWorkspaceActions();
+  const { createResultDataBlocks, setNodeColor: persistNodeColor } = useWorkspaceActions();
   const { isLoading } = useWorkspaceStatus();
 
   const nodeInputs = useTabNodeInputs({
@@ -153,6 +165,7 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
   const savedScale = host.settings['sequential.scale'];
   const [scale, setScaleState] = useState<SequentialScale>(
     savedScale === 'composition' ||
+      savedScale === 'percent-of-group' ||
       savedScale === 'per-million-words' ||
       savedScale === 'percent-of-rows'
       ? savedScale
@@ -164,13 +177,51 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
     setScaleState(value);
     host.setSetting('sequential.scale', value);
   };
+  // Orientation and Show values, kept per tab like the chart type. The chosen
+  // values stay while the chart cannot use them (a date column, Stacked bars)
+  // and apply again when it can.
+  const [orientation, setOrientationState] = useState<SequentialOrientation>(
+    host.settings['sequential.orientation'] === 'horizontal' ? 'horizontal' : 'vertical',
+  );
+  const setOrientation = (value: SequentialOrientation) => {
+    setOrientationState(value);
+    host.setSetting('sequential.orientation', value);
+  };
+  const [showValues, setShowValuesState] = useState(
+    host.settings['sequential.showValues'] === 'true',
+  );
+  const setShowValues = (value: boolean) => {
+    setShowValuesState(value);
+    host.setSetting('sequential.showValues', value ? 'true' : 'false');
+  };
+  // Minimum group count holds for the whole Project: once entered, every run
+  // and every Trends tab in the Project uses it, new tabs included, until it
+  // is changed again (issue 570). Clear results keeps it.
+  const userId = useAuth().user?.id ?? null;
+  const savedMinimumGroupCount = useAnalysisTabsPresentationStore(
+    (state) =>
+      state.projectSettings[projectSettingsKey(userId, currentWorkspaceId)]?.[
+        MINIMUM_GROUP_COUNT_SETTING
+      ],
+  );
+  const rememberProjectSetting = useAnalysisTabsPresentationStore(
+    (state) => state.rememberProjectSetting,
+  );
+  const minimumGroupCount = readMinimumGroupCount(savedMinimumGroupCount);
+  const setMinimumGroupCount = (value: number) => {
+    rememberProjectSetting(
+      userId,
+      currentWorkspaceId,
+      MINIMUM_GROUP_COUNT_SETTING,
+      String(normaliseMinimumGroupCount(value)),
+    );
+  };
   const chartControls = useSequentialChartControls(tabTaskId);
   const {
     xAxisType,
     setXAxisType,
     uncasedGroups,
     excludedGroupIndices,
-    minimumGroupCount,
     downloadDialogOpen,
     setDownloadDialogOpen,
     selectedPeriodIndices,
@@ -351,6 +402,23 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
   const serverColumn = lastRunRequest ? lastRunRequest.time_column : '';
   const resultNodeId = serverNodeId || activeNodeId;
   const resultNodeInfo = resultNodeId ? nodeInputs.nodeInfoById[resultNodeId] : null;
+  // The analysed Data Block gets its colour on its first run, as in the other
+  // tools, so the colour also marks it as used (issue 568). Ungrouped, the
+  // chart draws in that colour.
+  const {
+    defaultPalette,
+    nodeColors,
+    setNodeColor: setActiveNodeColor,
+    ensureNodeColors,
+  } = useNodeColorControls({
+    nodeIds: activeNodeId ? [activeNodeId] : [],
+    nodes: nodeInputs.selectedNodes,
+    persistNodeColor,
+  });
+  const resultBlockColor =
+    resultNodeId && resultNodeId === activeNodeId
+      ? nodeColors[activeNodeId]
+      : normalizeNodeColor(workspaceNodes.find((node) => node.id === resultNodeId)?.color);
   const currentRequestSignature = {
     ...currentSequentialParams,
     node_id: activeNodeId,
@@ -437,6 +505,7 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
         setTimeColumn,
         lockCurrentSchema,
         clearResults,
+        prepareBeforeRun: ensureNodeColors,
       },
     });
 
@@ -492,9 +561,34 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
     excludedGroupIndices,
     selectedPeriodIndices,
     ungroupedLabel: resultNodeInfo?.name,
+    ungroupedColor: resultBlockColor,
     scale,
+    legendColors: host.legendColors,
+    orientation,
   });
   const { summary } = chartModel;
+  // A colour chosen on the legend is saved with the tab (issue 557). With
+  // nothing grouped the one series is the Data Block, so the choice becomes
+  // the block's colour (issue 568).
+  const changeGroupColor = (label: string, color: string) => {
+    if (summary.groupBy.length === 0 && resultNodeId) {
+      if (resultNodeId === activeNodeId) {
+        setActiveNodeColor(resultNodeId, color);
+      } else {
+        persistNodeColor(resultNodeId, color).catch((error: unknown) => {
+          toastError(error, 'Try again.', { title: "Couldn't save the Data Block colour." });
+        });
+      }
+      return;
+    }
+    host
+      .setPresentationSettings({
+        legendColors: withLegendColor(host.legendColors, chartModel.legendScope, label, color),
+      })
+      .catch((error: unknown) => {
+        toastError(error, 'Try again.', { title: "Couldn't save the colour." });
+      });
+  };
 
   const resultsSummary = summary.timeColumn
     ? summary.columnType === 'numeric'
@@ -647,6 +741,9 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
           >
             <SequentialAnalysisParameterPanel
               nodeInputs={nodeInputs}
+              defaultPalette={defaultPalette}
+              nodeColors={nodeColors}
+              onNodeColorChange={setActiveNodeColor}
               onColumnChange={(nodeId, column) => {
                 setNodeColumnSelection(nodeId, column);
                 setTimeColumn(column);
@@ -719,12 +816,15 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
             resultsSummary={resultsSummary}
             model={chartModel}
             minimumGroupCount={minimumGroupCount}
-            onMinimumGroupCountChange={chartControls.setMinimumGroupCount}
+            onMinimumGroupCountChange={setMinimumGroupCount}
             onChartTypeChange={(value) => {
               handleChartTypeChange(value);
             }}
             onXAxisTypeChange={setXAxisType}
             onScaleChange={setScale}
+            onOrientationChange={setOrientation}
+            showValues={showValues}
+            onShowValuesChange={setShowValues}
             onDownloadClick={() => {
               setDownloadDialogOpen(true);
             }}
@@ -734,6 +834,7 @@ const SequentialAnalysisFeature = ({ host }: AnalysisTabFeatureProps) => {
             addToWorkspaceDisabled={chartModel.eligibleDocumentCount === 0}
             dataResetKey={tabTaskId ?? 'trends-result'}
             onToggleGroupIndices={chartControls.toggleGroupIndices}
+            onGroupColorChange={changeGroupColor}
             onUncasedChange={chartControls.setUncasedGroups}
             onPeriodClick={(index, shiftHeld) => {
               chartControls.selectPeriod(index, shiftHeld, chartModel.chartData.length);

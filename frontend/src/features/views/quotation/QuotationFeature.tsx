@@ -66,6 +66,7 @@ import { useExcelCellLimitNotice } from '../common/useExcelCellLimitNotice';
 import { Download } from 'lucide-react';
 import { projectWorkspaceNodeMetadata } from '@/features/workspace/common/workspaceNodeMetadata';
 import { toastError } from '@/lib/toastError';
+import { useNodeColorControls } from '../common/hooks/useNodeColorControls';
 import { SHOW_QUOTATION_ENGINE_CHOICE } from '@/config/env';
 import { ErrorNotice } from '@/components/errors/ErrorNotice';
 import { Card, CardContent } from '@/components/ui/card';
@@ -97,7 +98,11 @@ function QuotationFeature({ host }: AnalysisTabFeatureProps) {
   } = host;
   const tabTaskId = latestPreview?.id ?? null;
   const { currentWorkspaceId, nodes: workspaceNodes } = useWorkspaceData();
-  const { runQuotationAll, createResultDataBlocks } = useWorkspaceActions();
+  const {
+    runQuotationAll,
+    createResultDataBlocks,
+    setNodeColor: persistNodeColor,
+  } = useWorkspaceActions();
   const nodeInputs = useTabNodeInputs({
     tabInputSets,
     onTabInputSetChange,
@@ -481,6 +486,14 @@ function QuotationFeature({ host }: AnalysisTabFeatureProps) {
 
   const [hoverState, setHoverState] = useState<QuotationHoverState | null>(null);
 
+  // The analysed Data Block gets its colour on its first Preview or Run, as
+  // in the other tools, so the colour marks it as used (issue 568).
+  const { ensureNodeColors } = useNodeColorControls({
+    nodeIds: displayedNodes.map((node) => node.id),
+    nodes: displayedNodes,
+    persistNodeColor,
+  });
+
   const { handleSearchAll, handlePageChange, handlePageSizeChange, handleSort, handleResetSort } =
     useQuotationTaskFlow({
       state: {
@@ -502,6 +515,7 @@ function QuotationFeature({ host }: AnalysisTabFeatureProps) {
         resetPreviewRequest: () => {
           setPreviewPageRequest(createNodeDataRequest({ page: 1, page_size: 50 }));
         },
+        prepareBeforeRun: ensureNodeColors,
       },
     });
 
@@ -527,6 +541,7 @@ function QuotationFeature({ host }: AnalysisTabFeatureProps) {
     };
     await runAnalysis<Analysis>({
       action: 'run_all',
+      prepare: ensureNodeColors,
       submit: () => runQuotationAll(host.tabId, { source }, tabTaskId ? [tabTaskId] : []),
       onError: (error) => {
         toastError(error, "Couldn't start the Quotation Run.");

@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..domain.workspace import (
     AnalysisKind,
+    LegendColors,
     StopWordSettings,
     TabName,
     TopicModelingProjectionSelection,
@@ -42,6 +43,7 @@ class AnnotationTabUpdate(_TabUpdate):
 
 class ConcordanceTabUpdate(_TabUpdate):
     kind: Literal[AnalysisKind.CONCORDANCE]
+    legend_colors: LegendColors | None = None
 
 
 class QuotationTabUpdate(_TabUpdate):
@@ -50,6 +52,7 @@ class QuotationTabUpdate(_TabUpdate):
 
 class SequentialTabUpdate(_TabUpdate):
     kind: Literal[AnalysisKind.SEQUENTIAL]
+    legend_colors: LegendColors | None = None
 
 
 class TokenFrequencyTabUpdate(_TabUpdate):
@@ -63,6 +66,7 @@ class TopicModelingTabUpdate(_TabUpdate):
     words_per_topic: int | None = Field(default=None, ge=3, le=100)
     projection_selection: TopicModelingProjectionSelection | None = None
     topic_names: TopicModelingTopicNames | None = None
+    legend_colors: LegendColors | None = None
 
 
 type TabUpdate = Annotated[

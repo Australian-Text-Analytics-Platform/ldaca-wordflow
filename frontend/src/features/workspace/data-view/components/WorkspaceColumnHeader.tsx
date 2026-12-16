@@ -57,6 +57,11 @@ export interface WorkspaceColumnHeaderProps {
   availableTypes: DataTypeOption[];
   isColumnBusy: boolean;
   isRenaming: boolean;
+  /**
+   * The column is only in a Data Editor preview (issue 566): the Data Block
+   * does not have it until Apply, so its type, sort, rename and menu wait.
+   */
+  previewOnly?: boolean;
 
   // Capability flags
   canCast: boolean;
@@ -99,6 +104,7 @@ const COLUMN_TOOLS: { tool: DataEditorTool; label: string }[] = [
 const TOPIC_COVERAGE_TOOLS = COLUMN_TOOLS.filter((item) => item.tool === 'duplicate');
 const TOPIC_COVERAGE_SORT_REASON = "Topic coverage columns can't be sorted yet.";
 const TOPIC_COVERAGE_TYPE_REASON = "Topic coverage columns can't change type yet.";
+const PREVIEW_ONLY_REASON = 'This column is only a preview. Choose Apply to add it first.';
 
 /** "whole number" reads as "Whole number" when it stands alone. */
 const typeName = (label: string): string => label.charAt(0).toUpperCase() + label.slice(1);
@@ -117,8 +123,9 @@ export function WorkspaceColumnHeader({
   availableTypes,
   isColumnBusy,
   isRenaming,
+  previewOnly = false,
   canCast,
-  canRename,
+  canRename: canRenameColumn,
   canDelete,
   isTopicCoverage = false,
   isWideColumn,
@@ -135,13 +142,24 @@ export function WorkspaceColumnHeader({
 }: WorkspaceColumnHeaderProps) {
   const openedToolRef = useRef(false);
   const isPinnedStart = colInst.getIsPinned() === 'start';
+  const canRename = canRenameColumn && !previewOnly;
+  const typeReason = previewOnly
+    ? PREVIEW_ONLY_REASON
+    : isTopicCoverage
+      ? TOPIC_COVERAGE_TYPE_REASON
+      : null;
+  const sortReason = previewOnly
+    ? PREVIEW_ONLY_REASON
+    : isTopicCoverage
+      ? TOPIC_COVERAGE_SORT_REASON
+      : null;
 
   const typeButton = (
     <Button
       type="button"
       variant="outline"
       size="sm"
-      disabled={isColumnBusy || !canCast || isTopicCoverage}
+      disabled={isColumnBusy || !canCast || typeReason !== null}
       className={cn(
         'h-7 w-fit shrink-0 gap-0.5 px-1 text-label-secondary font-medium',
         isColumnBusy && 'cursor-progress opacity-80',
@@ -197,13 +215,18 @@ export function WorkspaceColumnHeader({
           </span>
         </div>
       )}
+      {previewOnly ? (
+        <span className="shrink-0 rounded-sm bg-button/20 px-1 text-label-secondary font-medium text-link">
+          Preview
+        </span>
+      ) : null}
 
       {/* Sort indicator + click-to-sort */}
-      <DisabledReasonTooltip reason={isTopicCoverage ? TOPIC_COVERAGE_SORT_REASON : null}>
+      <DisabledReasonTooltip reason={sortReason}>
         <button
           type="button"
           onClick={onSort}
-          disabled={isTopicCoverage}
+          disabled={sortReason !== null}
           className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-description transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
           aria-label={`Sort by ${column}`}
         >
@@ -221,8 +244,8 @@ export function WorkspaceColumnHeader({
 
       {/* Data type selector: a symbol, with the full name in the tooltip and menu (issue 206) */}
       <DropdownMenu>
-        {isTopicCoverage ? (
-          <DisabledReasonTooltip reason={TOPIC_COVERAGE_TYPE_REASON}>
+        {typeReason ? (
+          <DisabledReasonTooltip reason={typeReason}>
             <DropdownMenuTrigger asChild>{typeButton}</DropdownMenuTrigger>
           </DisabledReasonTooltip>
         ) : (
@@ -275,25 +298,27 @@ export function WorkspaceColumnHeader({
 
       {(canRename || canDelete || onOpenTool) && !isRenaming && (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              disabled={isColumnBusy}
-              className={cn(
-                'h-7 w-7 shrink-0 text-description hover:text-link',
-                isColumnBusy && 'cursor-progress opacity-80',
-              )}
-              aria-label={`Column settings for ${column}`}
-            >
-              {isColumnBusy ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Settings2 className="h-3.5 w-3.5" />
-              )}
-            </Button>
-          </DropdownMenuTrigger>
+          <DisabledReasonTooltip reason={previewOnly ? PREVIEW_ONLY_REASON : null}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={isColumnBusy || previewOnly}
+                className={cn(
+                  'h-7 w-7 shrink-0 text-description hover:text-link',
+                  isColumnBusy && 'cursor-progress opacity-80',
+                )}
+                aria-label={`Column settings for ${column}`}
+              >
+                {isColumnBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Settings2 className="h-3.5 w-3.5" />
+                )}
+              </Button>
+            </DropdownMenuTrigger>
+          </DisabledReasonTooltip>
           <DropdownMenuContent
             align="end"
             className="w-44 p-1"

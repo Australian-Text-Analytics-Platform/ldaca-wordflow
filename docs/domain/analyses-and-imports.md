@@ -99,10 +99,31 @@ the per-user content-addressed cache.
 ## Annotation
 
 Manual Annotation is not an Analysis. Creating an annotation column, choosing a
-code, and saving a Codebook are ordinary Data Block Edits. Its
+code, and saving a Codebook are ordinary Data Block Edits.
+
+The annotation column, the correction column, and an Example Data Block's
+annotation column are text or category columns; the Codebook's code column is
+text. A new annotation or correction column is an empty category column, an
+`Enum` with no values. A category column keeps its order: a write changes its
+values only when a label is new to it. Then every Codebook code the column
+lacks joins it after the nearest code above it in the Codebook (the first codes
+go before the Codebook code that follows them, or before values that are not
+codes), and a written label that is not a code goes last. A column with no
+values yet therefore takes the Codebook's order, and reordering the Codebook never
+reorders a column. Manual labels, corrections, Run All, and writing a stopped
+run's saved labels all follow this one rule (`annotation_category_order`). A
+blank label cannot be a category and leaves the cell empty. An unordered
+category column accepts any label and has no order to keep. The temporary label
+Data Block of a run on a category column carries the Codebook's order as its
+own category.
+
+Manual Annotation's
 **Compare To** selection is shared with Preview and Review for the same Data
 Block. Compare To and Show metadata are disjoint roles, and the active
-correction column is eligible for neither. A selected comparison is masked
+correction column is eligible for neither: a column has one place in the table,
+and a correction is shown open and editable while a comparison starts masked.
+Compare To lists the correction column disabled, so it is not taken for
+missing; Show metadata leaves it out. A selected comparison is masked
 when each table mounts: its reliability query, score, matrix, and row filter
 are available immediately, while its per-row values and difference tint appear
 only after it is explicitly revealed from its header. Only
@@ -124,7 +145,8 @@ fresh inference over the retained snapshot. Predictions are never written
 automatically. Reviewer corrections are explicit `set_cell` Data Block Edits
 to the correction column currently selected by the Tab. The immutable request
 retains the selection captured at submission for provenance, but never
-overwrites newer Tab state. Selecting **None** or using **Clear Results** clears
+overwrites newer Tab state. Selecting **None**, choosing the selected column
+again, the x beside its name, or **Clear Results** clears
 the live selection without deleting the column or its values. Preview renders
 the prediction and selected editable correction as separate columns with an
 intervening arrow. Preview comparisons reuse the same header-level presentation
@@ -146,9 +168,19 @@ Annotation Run All is an independent Run-All-scoped Analysis. It processes the
 complete snapshot and writes the selected annotation column in place. The
 correction column never changes Run All predictions. **Reprocess all rows**
 replaces the annotation column and is the default; **Fill missing only** sends
-only blank annotation rows and preserves every existing label. A provider batch
-accepts only a complete row-aligned JSON label array. Invalid responses are
-retried, then recursively split so a degenerate large reply does not discard
+only blank annotation rows and preserves every existing label. Each text of a
+provider batch is sent with a number from 1 (`{"id": 1, "text": "..."}`), and
+each entry of the answer repeats the number of its text before the label
+(`{"results": [{"id": 1, "label": "..."}]}`, issue 579): matched by position
+alone, a model now and then gave a text the label of the one beside it. A
+provider batch accepts only a complete answer whose numbers are those of its
+texts, each once; entries in another order are put back in order. An answer
+to several texts with no numbers at all is refused like any other unreadable
+answer (read by position it could misplace a label unseen); only the answer to
+a single text needs no number. A number that is there but unusable (a word, a
+fraction, null) is refused too, and an entry with no label at all is refused,
+not read as "not coded". Invalid responses
+are retried, then recursively split so a degenerate large reply does not discard
 otherwise valid rows. A terminal provider batch contributes null labels while
 successful batches are still committed, keeping every output row aligned.
 The durable Result records attempted rows, failed terminal batches, and failed
@@ -157,6 +189,56 @@ Run All prepares the request's example subset once before batching and reuses
 it unchanged for every provider batch, retry, and recursive split.
 Submitting it replaces the current Annotation Preview or Run All immediately;
 a later Run All likewise replaces the earlier Run All.
+
+**AI explanation** (request field `notes`: `"unclear"`, `"all"` or absent;
+left out of the stored request when absent, and a stored `true` from before
+the three choices reads as `"unclear"`) asks the model for a note of at most
+20 words. It is chosen beside the Manual / AI switch (None, Unclear cases,
+All), is not an advanced setting, and is kept per Tab. With `"unclear"` the
+model writes a note with each label another careful coder could reasonably
+have chosen differently (two or more codes fit, none fits well, the text is
+too short or vague, irony or a condition, a kind of text the definitions don't
+mention; when unsure it writes the note). With `"all"` it writes one with
+every label, which may be as short as "Self-explanatory." for a plain text; the
+schema then wants a string, but a missing note fails no row. In code and in
+the answer the explanation is called a note. The rules and the answer shape
+(`{"results": [{"id": 1, "note": null, "label": "..."}]}`, note before the
+label so the label follows it) go in the system prompt, not in the Codebook; an adapter that
+sends a JSON schema sends the matching one. With `"unclear"` a note is null for a clear label.
+A malformed note is dropped without failing the batch, and one over 40 words
+is cut. Preview returns notes on the page's label entries and keeps them with
+the Tab's Preview labels; it writes nothing. Run All writes them to the text
+column `<annotation column>___explanation` (three underscores, so a dataset's
+own `<column>_explanation` is not taken for it), added right after the annotation
+column when missing; a column of that name that is not text, or that is the
+Run's text or correction column, makes the Run fail before any request, and a
+Run without notes leaves such a column alone. The answer's room for notes
+follows the texts in the request (64 tokens each, up to twice the usual room),
+so a small context window keeps its room for texts. A note belongs to the label beside it: every row a
+Run writes a label to gets its note cell written too (the note or null), so a
+Run without notes empties the notes of the rows it labels and reports
+`note_column` and `cleared_note_count` in its Result; a Run with notes reports
+`note_column` and `note_count`. Failed rows keep label and note. The labels
+kept during a Run and the *annotation in progress* Data Block carry the notes,
+and writing an interrupted Run's labels follows the same rule. Those labels
+are matched to rows by text; for a Run of rows without a label only, a row
+takes one only when its own cell is empty (issue 583), as long as the Run is
+still in the Project to say so. A manual label
+edit sends `clear_column` so that row's note goes in the same Data Block Edit;
+assigning the existing value changes nothing. An edit in a correction column
+that has a notes column of its own (it was once a Run's annotation column)
+clears that note in the same way; a column the table reads as its texts,
+annotation or correction is never sent as `clear_column`. The notes column is never
+offered as a correction or Compare To column.
+
+The Manual, Preview and Review tables show an explanation with its text, not
+as a column: an info icon at the end of the text (tooltip on hover or focus),
+and a button in the text column's header that shows every explanation under
+its text (one choice per Tab, `annotationExplanationsShown`). Manual and Review
+read the annotation column's own explanations column, whoever made it (any
+text column of that name), and no longer offer it under Show metadata; a row
+whose label was just changed by hand shows none. Preview shows its own unsaved
+explanations. The row viewer lists the explanation as "AI explanation".
 
 Annotation Review shows the document and read-only completed annotation, plus
 the selected editable correction column, with other columns available through

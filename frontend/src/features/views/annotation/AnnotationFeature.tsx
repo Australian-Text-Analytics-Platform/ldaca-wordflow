@@ -68,6 +68,7 @@ import { hasParameterDiff } from '../common/parameterComparison';
 import { getRerunActionState } from '../common/rerunActionState';
 import { GREY } from '../common/vizPalette';
 import { canAnnotate, canListModels, resolveAnnotationProviderConfiguration } from './aiProviders';
+import { AiExplanationSetting } from './components/AiExplanation';
 import { AnnotationAiPreviewPanel } from './components/AnnotationAiPreviewPanel';
 import { AdvancedSwitch } from '../common/toolMode/AdvancedSwitch';
 import { ToolModeContext } from '../common/toolMode/ToolModeContext';
@@ -92,11 +93,16 @@ import {
   DEFAULT_ANNOTATION_PROMPT,
 } from './components/AnnotationPromptInput';
 import { AnnotationResultsPanel } from './components/AnnotationResultsPanel';
-import { CreateStringColumnDialog } from './components/CreateStringColumnDialog';
+import { CreateColumnDialog } from './components/CreateColumnDialog';
 import { useAnnotationAiPreview } from './hooks/useAnnotationAiPreview';
 import { useAnnotationClassDescriptions } from './hooks/useAnnotationClassDescriptions';
 import { useAnnotationTabSettings } from './hooks/useAnnotationTabSettings';
 import { defaultAnnotationConcurrency } from './annotationTabSettings';
+import {
+  annotationNoteColumn,
+  clearedNotesMessage,
+  parseAiExplanationChoice,
+} from './aiExplanations';
 import {
   capServerAiConcurrency,
   serverAiConcurrencyLimit,
@@ -110,6 +116,7 @@ import {
   projectAiModelsKey,
   useAnalysisTabsPresentationStore,
 } from '@/features/views/common/tabs/analysisTabsPresentationStore';
+import { isLabelColumnField } from './labelColumns';
 import { layerProviderModels } from './providerModels';
 import { tooLongRowsNote } from './tooLongRowsNote';
 import { toastError } from '@/lib/toastError';
@@ -133,6 +140,13 @@ const EXAMPLE_NODE_CONSTRAINTS: NodeInputConstraints = {
 };
 const CREATE_ANNOTATION_COLUMN_ACTION = '__create_annotation_column__';
 const DEFAULT_ANNOTATION_COLUMN_NAME = 'annotation';
+
+/**
+ * Runs this browser session has seen queued or running. Kept outside the
+ * component so the notice about a finished Run still shows after the person
+ * looked at another Tab meanwhile, and does not show again for an old Run.
+ */
+const runsSeenUnfinished = new Set<string>();
 
 /**
  * What the open Manual table shows. Start opens it with the current setup;
@@ -312,6 +326,10 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     setAiReasoningEnabled,
     aiReasoningEffort,
     setAiReasoningEffort,
+    aiNotes,
+    setAiNotes,
+    annotationExplanationsShown,
+    setExplanationsShown,
     annotationTargets,
     setAnnotationTarget,
     annotationComparisonColumns,
@@ -429,7 +447,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     'annotation.columns',
   );
   const {
-    polarsExpressionApply,
+    addCategoryColumn,
     createSqlDataBlock,
     setNodeColor: persistNodeColor,
   } = useWorkspaceActions();
@@ -506,13 +524,15 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     void persistDocumentColumn(nodeId, column);
   };
 
-  const renderAnnotationColumnPicker = ({
-    nodeId,
-    columns,
-    columnFields,
-  }: NodeInputColumnAddonArgs) => {
+  const renderAnnotationColumnPicker = ({ nodeId, node }: NodeInputColumnAddonArgs) => {
     const value = annotationTargets[nodeId] ?? '';
-    const selectedColumnOption = value && !columns.includes(value) ? [{ value, label: value }] : [];
+    const nodeColumns = sourceNodeInputs.getColumnInfos(node);
+    // Codes go to a text or category column (issue 574).
+    const labelColumns = nodeColumns.filter((column) => isLabelColumnField(column.field));
+    const selectedColumnOption =
+      value && !labelColumns.some((column) => column.name === value)
+        ? [{ value, label: value }]
+        : [];
     return (
       <AnnotationColumnPicker
         label="Annotation column"
@@ -525,17 +545,21 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
             label: 'Start new annotation',
           },
           ...selectedColumnOption,
-          ...columns.map((column) => ({
-            value: column,
-            label: column,
-            field: columnFields.get(column),
+          ...labelColumns.map((column) => ({
+            value: column.name,
+            label: column.name,
+            field: column.field,
           })),
         ]}
         onValueChange={(next) => {
           if (next === CREATE_ANNOTATION_COLUMN_ACTION) {
             setNewColumnName('');
             setCreateColumnError(null);
-            setCreateColumnDialog({ kind: 'annotation', nodeId, columns });
+            setCreateColumnDialog({
+              kind: 'annotation',
+              nodeId,
+              columns: nodeColumns.map((column) => column.name),
+            });
             return;
           }
           setAnnotationTarget(nodeId, next);
@@ -573,22 +597,21 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
   // Annotation-column picker for the AI example selector. Mirrors the source
   // selector's addon but offers only existing columns (no "Start new
   // annotation"), since examples point at columns that already hold labels.
-  const renderExampleAnnotationColumnPicker = ({
-    nodeId,
-    columns,
-    columnFields,
-  }: NodeInputColumnAddonArgs) => {
+  const renderExampleAnnotationColumnPicker = ({ nodeId, node }: NodeInputColumnAddonArgs) => {
     const value = exampleAnnotationColumns[nodeId] ?? '';
+    const labelColumns = exampleNodeInputs
+      .getColumnInfos(node)
+      .filter((column) => isLabelColumnField(column.field));
     return (
       <AnnotationColumnPicker
         label="Annotation column"
         value={value}
         placeholder="Select annotation column"
         disabled={controlsLocked}
-        options={columns.map((column) => ({
-          value: column,
-          label: column,
-          field: columnFields.get(column),
+        options={labelColumns.map((column) => ({
+          value: column.name,
+          label: column.name,
+          field: column.field,
         }))}
         onValueChange={(next) => {
           setExampleAnnotationColumns((current) => ({
@@ -638,7 +661,12 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
       }),
     );
   };
-  const sourceColumns = sourceNode?.columnOptions.map((option) => option.name) ?? [];
+  // Every column of the source Data Block; codes go to its text and category columns.
+  const sourceColumnInfos = sourceNode ? sourceNodeInputs.getColumnInfos(sourceNode.node) : [];
+  const sourceColumns = sourceColumnInfos.map((column) => column.name);
+  const sourceLabelColumns = sourceColumnInfos
+    .filter((column) => isLabelColumnField(column.field))
+    .map((column) => column.name);
   const { defaultPalette, nodeColors, setNodeColor, ensureNodeColors } = useNodeColorControls({
     nodeIds: sourceNode ? [sourceNode.id] : [],
     nodes: sourceNode ? [sourceNode.node] : [],
@@ -647,13 +675,15 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
   const sourceColor = sourceNode ? nodeColors[sourceNode.id] : undefined;
   const resolvedAnnotationColumn = sourceNode ? (annotationTargets[sourceNode.id] ?? '') : '';
   const selectedAnnotationColumnExists =
-    resolvedAnnotationColumn.length > 0 && sourceColumns.includes(resolvedAnnotationColumn);
+    resolvedAnnotationColumn.length > 0 && sourceLabelColumns.includes(resolvedAnnotationColumn);
   const storedAiCorrectionColumn = sourceNode ? (host.correctionColumns[sourceNode.id] ?? '') : '';
   const aiCorrectionColumn =
     storedAiCorrectionColumn &&
-    sourceColumns.includes(storedAiCorrectionColumn) &&
+    sourceLabelColumns.includes(storedAiCorrectionColumn) &&
     storedAiCorrectionColumn !== sourceNode?.column &&
-    storedAiCorrectionColumn !== resolvedAnnotationColumn
+    storedAiCorrectionColumn !== resolvedAnnotationColumn &&
+    // Never the column the AI explanations of this annotation column go in.
+    storedAiCorrectionColumn !== annotationNoteColumn(resolvedAnnotationColumn)
       ? storedAiCorrectionColumn
       : null;
   // The open Manual table follows the setup and the codebook (issue 498). A
@@ -717,14 +747,17 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     canAnnotate(selectedAiProvider, aiModel);
 
   // Creating an annotation or correction column is the same identity-preserving
-  // Data Block edit; only the selected role differs after creation.
+  // Data Block edit, an empty category column (issue 574); only the selected
+  // role differs after creation.
   const handleCreateColumn = async () => {
     if (!createColumnDialog || !currentWorkspaceId) return;
     const columnName = newColumnName.trim() || defaultColumnName;
-    const currentColumns =
-      sourceNodeInputs.resolvedNodes
-        .find((node) => node.id === createColumnDialog.nodeId)
-        ?.columnOptions.map((option) => option.name) ?? createColumnDialog.columns;
+    const dialogNode = sourceNodeInputs.resolvedNodes.find(
+      (node) => node.id === createColumnDialog.nodeId,
+    );
+    const currentColumns = dialogNode
+      ? sourceNodeInputs.getColumnInfos(dialogNode.node).map((column) => column.name)
+      : createColumnDialog.columns;
     if (currentColumns.includes(columnName)) {
       setCreateColumnError(`A column named "${columnName}" already exists.`);
       return;
@@ -732,21 +765,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     setCreateColumnError(null);
     setIsCreatingColumn(true);
     try {
-      await polarsExpressionApply(createColumnDialog.nodeId, {
-        context: 'with_columns',
-        expressions: [
-          {
-            expression: {
-              op: 'cast',
-              operand: { op: 'literal', value: null },
-              dtype: 'string',
-              strict: false,
-            },
-            alias: columnName,
-          },
-        ],
-        group_by: [],
-      });
+      await addCategoryColumn(createColumnDialog.nodeId, columnName);
       if (createColumnDialog.kind === 'annotation') {
         setAnnotationTarget(createColumnDialog.nodeId, columnName);
       } else {
@@ -947,6 +966,9 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
           example_random_seed: sent.aiExampleRandomSeed,
           reasoning_enabled: sent.aiReasoningEnabled,
           reasoning_effort: normalizedReasoningEffort,
+          // The AI explanation choice is never an advanced setting. Sent only
+          // when asked for, as the stored request leaves it out otherwise.
+          ...(aiNotes !== 'none' ? { notes: aiNotes } : {}),
         }
       : null;
 
@@ -1045,6 +1067,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
       }
       setAiReasoningEnabled(request.reasoning_enabled ?? false);
       setAiReasoningEffort(request.reasoning_effort ?? 'medium');
+      setAiNotes(parseAiExplanationChoice(request.notes));
     },
     onCleared: refreshAnalyses,
   });
@@ -1264,6 +1287,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     nodeId: serverAiRequest?.node_id ?? '',
     textColumn: serverAiRequest?.text_column ?? '',
     annotationColumn: serverAiRequest?.annotation_column ?? '',
+    notes: parseAiExplanationChoice(serverAiRequest?.notes) !== 'none',
     enabled: Boolean(aiResult),
   });
   const annotationRunAllResult = useQuery<AnnotationRunAllResult | null>({
@@ -1281,6 +1305,33 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
       return result;
     },
   });
+
+  // A Run that asked for no explanations empties those of the rows it
+  // annotates again. Say so once, when a Run seen unfinished here finishes
+  // (issue 430).
+  const runAllId = annotationRunAll?.id ?? null;
+  const runAllUnfinished =
+    annotationRunAll?.state === 'queued' || annotationRunAll?.state === 'running';
+  const clearedNoteCount = annotationRunAllResult.data?.cleared_note_count ?? 0;
+  const clearedNoteColumn = annotationRunAllResult.data?.note_column ?? null;
+  useEffect(() => {
+    if (!runAllId) return;
+    if (runAllUnfinished) {
+      runsSeenUnfinished.add(runAllId);
+      return;
+    }
+    if (clearedNoteCount <= 0 || !clearedNoteColumn || !runsSeenUnfinished.has(runAllId)) return;
+    runsSeenUnfinished.delete(runAllId);
+    const { title, description } = clearedNotesMessage(clearedNoteColumn, clearedNoteCount);
+    toast.warning(title, { description, duration: 20_000 });
+  }, [runAllId, runAllUnfinished, clearedNoteCount, clearedNoteColumn]);
+
+  // Whether the tables show every AI explanation under its text; one choice
+  // for the tab's Manual, Preview and Review tables.
+  const explanationsDisplay = {
+    shown: annotationExplanationsShown,
+    onShownChange: setExplanationsShown,
+  };
 
   const sourceReady = Boolean(sourceNode && selectedAnnotationColumnExists);
   const codebookReady = Boolean(
@@ -1523,7 +1574,8 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
                     aria-label="Annotation Mode"
                     className="mt-5 rounded-lg border bg-editor/60 p-4"
                   >
-                    <div className="flex items-center gap-3">
+                    {/* In a narrow panel the AI explanation choice wraps under the switch. */}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                       <span
                         className={cn(
                           'text-body font-medium',
@@ -1548,6 +1600,13 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
                       >
                         AI
                       </span>
+                      {annotationMode === 'ai' ? (
+                        <AiExplanationSetting
+                          choice={aiNotes}
+                          onChoiceChange={setAiNotes}
+                          disabled={controlsLocked}
+                        />
+                      ) : null}
                     </div>
                     {annotationMode === 'ai' ? (
                       <div className="mt-4">
@@ -1673,7 +1732,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
             </div>
           }
         >
-          <CreateStringColumnDialog
+          <CreateColumnDialog
             open={Boolean(createColumnDialog)}
             title={
               createColumnDialog?.kind === 'correction'
@@ -1682,8 +1741,8 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
             }
             description={
               createColumnDialog?.kind === 'correction'
-                ? 'Add an empty text column to this Data Block and select it for user corrections.'
-                : 'Add an empty text column to this Data Block and select it for annotation.'
+                ? 'Add an empty category column to this Data Block and select it for user corrections.'
+                : 'Add an empty category column to this Data Block and select it for annotation.'
             }
             inputId={
               createColumnDialog?.kind === 'correction'
@@ -1793,6 +1852,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
               rowCount={shownManualReview.setup.rowCount}
               textColumn={shownManualReview.setup.textColumn}
               annotationColumn={shownManualReview.setup.annotationColumn}
+              explanations={explanationsDisplay}
               classNodeId={shownManualReview.codebook.classNodeId}
               classColumn={shownManualReview.codebook.classColumn}
               descriptionColumn={shownManualReview.codebook.descriptionColumn}
@@ -1838,20 +1898,29 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
               {(annotationRunAllResult.data?.failed_row_count ?? 0) > 0 ? (
                 <div
                   role="status"
-                  className="mt-5 rounded-md border border-warning bg-warning-background px-4 py-3 text-body"
+                  className="mt-5 flex items-start gap-2 rounded-md border border-warning bg-warning-background px-4 py-3 text-body"
                 >
-                  Annotation completed with {annotationRunAllResult.data?.failed_row_count} failed
-                  row
-                  {annotationRunAllResult.data?.failed_row_count === 1 ? '' : 's'} across{' '}
-                  {annotationRunAllResult.data?.failed_batch_count} failed batch
-                  {annotationRunAllResult.data?.failed_batch_count === 1 ? '' : 'es'}. Failed rows
-                  kept their existing values when reprocessing and remain blank when filling missing
-                  values.
-                  {tooLongRowsNote(
-                    annotationRunAllResult.data?.too_long_row_count,
-                    annotationRunAllSource.model,
-                    annotationRunAllResult.data?.context_window_tokens,
-                  )}
+                  <p className="min-w-0 flex-1">
+                    Annotation completed with {annotationRunAllResult.data?.failed_row_count} failed
+                    row
+                    {annotationRunAllResult.data?.failed_row_count === 1 ? '' : 's'} across{' '}
+                    {annotationRunAllResult.data?.failed_batch_count} failed batch
+                    {annotationRunAllResult.data?.failed_batch_count === 1 ? '' : 'es'}. Failed rows
+                    kept their existing values when reprocessing and remain blank when filling
+                    missing values.
+                    {tooLongRowsNote(
+                      annotationRunAllResult.data?.too_long_row_count,
+                      annotationRunAllSource.model,
+                      annotationRunAllResult.data?.context_window_tokens,
+                    )}{' '}
+                    Not every model has been checked with Wordflow: if rows keep failing, see
+                    &quot;Models we have checked&quot; in the help.
+                  </p>
+                  <HelpIcon
+                    targetKey="analysis.annotation.checked-models"
+                    label="Models we have checked"
+                    tooltip="Which models have been checked with Wordflow, and what to try when rows fail."
+                  />
                 </div>
               ) : null}
               {codesChangedFrom(annotationRunAllSource.classes) ? (
@@ -1883,6 +1952,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
                   annotationRunAllSource.text_column,
                   annotationRunAllSource.annotation_column,
                 ]}
+                explanations={explanationsDisplay}
                 comparisonColumn={annotationRunAllSource.annotation_column}
                 comparisonColumns={
                   annotationComparisonColumns[annotationRunAllSource.node_id] ?? []
@@ -1935,6 +2005,7 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
               ) : null}
               <AnnotationAiPreviewPanel
                 preview={aiPreview}
+                explanations={explanationsDisplay}
                 sourceColor={nodeColors[serverAiRequest.node_id] ?? sourceColor ?? GREY}
                 comparison={{
                   columns: annotationComparisonColumns[serverAiRequest.node_id] ?? [],
