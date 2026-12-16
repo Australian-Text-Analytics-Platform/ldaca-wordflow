@@ -86,6 +86,8 @@ class TokenBudget:
     reserve: int
     # Estimated tokens of everything but the texts: system prompt and schema.
     overhead: int
+    # The reserve of a request that holds one text, when it is smaller.
+    single_reserve: int | None = None
     ratio: float = 1.0
     calibrated: bool = False
     _estimated: int = field(default=0, repr=False)
@@ -105,7 +107,8 @@ class TokenBudget:
 
         if self.window is None:
             return False
-        hard_limit = self.window - self.reserve
+        reserve = self.reserve if self.single_reserve is None else self.single_reserve
+        hard_limit = self.window - reserve
         allowance = self.ratio if self.calibrated else UNCALIBRATED_ALLOWANCE
         return estimate * allowance > hard_limit
 

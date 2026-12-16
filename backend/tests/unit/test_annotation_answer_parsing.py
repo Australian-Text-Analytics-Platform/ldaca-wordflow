@@ -86,7 +86,7 @@ def test_labels_schema_has_the_count_and_the_labels_but_no_null() -> None:
                     "required": ["id", "label"],
                     "properties": {
                         "id": {"type": "integer"},
-                        "label": {"enum": ["Promise", "Critic", "Neutral"]},
+                        "label": {"type": "string", "enum": ["Promise", "Critic", "Neutral"]},
                     },
                 },
             }
@@ -121,7 +121,10 @@ async def test_each_batch_asks_for_its_own_count_and_example_labels() -> None:
     assert labels == ["Promise", "Sarcasm"]
     items = seen[0]["properties"]["results"]
     assert (items["minItems"], items["maxItems"]) == (2, 2)
-    assert items["items"]["properties"]["label"]["enum"] == [*CLASSES, "Sarcasm"]
+    assert items["items"]["properties"]["label"] == {
+        "type": "string",
+        "enum": [*CLASSES, "Sarcasm"],
+    }
 
 
 # Sending it, and the 400 fallback --------------------------------------------------------

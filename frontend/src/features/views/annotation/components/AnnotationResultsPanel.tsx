@@ -71,7 +71,7 @@ import { CurrentAnnotationValueItem } from './CurrentAnnotationValueItem';
 import { toastError } from '@/lib/toastError';
 import { annotationCellText } from '../annotationCellText';
 import { isLabelColumnField } from '../labelColumns';
-import { annotationNoteColumn } from '../modelNotes';
+import { annotationNoteColumn, noteColumnToClear } from '../modelNotes';
 
 const ANNOTATION_RESULT_PAGE_SIZE = 10;
 // Radix `Select` rejects an empty-string item value, so the "clear" option uses
@@ -732,7 +732,10 @@ export function AnnotationResultsPanel({
                                       resolved,
                                       classOptions,
                                       // A label changed by hand loses its Model's note.
-                                      ...(dataColumns?.includes(noteColumn) ? [noteColumn] : []),
+                                      ...noteColumnToClear(annotationColumn, dataColumns, [
+                                        textColumn,
+                                        correctionColumn,
+                                      ]),
                                     ),
                                   )
                                   .then(() => {
@@ -865,6 +868,12 @@ export function AnnotationResultsPanel({
                                       rowPosition,
                                       resolved,
                                       classOptions,
+                                      // A correction column that a Run once annotated
+                                      // has notes of its own.
+                                      ...noteColumnToClear(correctionColumn, dataColumns, [
+                                        textColumn,
+                                        annotationColumn,
+                                      ]),
                                     )
                                       .catch((error: unknown) => {
                                         setCorrectionSelections((current) => {

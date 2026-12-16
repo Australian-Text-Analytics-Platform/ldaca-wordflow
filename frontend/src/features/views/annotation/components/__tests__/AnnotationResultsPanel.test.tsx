@@ -797,6 +797,26 @@ describe('AnnotationResultsPanel', () => {
       });
     });
 
+    it('empties the note of a correction column that a Run once annotated', async () => {
+      const user = userEvent.setup();
+      extraTextColumns.value = ['annotation_model_note', 'correction_model_note'];
+      renderPanel('correction');
+
+      await user.click(screen.getByRole('combobox', { name: 'Correction for row 1' }));
+      await user.click(screen.getByRole('option', { name: 'job' }));
+
+      await waitFor(() => {
+        expect(setCell).toHaveBeenCalledWith(
+          'node-1',
+          'correction',
+          0,
+          'job',
+          ['covid', 'job'],
+          'correction_model_note',
+        );
+      });
+    });
+
     it('offers the notes column as metadata, not as a code column', async () => {
       const user = userEvent.setup();
       renderPanel();

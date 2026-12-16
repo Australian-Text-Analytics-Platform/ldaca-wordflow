@@ -62,7 +62,7 @@ import { annotationCellText, annotationValueText } from '../annotationCellText';
 import { codebookFitFromValues } from '../codebookFit';
 import { CurrentAnnotationValueItem } from './CurrentAnnotationValueItem';
 import { toastError } from '@/lib/toastError';
-import { annotationNoteColumn } from '../modelNotes';
+import { annotationNoteColumn, noteColumnToClear } from '../modelNotes';
 
 const NO_CORRECTION_VALUE = '__no_correction__';
 
@@ -319,7 +319,18 @@ export function AnnotationAiPreviewPanel({
     const selectionKey = `${correction.column}:${String(rowPosition)}`;
     setSelections((current) => ({ ...current, [selectionKey]: resolved }));
     setSavingRows((current) => new Set(current).add(selectionKey));
-    void setCell(correction.nodeId, correction.column, rowPosition, resolved || null, classOptions)
+    void setCell(
+      correction.nodeId,
+      correction.column,
+      rowPosition,
+      resolved || null,
+      classOptions,
+      // A correction column that a Run once annotated has notes of its own.
+      ...noteColumnToClear(correction.column, preview.sourceColumns, [
+        columns.text,
+        columns.annotation,
+      ]),
+    )
       .catch((error: unknown) => {
         setSelections((current) => {
           const nextSelections = { ...current };

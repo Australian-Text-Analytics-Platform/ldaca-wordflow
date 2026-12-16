@@ -100,8 +100,24 @@ def run_annotation_analysis(
         if source_request.annotation_column not in schema:
             raise ValueError("Annotation column does not exist")
         note_column = annotation_note_column(source_request.annotation_column)
+        # A column this Run reads from is not its notes column, whatever its
+        # name: writing or emptying notes there would destroy the texts or the
+        # corrections.
+        note_column_role = (
+            "text"
+            if note_column == source_request.text_column
+            else "correction"
+            if note_column == source_request.correction_column
+            else None
+        )
+        if source_request.notes and note_column_role is not None:
+            raise ValueError(
+                f'The Model\'s notes for "{source_request.annotation_column}" go in a '
+                f'column named "{note_column}", which is the {note_column_role} column '
+                "of this Run. Rename that column, or choose another annotation column."
+            )
         # Only a text column of that name holds notes; another type is left alone.
-        has_note_column = schema.get(note_column) == pl.String
+        has_note_column = schema.get(note_column) == pl.String and note_column_role is None
         if source_request.notes and note_column in schema and not has_note_column:
             raise ValueError(
                 f'The column "{note_column}" is where the Model\'s notes go, and it '

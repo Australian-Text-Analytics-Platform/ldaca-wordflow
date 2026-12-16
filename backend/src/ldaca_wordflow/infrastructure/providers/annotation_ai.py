@@ -151,8 +151,9 @@ def build_annotation_system_prompt(
     """Assemble the instruction, Task context, classes, examples, and strict JSON contract.
 
     With ``notes`` the answer holds a note before each label (issue 430): the
-    model writes one only when the choice was not clear, and writes it before
-    the label, so the label follows from the note and cannot contradict it.
+    model writes one only when the choice was not clear, and is asked to write
+    it before the label, so the label is chosen with the note in view. The
+    order is asked for; nothing checks that a label agrees with its note.
 
     Every text gets a class; the model is never asked for null, since an
     empty label means "not coded" (Chao, 16 Nov 2026).
@@ -298,7 +299,8 @@ def build_labels_schema(
     entry: dict[str, object] = {"id": {"type": "integer"}}
     if notes:
         entry["note"] = {"type": ["string", "null"]}
-    entry["label"] = {"enum": known}
+    # The type is stated: some servers' strict mode wants it beside the enum.
+    entry["label"] = {"type": "string", "enum": known}
     return {
         "type": "object",
         "additionalProperties": False,
@@ -357,15 +359,22 @@ def align_labels(content: str, count: int, class_names: list[str]) -> list[str |
 
 
 def _entry_number(entry: object) -> int | None:
-    """The text number an answer entry repeats, or None when it gives none."""
+    """The text number an answer entry repeats, or None when it is not a usable number.
+
+    A whole number counts however it is written: ``2``, ``2.0`` or ``"2"``.
+    """
 
     if not isinstance(entry, dict):
         return None
     number = cast("dict[str, object]", entry).get("id")
     if isinstance(number, bool):
         return None
-    if isinstance(number, str) and number.strip().isdecimal():
-        return int(number.strip())
+    if isinstance(number, float) and number.is_integer():
+        return int(number)
+    if isinstance(number, str):
+        digits = number.strip()
+        # Longer than any batch could number; Python also refuses very long ones.
+        return int(digits) if digits.isdecimal() and len(digits) <= 9 else None
     return number if isinstance(number, int) else None
 
 
@@ -373,14 +382,16 @@ def _entries_by_text(entries: list[object]) -> list[object]:
     """The answer's entries in the order of the texts, by the number each repeats.
 
     The numbers must be those of the texts, each once (issue 579): an answer
-    that repeats a number or leaves one out has lost its place, so it is
-    refused and asked for again. An answer with no numbers at all (a plain
-    list, as before numbering) is taken in the order it came.
+    that repeats a number, leaves one out or gives something that is not a
+    number has lost its place, so it is refused and asked for again. Only an
+    answer in which no entry has an ``id`` at all (a plain list, as before
+    numbering) is taken in the order it came; an ``id`` that is there but
+    unusable is never read as "no number".
     """
 
-    numbers = [_entry_number(entry) for entry in entries]
-    if all(number is None for number in numbers):
+    if not any(isinstance(entry, dict) and "id" in entry for entry in entries):
         return entries
+    numbers = [_entry_number(entry) for entry in entries]
     if sorted(number or 0 for number in numbers) != list(range(1, len(entries) + 1)):
         raise AnnotationResponseError(
             "Annotation response did not number its entries as the texts were numbered"
@@ -433,7 +444,13 @@ def align_answers(
         note: object = None
         if isinstance(entry, dict):
             answer = cast("dict[str, object]", entry)
-            raw = answer.get("label")
+            if "label" not in answer:
+                # Left out is not the same as an explicit null ("not coded"):
+                # read as null it would empty the row's label and count as done.
+                raise AnnotationResponseError(
+                    "Annotation response entry has no label"
+                )
+            raw = answer["label"]
             note = answer.get("note")
         if raw is None:
             labels.append(None)
@@ -515,6 +532,7 @@ async def _annotate_batch(
     config = replace(
         config,
         labels_schema=build_labels_schema(known_labels, len(texts), config.notes),
+        text_count=len(texts),
     )
     for attempt in range(max_retries + 1):
         try:
@@ -547,8 +565,13 @@ async def _token_budget(
     api_key: str | None,
     examples: list[AnnotationExample] | None,
     config: InferenceConfig,
+    batch_size: int,
 ) -> TokenBudget:
-    """The Run's token budget; with no window known, batches go by text count."""
+    """The Run's token budget; with no window known, batches go by text count.
+
+    The answer's reserve is that of a full batch; whether one text can fit at
+    all is judged by the reserve of a request that holds it alone.
+    """
 
     window = learned_context_window(_window_source(adapter), source.model)
     lookup = getattr(adapter, "context_window", None)
@@ -570,7 +593,10 @@ async def _token_budget(
         )
     ) + estimate_tokens(json.dumps(build_labels_schema(known_labels, 1, source.notes)))
     return TokenBudget(
-        window=window, reserve=max_completion_tokens(config), overhead=overhead
+        window=window,
+        reserve=max_completion_tokens(replace(config, text_count=batch_size)),
+        overhead=overhead,
+        single_reserve=max_completion_tokens(replace(config, text_count=1)),
     )
 
 
@@ -601,7 +627,7 @@ async def _annotate_texts(
     )
     examples = _scale_examples(source, examples)
     config = _inference_config(source)
-    budget = await _token_budget(adapter, source, api_key, examples, config)
+    budget = await _token_budget(adapter, source, api_key, examples, config, batch_size)
     planner = BatchPlanner(texts, batch_size, budget)
     window_source = _window_source(adapter)
     # Within a server AI provider's per-person limit (issue 411).

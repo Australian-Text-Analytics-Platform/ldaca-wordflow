@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 
-from ..domain.annotation import RESERVED_CODEBOOK_CODES
+from ..domain.annotation import MODEL_NOTE_COLUMN_SUFFIX, RESERVED_CODEBOOK_CODES
 from ..domain.workspace.analysis import TopicEmbeddingModel, TopicSegmentationMethod
 from ..domain.workspace.provenance import (
     CastDerivation,
@@ -448,6 +448,11 @@ NonEmptyColumnName = Annotated[
     str,
     StringConstraints(min_length=1, max_length=200),
 ]
+# A notes column is named after its annotation column, so it can be longer.
+NoteColumnName = Annotated[
+    str,
+    StringConstraints(min_length=1, max_length=200 + len(MODEL_NOTE_COLUMN_SUFFIX)),
+]
 
 
 class SetCellNodeEditRequest(_StrictRequest):
@@ -470,7 +475,7 @@ class SetCellNodeEditRequest(_StrictRequest):
     # Not capped at a Codebook's 200 codes: Manual Annotation accepts any
     # Data Block as its Codebook.
     category_order: list[str] | None = Field(default=None, max_length=10_000)
-    clear_column: NonEmptyColumnName | None = None
+    clear_column: NoteColumnName | None = None
 
 
 class AddCategoryColumnNodeEditRequest(_StrictRequest):

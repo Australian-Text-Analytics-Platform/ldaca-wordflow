@@ -66,7 +66,7 @@ import { CurrentAnnotationValueItem } from '@/features/views/annotation/componen
 import { useWorkspaceActions } from '@/features/workspace/common/hooks/useWorkspaceActions';
 import { isSupportedColumnField } from '@/lib/arrow/semanticTypes';
 import { isLabelColumnField } from '../labelColumns';
-import { annotationNoteColumn } from '../modelNotes';
+import { annotationNoteColumn, noteColumnToClear } from '../modelNotes';
 import { toastError } from '@/lib/toastError';
 import {
   annotationCellText,
@@ -708,6 +708,12 @@ export function RunAllReviewTable({
                                   rowPosition,
                                   resolved,
                                   classOptions,
+                                  // A correction column that a Run once annotated
+                                  // has notes of its own.
+                                  ...noteColumnToClear(correctionColumn, dataColumns, [
+                                    requiredColumns[0],
+                                    comparisonColumn,
+                                  ]),
                                 )
                                   .catch((error: unknown) => {
                                     setCorrectionSelections((current) => {

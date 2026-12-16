@@ -175,7 +175,9 @@ each entry of the answer repeats the number of its text before the label
 alone, a model now and then gave a text the label of the one beside it. A
 provider batch accepts only a complete answer whose numbers are those of its
 texts, each once; entries in another order are put back in order, and an
-answer with no numbers at all is read in the order it came. Invalid responses
+answer with no numbers at all is read in the order it came. A number that is
+there but unusable (a word, a fraction, null) is never read as "no number",
+and an entry with no label at all is refused, not read as "not coded". Invalid responses
 are retried, then recursively split so a degenerate large reply does not discard
 otherwise valid rows. A terminal provider batch contributes null labels while
 successful batches are still committed, keeping every output row aligned.
@@ -199,8 +201,11 @@ A malformed note is dropped without failing the batch, and one over 40 words
 is cut. Preview returns notes on the page's label entries and keeps them with
 the Tab's Preview labels; it writes nothing. Run All writes them to the text
 column `<annotation column>_model_note`, added right after the annotation
-column when missing; a column of that name that is not text makes the Run
-fail before any request. A note belongs to the label beside it: every row a
+column when missing; a column of that name that is not text, or that is the
+Run's text or correction column, makes the Run fail before any request, and a
+Run without notes leaves such a column alone. The answer's room for notes
+follows the texts in the request (64 tokens each, up to twice the usual room),
+so a small context window keeps its room for texts. A note belongs to the label beside it: every row a
 Run writes a label to gets its note cell written too (the note or null), so a
 Run without notes empties the notes of the rows it labels and reports
 `note_column` and `cleared_note_count` in its Result; a Run with notes reports
@@ -208,7 +213,10 @@ Run without notes empties the notes of the rows it labels and reports
 kept during a Run and the *annotation in progress* Data Block carry the notes,
 and writing an interrupted Run's labels follows the same rule. A manual label
 edit sends `clear_column` so that row's note goes in the same Data Block Edit;
-assigning the existing value changes nothing. The notes column is never
+assigning the existing value changes nothing. An edit in a correction column
+that has a notes column of its own (it was once a Run's annotation column)
+clears that note in the same way; a column the table reads as its texts,
+annotation or correction is never sent as `clear_column`. The notes column is never
 offered as a correction or Compare To column.
 
 Annotation Review shows the document and read-only completed annotation, plus

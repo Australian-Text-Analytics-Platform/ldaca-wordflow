@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import uuid
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,6 +31,7 @@ from ldaca_wordflow.domain.workspace import (
 )
 from ldaca_wordflow.infrastructure.providers.annotation_adapter import (
     ANSWER_TOKEN_HEADROOM,
+    NOTE_TOKENS_PER_TEXT,
     AnnotationResponseError,
     InferenceConfig,
     max_completion_tokens,
@@ -41,6 +43,7 @@ from ldaca_wordflow.infrastructure.providers.annotation_ai import (
     build_annotation_system_prompt,
     build_labels_schema,
 )
+from ldaca_wordflow.infrastructure.providers.annotation_batching import TokenBudget
 from ldaca_wordflow.models.analysis_results import AnnotationQueriedResult
 from ldaca_wordflow.models.node_resources import SetCellNodeEditRequest
 from ldaca_wordflow.services import analysis_results
@@ -130,7 +133,7 @@ def test_the_schema_puts_the_note_before_the_label() -> None:
     entry = results["items"]
     assert list(entry["properties"]) == ["id", "note", "label"]
     assert entry["properties"]["note"] == {"type": ["string", "null"]}
-    assert entry["properties"]["label"] == {"enum": ["For", "Against"]}
+    assert entry["properties"]["label"] == {"type": "string", "enum": ["For", "Against"]}
     assert entry["required"] == ["id", "note", "label"]
     # Without notes an entry is the text's number and its label.
     plain = cast(Any, build_labels_schema(["For"], 1))["properties"]["results"]["items"]
@@ -178,13 +181,43 @@ def test_a_note_is_one_line_and_an_essay_is_cut() -> None:
     assert len(cut.split()) == 40
 
 
-def test_an_answer_with_notes_gets_twice_the_room() -> None:
+def test_an_answer_with_notes_gets_room_for_each_texts_note() -> None:
     plain = InferenceConfig(temperature=0, reasoning_enabled=False, reasoning_effort="low")
+    noted = replace(plain, notes=True)
+    assert max_completion_tokens(plain) == ANSWER_TOKEN_HEADROOM
+    assert max_completion_tokens(replace(plain, text_count=100)) == ANSWER_TOKEN_HEADROOM
+    # A count not known, or a large batch: twice the usual room.
+    assert max_completion_tokens(noted) == 2 * ANSWER_TOKEN_HEADROOM
+    assert max_completion_tokens(replace(noted, text_count=100)) == 2 * ANSWER_TOKEN_HEADROOM
+    # A few texts reserve a few notes' worth.
+    assert (
+        max_completion_tokens(replace(noted, text_count=20))
+        == ANSWER_TOKEN_HEADROOM + 20 * NOTE_TOKENS_PER_TEXT
+    )
+    assert (
+        max_completion_tokens(replace(noted, text_count=1))
+        == ANSWER_TOKEN_HEADROOM + NOTE_TOKENS_PER_TEXT
+    )
+
+
+def test_notes_leave_a_small_window_its_room_for_texts() -> None:
+    # A model with an 8,192-token window (issue 430): twice the usual room
+    # would be the whole window, and every text would count as too long.
     noted = InferenceConfig(
         temperature=0, reasoning_enabled=False, reasoning_effort="low", notes=True
     )
-    assert max_completion_tokens(plain) == ANSWER_TOKEN_HEADROOM
-    assert max_completion_tokens(noted) == 2 * ANSWER_TOKEN_HEADROOM
+    budget = TokenBudget(
+        window=8192,
+        reserve=max_completion_tokens(replace(noted, text_count=20)),
+        overhead=600,
+        single_reserve=max_completion_tokens(replace(noted, text_count=1)),
+    )
+    text_budget = budget.text_budget()
+    assert text_budget is not None and text_budget > 1000
+    assert not budget.cannot_fit(2000)
+    # Judged by the request that holds the one text, not by a full batch.
+    assert budget.cannot_fit(2 * (8192 - ANSWER_TOKEN_HEADROOM - NOTE_TOKENS_PER_TEXT) + 2)
+    assert not budget.cannot_fit(2 * (8192 - ANSWER_TOKEN_HEADROOM - NOTE_TOKENS_PER_TEXT))
 
 
 class _Adapter:
@@ -193,10 +226,12 @@ class _Adapter:
     def __init__(self) -> None:
         self.systems: list[str] = []
         self.schemas: list[Any] = []
+        self.rooms: list[int] = []
 
     async def complete(self, model, api_key, system, user, config) -> str:
         self.systems.append(system)
         self.schemas.append(config.labels_schema)
+        self.rooms.append(max_completion_tokens(config))
         return (
             f'{{"results": [{{"note": "{NOTE}", "label": "Against"}}, '
             '{"note": null, "label": "For"}]}'
@@ -227,6 +262,8 @@ async def test_a_batch_keeps_notes_only_when_the_request_asked(asked: bool) -> N
     assert ("write a note" in adapter.systems[0]) is asked
     entry = adapter.schemas[0]["properties"]["results"]["items"]["properties"]
     assert ("note" in entry) is asked
+    # The answer's room follows the two texts of this request.
+    assert adapter.rooms == [ANSWER_TOKEN_HEADROOM + (2 * NOTE_TOKENS_PER_TEXT if asked else 0)]
 
 
 # A Run -------------------------------------------------------------------------------
@@ -247,6 +284,7 @@ def _run(
     notes: bool,
     outcome: AnnotationAllResult,
     processing_mode: str = "reprocess_all",
+    roles: dict[str, str] | None = None,
 ) -> tuple[dict[str, Any], pl.DataFrame | None]:
     node_id = uuid.uuid4()
     snapshot = worker_snapshot(node_id=str(node_id), columns=columns)
@@ -261,7 +299,7 @@ def _run(
         input_snapshot_dir=str(snapshot),
         output_dir=str(output),
         request_payload=AnnotationRunAllAnalysisRequest(
-            source=_source(node_id, notes=notes),
+            source=_source(node_id, notes=notes).model_copy(update=roles or {}),
             processing_mode=cast(Any, processing_mode),
         ).model_dump(mode="json"),
         api_key="key",
@@ -440,6 +478,67 @@ def test_a_run_with_notes_refuses_a_notes_column_that_is_not_text(
                 failed_row_count=0,
             ),
         )
+
+
+@pytest.mark.parametrize("role", ["text_column", "correction_column"])
+def test_a_column_the_run_reads_is_never_its_notes_column(
+    tmp_path, worker_snapshot, monkeypatch, role: str
+) -> None:
+    # The texts, or the corrections, sit in a column that happens to carry the
+    # name the notes of "stance" would have.
+    columns: dict[str, list[object]] = {
+        "text": ["one", "two"],
+        "stance": _unlabelled(2),
+        "stance_model_note": ["first kept value", "second kept value"],
+    }
+    outcome = AnnotationAllResult(
+        labels=["For", "Against"],
+        failed_rows=[False, False],
+        failed_batch_count=0,
+        failed_row_count=0,
+        notes=[NOTE, None],
+    )
+    roles = {role: "stance_model_note"}
+    for folder in ("off", "on"):
+        (tmp_path / folder).mkdir()
+
+    # Without notes the Run labels the rows and leaves that column alone.
+    result, frame = _run(
+        tmp_path / "off",
+        worker_snapshot,
+        monkeypatch,
+        columns=columns,
+        notes=False,
+        outcome=outcome,
+        roles=roles,
+    )
+    assert frame is not None
+    assert frame["stance"].to_list() == ["For", "Against"]
+    assert frame["stance_model_note"].to_list() == ["first kept value", "second kept value"]
+    assert "cleared_note_count" not in result["result"]
+
+    # With notes there is nowhere to put them: the Run says so and writes nothing.
+    with pytest.raises(ValueError, match="Rename that column"):
+        _run(
+            tmp_path / "on",
+            worker_snapshot,
+            monkeypatch,
+            columns=columns,
+            notes=True,
+            outcome=outcome,
+            roles=roles,
+        )
+
+
+def test_a_hand_edit_can_name_the_notes_column_of_the_longest_column_name() -> None:
+    column = "c" * 200
+    request = SetCellNodeEditRequest(
+        column=column,
+        row_index=0,
+        value="For",
+        clear_column=annotation_note_column(column),
+    )
+    assert request.clear_column == f"{column}_model_note"
 
 
 # Labels kept from a run that stopped ------------------------------------------------
@@ -657,3 +756,73 @@ async def test_a_preview_page_shows_new_and_kept_notes(monkeypatch, tmp_path) ->
     ]
     # A label without a note is sent as before.
     assert "note" not in cast(Any, payload)["result"]["labels"][1]
+
+
+def test_saved_labels_never_take_the_text_column_for_the_notes_column(tmp_path: Path) -> None:
+    # The texts are in a column named as the notes of "stance" would be.
+    source_id = uuid.uuid4()
+    workspace = Workspace(name="Annotation")
+    workspace.add_node(
+        Node(
+            id=source_id,
+            name="letters",
+            data=pl.DataFrame(
+                {"stance_model_note": ["one", "two"], "stance": [None, None]},
+                schema={"stance_model_note": pl.String, "stance": pl.String},
+            ).lazy(),
+            document="stance_model_note",
+        )
+    )
+    record = AnalysisRecord.create(
+        AnnotationRunAllAnalysisRequest(
+            source=_source(source_id, notes=False).model_copy(
+                update={"text_column": "stance_model_note"}
+            )
+        ),
+        tab_id=uuid.uuid4(),
+        execution_scope=AnalysisExecutionScope.RUN_ALL,
+        timestamp=datetime.now(UTC),
+    )
+    save_annotation_progress(workspace, tmp_path, record, {"one": "For"})
+
+    _source_node, _column, written, _path = apply_annotation_progress(
+        workspace, tmp_path, annotation_progress_node_id(record.id)
+    )
+
+    frame = workspace.nodes[source_id].data.collect()
+    assert written == 1
+    assert frame["stance"].to_list() == ["For", None]
+    assert frame["stance_model_note"].to_list() == ["one", "two"]
+
+
+def test_saved_labels_leave_columns_named_like_the_working_columns_alone(tmp_path: Path) -> None:
+    source_id = uuid.uuid4()
+    names = ["__text__", "__saved_label__", "__saved_note__"]
+    workspace = Workspace(name="Annotation")
+    workspace.add_node(
+        Node(
+            id=source_id,
+            name="letters",
+            data=pl.DataFrame(
+                {"text": ["one", "two"], "stance": [None, None]}
+                | {name: [f"{name} 1", f"{name} 2"] for name in names},
+                schema={"text": pl.String, "stance": pl.String} | dict.fromkeys(names, pl.String),
+            ).lazy(),
+            document="text",
+        )
+    )
+    record = AnalysisRecord.create(
+        AnnotationRunAllAnalysisRequest(source=_source(source_id, notes=True)),
+        tab_id=uuid.uuid4(),
+        execution_scope=AnalysisExecutionScope.RUN_ALL,
+        timestamp=datetime.now(UTC),
+    )
+    save_annotation_progress(workspace, tmp_path, record, {"one": "For"}, {"one": NOTE})
+
+    apply_annotation_progress(workspace, tmp_path, annotation_progress_node_id(record.id))
+
+    frame = workspace.nodes[source_id].data.collect()
+    assert frame["stance"].to_list() == ["For", None]
+    assert frame["stance_model_note"].to_list() == [NOTE, None]
+    for name in names:
+        assert frame[name].to_list() == [f"{name} 1", f"{name} 2"]

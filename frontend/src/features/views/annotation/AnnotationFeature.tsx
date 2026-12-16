@@ -675,7 +675,9 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
     storedAiCorrectionColumn &&
     sourceLabelColumns.includes(storedAiCorrectionColumn) &&
     storedAiCorrectionColumn !== sourceNode?.column &&
-    storedAiCorrectionColumn !== resolvedAnnotationColumn
+    storedAiCorrectionColumn !== resolvedAnnotationColumn &&
+    // Never the column the Model's notes of this annotation column go in.
+    storedAiCorrectionColumn !== annotationNoteColumn(resolvedAnnotationColumn)
       ? storedAiCorrectionColumn
       : null;
   // The open Manual table follows the setup and the codebook (issue 498). A

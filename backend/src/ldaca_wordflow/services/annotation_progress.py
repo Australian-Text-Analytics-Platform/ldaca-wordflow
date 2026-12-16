@@ -139,6 +139,14 @@ def is_annotation_progress_node(node: Node) -> bool:
     )
 
 
+def _free_name(name: str, taken: set[str]) -> str:
+    """A working column name that no column of the data carries."""
+
+    while name in taken:
+        name = f"_{name}"
+    return name
+
+
 def apply_annotation_progress(
     workspace: Workspace,
     workspace_path: Path,
@@ -166,18 +174,30 @@ def apply_annotation_progress(
     column = operation.annotation_column
     labels = progress.data.collect()
     note_column = annotation_note_column(column)
+    # The saved labels hold the text column first, then the annotation column,
+    # then the notes when the run asked for them. The text column is found by
+    # its place: it can carry any name, even the one notes would have.
     text_column = next(
-        name for name in labels.columns if name not in {column, note_column}
+        (name for name in labels.columns if name != column),
+        None,
     )
+    if text_column is None:
+        raise InvalidInputError("This Data Block holds no saved annotation labels.")
     # A run that asked for notes saved them; one that did not empties the
     # notes of the rows it labels (issue 430).
-    saved_notes = note_column in labels.columns
+    saved_notes = note_column in labels.columns and note_column != text_column
     schema = source.data.collect_schema()
     if text_column not in schema or column not in schema:
         raise InvalidInputError(
             f'"{source.name}" no longer has the columns "{text_column}" and "{column}".'
         )
     target = schema[column]
+    # Working columns of the join, named so that no column of the Data Block
+    # or of the saved labels is taken for one of them.
+    taken = set(schema.names()) | set(labels.columns)
+    text_key = _free_name("__text__", taken)
+    label_key = _free_name("__saved_label__", taken)
+    note_key = _free_name("__saved_note__", taken)
     saved_label = pl.col(column).cast(pl.String)
     if target != pl.String:
         # A blank label can't be a category: that row keeps its value.
@@ -186,12 +206,12 @@ def apply_annotation_progress(
         )
     saved = labels.select(
         pl.col(text_column).cast(pl.String),
-        saved_label.alias("__saved_label__"),
+        saved_label.alias(label_key),
         (
             pl.col(note_column).cast(pl.String)
             if saved_notes
             else pl.lit(None, dtype=pl.String)
-        ).alias("__saved_note__"),
+        ).alias(note_key),
     ).unique(subset=text_column, keep="last")
     if isinstance(target, pl.Enum):
         saved_dtype = labels.schema[column]
@@ -199,31 +219,32 @@ def apply_annotation_progress(
             annotation_category_order(
                 target.categories.to_list(),
                 saved_dtype.categories.to_list() if isinstance(saved_dtype, pl.Enum) else [],
-                saved["__saved_label__"].drop_nulls().to_list(),
+                saved[label_key].drop_nulls().to_list(),
             )
         )
     frame = source.data.collect()
-    joined = frame.with_columns(pl.col(text_column).cast(pl.String).alias("__text__")).join(
-        saved.rename({text_column: "__text__"}),
-        on="__text__",
+    joined = frame.with_columns(pl.col(text_column).cast(pl.String).alias(text_key)).join(
+        saved.rename({text_column: text_key}),
+        on=text_key,
         how="left",
         maintain_order="left",
     )
     if joined.height != frame.height:
         raise InvalidInputError("The saved labels could not be matched to single rows.")
-    written = int(joined["__saved_label__"].is_not_null().sum())
+    written = int(joined[label_key].is_not_null().sum())
     columns = list(frame.columns)
     edited = [
-        pl.when(pl.col("__saved_label__").is_not_null())
-        .then(pl.col("__saved_label__").cast(target))
+        pl.when(pl.col(label_key).is_not_null())
+        .then(pl.col(label_key).cast(target))
         .otherwise(pl.col(column).cast(target))
         .alias(column)
     ]
-    has_note_column = schema.get(note_column) == pl.String
+    # The text column is never treated as the notes column, whatever its name.
+    has_note_column = schema.get(note_column) == pl.String and note_column != text_column
     if has_note_column or (saved_notes and note_column not in schema):
         edited.append(
-            pl.when(pl.col("__saved_label__").is_not_null())
-            .then(pl.col("__saved_note__"))
+            pl.when(pl.col(label_key).is_not_null())
+            .then(pl.col(note_key))
             .otherwise(
                 pl.col(note_column) if has_note_column else pl.lit(None, dtype=pl.String)
             )

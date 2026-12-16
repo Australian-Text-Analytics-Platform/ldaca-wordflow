@@ -10603,7 +10603,7 @@
           "clear_column": {
             "anyOf": [
               {
-                "maxLength": 200,
+                "maxLength": 211,
                 "minLength": 1,
                 "type": "string"
               },

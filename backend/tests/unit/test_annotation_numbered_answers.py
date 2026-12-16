@@ -88,6 +88,15 @@ def test_entries_are_matched_to_texts_by_number() -> None:
         [{"id": 1, "label": "Pay"}, {"label": "Image"}, {"id": 3, "label": "Other"}],
         [{"id": 1, "label": "Pay"}, {"id": True, "label": "Image"}, {"id": 3, "label": "Other"}],
         [{"id": 1, "label": "Pay"}, {"id": 2.5, "label": "Image"}, {"id": 3, "label": "Other"}],
+        # No entry has a usable number. Read as "no numbers" these would be taken
+        # in the order they came, which is the fault numbering is there to stop.
+        [{"id": None, "label": "Pay"}, {"id": None, "label": "Image"}, {"id": None, "label": "Other"}],
+        [{"id": True, "label": "Pay"}, {"id": False, "label": "Image"}, {"id": True, "label": "Other"}],
+        [{"id": "three", "label": "Pay"}, {"id": "two", "label": "Image"}, {"id": "one", "label": "Other"}],
+        [{"id": 3.5, "label": "Pay"}, {"id": 2.5, "label": "Image"}, {"id": 1.5, "label": "Other"}],
+        [{"id": "x", "label": "Pay"}, {"label": "Image"}, {"label": "Other"}],
+        # A number too long to be one (Python itself refuses to read it).
+        [{"id": "9" * 4301, "label": "Pay"}, {"id": 2, "label": "Image"}, {"id": 3, "label": "Other"}],
     ],
 )
 def test_an_answer_that_lost_its_place_is_refused(entries: list[dict[str, object]]) -> None:
@@ -95,6 +104,31 @@ def test_an_answer_that_lost_its_place_is_refused(entries: list[dict[str, object
         align_answers(_answer(*entries), 3, CLASSES)
     # Refused like any other wrong answer: the batch is asked for again.
     assert refused.value.retryable
+
+
+def test_a_whole_number_counts_however_it_is_written() -> None:
+    # 2.0 is an integer to a JSON schema, and some models write "2".
+    answer = _answer(
+        {"id": 3.0, "label": "Other"}, {"id": " 2 ", "label": "Image"}, {"id": 1, "label": "Pay"}
+    )
+    assert align_answers(answer, 3, CLASSES)[0] == ["Pay", "Image", "Other"]
+
+
+def test_an_entry_with_no_label_is_refused_but_a_null_label_is_not_coded() -> None:
+    # Left out, the label would read as empty and the row would count as done,
+    # emptying a label it already had.
+    with pytest.raises(AnnotationResponseError, match="has no label") as refused:
+        align_answers(_answer({"id": 1}, {"id": 2, "label": "Pay"}), 2, CLASSES)
+    assert refused.value.retryable
+
+    labels, notes = align_answers(
+        _answer({"id": 1, "note": "Fits none.", "label": None}, {"id": 2, "label": "Pay"}),
+        2,
+        CLASSES,
+    )
+    # An explicit null is "not coded", and a note without a label is dropped.
+    assert labels == [None, "Pay"]
+    assert notes == [None, None]
 
 
 def test_an_answer_with_no_numbers_is_taken_in_order() -> None:

@@ -578,7 +578,7 @@ codes mean their descriptions overlap, or that the codes could be merged or
 split. Notes saying that no code fits point to a missing code.
 
 - **Preview** shows the notes in a column beside the predicted labels and
-  saves nothing.
+  writes nothing to the Data Block.
 - **Run** writes them to a text column named after the annotation column with
   `_model_note` at the end (`stance_model_note` for `stance`), placed beside
   it. The Review table shows that column. In the Manual table, add it with

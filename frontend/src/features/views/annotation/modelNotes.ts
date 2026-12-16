@@ -10,6 +10,24 @@ const MODEL_NOTE_COLUMN_SUFFIX = '_model_note';
 export const annotationNoteColumn = (annotationColumn: string): string =>
   `${annotationColumn}${MODEL_NOTE_COLUMN_SUFFIX}`;
 
+/**
+ * The last argument of a cell edit: the notes column to empty when a label in
+ * `labelColumn` is changed by hand, for a note explains the label it was
+ * written with. Empty when the Data Block has no such column, or when the
+ * table reads that column as something else (`columnsInUse`: its texts, its
+ * annotation or its correction column).
+ */
+export const noteColumnToClear = (
+  labelColumn: string,
+  dataColumns: readonly string[] | null | undefined,
+  columnsInUse: readonly (string | null | undefined)[],
+): [] | [string] => {
+  const noteColumn = annotationNoteColumn(labelColumn);
+  return dataColumns?.includes(noteColumn) && !columnsInUse.includes(noteColumn)
+    ? [noteColumn]
+    : [];
+};
+
 /** What to tell the person when a Run emptied earlier notes. */
 export const clearedNotesMessage = (
   noteColumn: string,
