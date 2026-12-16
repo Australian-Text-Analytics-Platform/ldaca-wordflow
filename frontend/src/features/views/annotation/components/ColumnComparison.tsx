@@ -292,6 +292,12 @@ interface ColumnComparisonSelectorProps {
   metric: IntercoderReliabilityMetric;
   onMetricChange: (metric: IntercoderReliabilityMetric) => void;
   disabledColumns?: string[];
+  /**
+   * The active correction column, when it could otherwise be compared. It is
+   * listed greyed out instead of being left out, so people see it has not gone
+   * missing (Chao, 16 Dec 2026).
+   */
+  correctionColumn?: string | null;
   disabled?: boolean;
   /** An ordered-scale codebook: the menu names weighted Kappa and ordinal Alpha. */
   ordered?: boolean;
@@ -301,8 +307,9 @@ interface ColumnComparisonSelectorProps {
 
 /**
  * Shared immediate multi-column checklist for Annotation comparison surfaces.
- * Used by: Manual, Preview, and Review toolbars. Columns owned by Show metadata remain visible but
- * disabled, and Select all operates only on columns that have no opposing role.
+ * Used by: Manual, Preview, and Review toolbars. Columns owned by Show metadata and the active
+ * correction column remain visible but disabled, and Select all operates only on columns that
+ * have no other role.
  */
 export function ColumnComparisonSelector({
   availableColumns,
@@ -311,15 +318,18 @@ export function ColumnComparisonSelector({
   metric,
   onMetricChange,
   disabledColumns = [],
+  correctionColumn = null,
   disabled = false,
   ordered = false,
   columnFields,
 }: ColumnComparisonSelectorProps) {
   const normalizedAvailableColumns = Array.from(new Set(availableColumns));
-  const normalizedSelectedColumns = selectedColumns.filter((column) =>
-    normalizedAvailableColumns.includes(column),
+  const normalizedSelectedColumns = selectedColumns.filter(
+    (column) => normalizedAvailableColumns.includes(column) && column !== correctionColumn,
   );
-  const disabledColumnSet = new Set(disabledColumns);
+  const disabledColumnSet = new Set(
+    correctionColumn ? [...disabledColumns, correctionColumn] : disabledColumns,
+  );
   const selectableColumns = normalizedAvailableColumns.filter(
     (column) => !disabledColumnSet.has(column),
   );

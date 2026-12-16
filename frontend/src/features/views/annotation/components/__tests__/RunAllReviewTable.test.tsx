@@ -289,7 +289,11 @@ describe('RunAllReviewTable', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Use as example' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Compare to' }));
-    expect(screen.queryByRole('menuitemcheckbox', { name: 'correction' })).not.toBeInTheDocument();
+    // Listed and greyed out, not left out (Chao, 16 Dec 2026).
+    expect(screen.getByRole('menuitemcheckbox', { name: 'correction' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('combobox', { name: 'Correction for row 1' }));
     await user.click(screen.getByRole('option', { name: 'label' }));

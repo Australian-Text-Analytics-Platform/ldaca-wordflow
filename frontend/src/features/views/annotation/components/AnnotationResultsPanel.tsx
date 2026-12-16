@@ -254,14 +254,15 @@ export function AnnotationResultsPanel({
           column !== textColumn && column !== annotationColumn && labelColumnSet.has(column),
       ) ?? [])
     : null;
-  const availableComparisonColumns =
+  // The Compare to menu lists the correction column too, greyed out.
+  const comparisonMenuColumns =
     dataColumns?.filter(
       (column) =>
-        column !== textColumn &&
-        column !== annotationColumn &&
-        column !== correctionColumn &&
-        labelColumnSet.has(column),
+        column !== textColumn && column !== annotationColumn && labelColumnSet.has(column),
     ) ?? [];
+  const availableComparisonColumns = comparisonMenuColumns.filter(
+    (column) => column !== correctionColumn,
+  );
   // Topic coverage is not offered as metadata (issue 200).
   const unsupportedColumnSet = new Set(
     resultsQuery.data?.schema
@@ -402,7 +403,8 @@ export function AnnotationResultsPanel({
         {resultsQuery.data ? (
           <div className="flex flex-wrap items-center gap-2">
             <ColumnComparisonSelector
-              availableColumns={availableComparisonColumns}
+              availableColumns={comparisonMenuColumns}
+              correctionColumn={correctionColumn}
               columnFields={resultColumnFields}
               selectedColumns={activeComparisonColumns}
               onSelectedColumnsChange={(columns) => {

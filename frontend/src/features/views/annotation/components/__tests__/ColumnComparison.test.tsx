@@ -382,6 +382,32 @@ describe('ColumnComparison', () => {
     expect(onSelectedColumnsChange).toHaveBeenCalledWith(['review']);
   });
 
+  it('lists the correction column greyed out, and never selects it', async () => {
+    const user = userEvent.setup();
+    const onSelectedColumnsChange = vi.fn();
+    render(
+      <ColumnComparisonSelector
+        availableColumns={['review', 'checked']}
+        // A stale selection of the correction column is not counted.
+        selectedColumns={['checked']}
+        onSelectedColumnsChange={onSelectedColumnsChange}
+        metric="cohens_kappa"
+        onMetricChange={vi.fn()}
+        correctionColumn="checked"
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Compare to' }));
+    expect(screen.getByRole('button', { name: 'Compare to', hidden: true })).toHaveTextContent(
+      'Compare to (0)',
+    );
+    const row = screen.getByRole('menuitemcheckbox', { name: 'checked' });
+    expect(row).toHaveAttribute('aria-disabled', 'true');
+    expect(row).toHaveAttribute('aria-checked', 'false');
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Select all' }));
+    expect(onSelectedColumnsChange).toHaveBeenCalledWith(['review']);
+  });
+
   it('explains Compare to on hover, and says why it waits without columns', async () => {
     const user = userEvent.setup();
     const { rerender } = render(

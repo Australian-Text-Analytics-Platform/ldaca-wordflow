@@ -120,7 +120,10 @@ own category.
 Manual Annotation's
 **Compare To** selection is shared with Preview and Review for the same Data
 Block. Compare To and Show metadata are disjoint roles, and the active
-correction column is eligible for neither. A selected comparison is masked
+correction column is eligible for neither: a column has one place in the table,
+and a correction is shown open and editable while a comparison starts masked.
+Compare To lists the correction column disabled, so it is not taken for
+missing; Show metadata leaves it out. A selected comparison is masked
 when each table mounts: its reliability query, score, matrix, and row filter
 are available immediately, while its per-row values and difference tint appear
 only after it is explicitly revealed from its header. Only

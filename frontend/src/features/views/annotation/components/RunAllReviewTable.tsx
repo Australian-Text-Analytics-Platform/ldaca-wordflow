@@ -208,15 +208,15 @@ export function RunAllReviewTable({
           labelColumnSet.has(column),
       ) ?? [])
     : null;
-  const comparisonExcludedColumns = new Set([
-    requiredColumns[0],
-    comparisonColumn,
-    correctionColumn,
-  ]);
-  const availableComparisonColumns =
+  // The Compare to menu lists the correction column too, greyed out.
+  const comparisonMenuColumns =
     dataColumns?.filter(
-      (column) => !comparisonExcludedColumns.has(column) && labelColumnSet.has(column),
+      (column) =>
+        column !== requiredColumns[0] && column !== comparisonColumn && labelColumnSet.has(column),
     ) ?? [];
+  const availableComparisonColumns = comparisonMenuColumns.filter(
+    (column) => column !== correctionColumn,
+  );
   const activeComparisonColumns = comparisonColumns.filter((column) =>
     availableComparisonColumns.includes(column),
   );
@@ -351,7 +351,8 @@ export function RunAllReviewTable({
         {data ? (
           <div className="flex flex-wrap items-center gap-2">
             <ColumnComparisonSelector
-              availableColumns={availableComparisonColumns}
+              availableColumns={comparisonMenuColumns}
+              correctionColumn={correctionColumn}
               columnFields={resultColumnFields}
               selectedColumns={activeComparisonColumns}
               onSelectedColumnsChange={(columns) => {

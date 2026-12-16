@@ -295,7 +295,10 @@ arrow stay beside the annotation column. The tab remembers the order.
 
 **Compare to** and **Show metadata** are exclusive roles: a selected column is
 disabled in the other menu, and **Select all** skips disabled columns. The
-active correction column appears in neither menu. Add a correction column when
+active correction column already has its own place in the table, beside the
+annotation column, so it is greyed out in **Compare to** and is not listed in
+**Show metadata**. To compare with that column, set **Correction** to **None**
+first. Add a correction column when
 you want reviewed decisions kept separately, and use metadata columns to retain
 useful source context in the table.
 

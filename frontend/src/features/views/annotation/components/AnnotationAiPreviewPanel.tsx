@@ -124,9 +124,12 @@ export function AnnotationAiPreviewPanel({
     (column) => column !== columns.text && column !== columns.annotation,
   );
   const correctionColumn = correction.column;
-  const comparisonColumnOptions = (preview.sourceLabelColumns ?? []).filter(
-    (column) =>
-      column !== columns.text && column !== columns.annotation && column !== correctionColumn,
+  // The Compare to menu lists the correction column too, greyed out.
+  const comparisonMenuColumns = (preview.sourceLabelColumns ?? []).filter(
+    (column) => column !== columns.text && column !== columns.annotation,
+  );
+  const comparisonColumnOptions = comparisonMenuColumns.filter(
+    (column) => column !== correctionColumn,
   );
   const activeComparisonColumns = comparison.columns.filter((column) =>
     comparisonColumnOptions.includes(column),
@@ -322,7 +325,8 @@ export function AnnotationAiPreviewPanel({
         </h3>
         <div className="flex flex-wrap items-center gap-2">
           <ColumnComparisonSelector
-            availableColumns={comparisonColumnOptions}
+            availableColumns={comparisonMenuColumns}
+            correctionColumn={correctionColumn}
             columnFields={preview.sourceColumnFields}
             selectedColumns={activeComparisonColumns}
             onSelectedColumnsChange={(selected) => {

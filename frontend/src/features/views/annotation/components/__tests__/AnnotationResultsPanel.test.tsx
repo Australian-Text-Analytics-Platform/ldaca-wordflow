@@ -407,7 +407,11 @@ describe('AnnotationResultsPanel', () => {
     );
     expect(screen.queryByRole('button', { name: 'Use as example' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Compare to' }));
-    expect(screen.queryByRole('menuitemcheckbox', { name: 'correction' })).not.toBeInTheDocument();
+    // Listed and greyed out, not left out (Chao, 16 Dec 2026).
+    expect(screen.getByRole('menuitemcheckbox', { name: 'correction' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Show metadata' }));
     expect(screen.queryByRole('menuitemcheckbox', { name: 'correction' })).not.toBeInTheDocument();
