@@ -1458,6 +1458,10 @@ describe('AnnotationFeature', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Annotation completed with 2 failed rows across 1 failed batch',
     );
+    // Failed rows can be the model's doing: the notice points to the checked models.
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Not every model has been checked with Wordflow',
+    );
     expect(screen.getByText('Run All review table')).toBeInTheDocument();
   });
 

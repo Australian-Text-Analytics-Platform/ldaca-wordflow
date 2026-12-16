@@ -94,7 +94,8 @@ def provider_failure_message(code: str, provider: str | None) -> str:
         ),
         "annotation_provider_invalid_response": (
             f"{name} returned an answer Wordflow couldn't read. Try again, or "
-            "choose another model."
+            "choose another model. Not every model has been checked with "
+            'Wordflow: see "Models we have checked" in the Annotation help.'
         ),
     }
     fallback_target = _PROVIDER_NAMES.get(provider or "", "the AI provider")

@@ -458,7 +458,8 @@ including its coincidence matrix and ordinal distance.
 
 ![AI mode: optional Example Data Block, example sampling, and the provider and model row](tutorials/assets/annotation/ai_settings.png)
 
-Choose a **Provider** (a connection you set up) and a **Model**; both are always shown, since they decide where your text is sent. Provider
+Choose a **Provider** (a connection you set up) and a **Model**; both are always shown, since they decide where your text is sent. Not every model
+has been checked with Wordflow: see [Models we have checked](#help-annotation-checked-models). Provider
 credentials stay in Settings and are attached only when the request is sent.
 On a Wordflow server, your connections and keys are saved in your web browser,
 not on the server, and only for the account you're signed in with: they stay
@@ -615,6 +616,47 @@ read a text, so read the text before its note. To judge the labels, compare
 them with rows you have labelled yourself (see
 [Reliability statistics](#help-annotation-reliability)). If the notes were on,
 or led you to change the Codebook, say so when you report the labels.
+
+<h3 id="help-annotation-checked-models">Models we have checked</h3>
+
+Wordflow asks the model to answer in a fixed form: one numbered entry for each
+text, holding a code from your Codebook. Most models do this, but not every
+model has been checked, and a few need a setting changed. If a Preview fails
+with an answer Wordflow couldn't read, a Run ends with many failed rows, or a
+Run seems stuck, the model may be the cause: try a model from the first row of
+the table, or change the setting its row names.
+
+In December 2026 the same small sets of made-up survey answers were sent to
+each model below, 20 to 24 texts in a request and then 100. This checks that a
+model follows the answer form. It does not check how well a model codes your
+texts: for that, Preview and compare with rows you have labelled yourself (see
+[Reliability statistics](#help-annotation-reliability)).
+
+| What happened | Models |
+| --- | --- |
+| Every request answered in the right form | GPT 6 Luna, GPT 5.4 nano, GPT 4.1 nano, GPT 4o mini, Claude Haiku 5.5, Gemini 3.5 Flash Lite, Gemini 2.5 Flash Lite, Gemma 4 26B, Gemma 3 4B, Llama 3.1 8B, Mistral Small (2603), Ministral 8B, Qwen4 35B, Qwen 3.5 9B, Phi 4, Command R7B, Nova Micro |
+| Right form, with an unreadable answer now and then, which Wordflow asks for again | Gemma 3 12B, Ministral 3B, GLM 5.3 Flash |
+| No answer with **Thinking** off; answered with **Thinking** on | Granite 4.2 8B, Nemotron 3 Nano, DeepSeek 4.1 Flash; GPT 5 nano and GPT OSS 20B at 100 texts in a request |
+| Not recommended | Llama 3.2 3B, Liquid LFM 3 1.7B, the Mac's built-in model (`fm serve`) |
+
+Notes on the table:
+
+- **Models that always think.** Some models reason before they answer even
+  with **Thinking** off, and the reasoning uses up the room kept for the
+  answer, so nothing comes back. Turn **Thinking** on for them (see
+  [Thinking](#help-annotation-thinking)); it keeps more room. With Thinking on
+  they were checked at up to 24 texts in a request.
+- **Very small models.** Llama 3.2 3B numbered its answers correctly, but at
+  100 texts in a request it gave some short answers the code of the longer
+  answers around them. Nothing in the answer shows this. With a model of a
+  few billion parameters or fewer, keep **Rows per request** at 20 or lower
+  and check a Preview against your own labels.
+- **Liquid LFM 3 1.7B** gave almost no answers, with **Thinking** on or off.
+- **The Mac's built-in model** refused some harmless texts and wrote a
+  Model's note on almost every row. Wordflow makes no allowance for it.
+- **Not on the list** doesn't mean a model won't work. Larger models from the
+  same providers are expected to follow the form at least as well, and were
+  not all sent the test.
 
 <h3 id="help-annotation-preview">Preview</h3>
 

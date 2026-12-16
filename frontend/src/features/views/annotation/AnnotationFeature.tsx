@@ -1876,20 +1876,29 @@ function AnnotationFeature({ host }: AnalysisTabFeatureProps) {
               {(annotationRunAllResult.data?.failed_row_count ?? 0) > 0 ? (
                 <div
                   role="status"
-                  className="mt-5 rounded-md border border-warning bg-warning-background px-4 py-3 text-body"
+                  className="mt-5 flex items-start gap-2 rounded-md border border-warning bg-warning-background px-4 py-3 text-body"
                 >
-                  Annotation completed with {annotationRunAllResult.data?.failed_row_count} failed
-                  row
-                  {annotationRunAllResult.data?.failed_row_count === 1 ? '' : 's'} across{' '}
-                  {annotationRunAllResult.data?.failed_batch_count} failed batch
-                  {annotationRunAllResult.data?.failed_batch_count === 1 ? '' : 'es'}. Failed rows
-                  kept their existing values when reprocessing and remain blank when filling missing
-                  values.
-                  {tooLongRowsNote(
-                    annotationRunAllResult.data?.too_long_row_count,
-                    annotationRunAllSource.model,
-                    annotationRunAllResult.data?.context_window_tokens,
-                  )}
+                  <p className="min-w-0 flex-1">
+                    Annotation completed with {annotationRunAllResult.data?.failed_row_count} failed
+                    row
+                    {annotationRunAllResult.data?.failed_row_count === 1 ? '' : 's'} across{' '}
+                    {annotationRunAllResult.data?.failed_batch_count} failed batch
+                    {annotationRunAllResult.data?.failed_batch_count === 1 ? '' : 'es'}. Failed rows
+                    kept their existing values when reprocessing and remain blank when filling
+                    missing values.
+                    {tooLongRowsNote(
+                      annotationRunAllResult.data?.too_long_row_count,
+                      annotationRunAllSource.model,
+                      annotationRunAllResult.data?.context_window_tokens,
+                    )}{' '}
+                    Not every model has been checked with Wordflow: if rows keep failing, see
+                    &quot;Models we have checked&quot; in the help.
+                  </p>
+                  <HelpIcon
+                    targetKey="analysis.annotation.checked-models"
+                    label="Models we have checked"
+                    tooltip="Which models have been checked with Wordflow, and what to try when rows fail."
+                  />
                 </div>
               ) : null}
               {codesChangedFrom(annotationRunAllSource.classes) ? (
