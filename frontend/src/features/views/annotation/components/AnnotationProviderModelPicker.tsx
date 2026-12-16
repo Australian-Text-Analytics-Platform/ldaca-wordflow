@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { ChevronsUpDown, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -63,7 +63,9 @@ export function AnnotationProviderModelPicker({
                 type="button"
                 variant="outline"
                 disabled={disabled}
-                className="h-10 w-full justify-start px-3 text-left"
+                // The same arrow, text size and inset as the Model box beside
+                // it, so it reads as a list to open (issue 586).
+                className="h-10 w-full justify-between gap-2 px-1.5 text-left text-body"
               >
                 {selected ? (
                   <span className="flex min-w-0 items-baseline gap-2">
@@ -77,6 +79,11 @@ export function AnnotationProviderModelPicker({
                 ) : (
                   <span className="text-description">Select a provider</span>
                 )}
+                <ChevronsUpDown
+                  aria-hidden="true"
+                  className="size-4 shrink-0 opacity-50"
+                  data-testid={`${idPrefix}-provider-arrow`}
+                />
               </Button>
             </PopoverTrigger>
             <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-2">

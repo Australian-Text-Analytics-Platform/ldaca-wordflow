@@ -80,6 +80,13 @@ const renderSettings = (onProviderChange = vi.fn(), advanced?: ReactNode, advanc
 };
 
 describe('AnnotationAiSettings', () => {
+  it('shows the Provider box as a list to open, with an arrow like the Model box (issue 586)', () => {
+    renderSettings();
+
+    const provider = screen.getByRole('button', { name: 'Provider' });
+    expect(within(provider).getByTestId('annotation-ai-provider-arrow')).toBeInTheDocument();
+  });
+
   it('renders configured instances only and keeps Add Provider at the bottom', async () => {
     const user = userEvent.setup();
     renderSettings();
